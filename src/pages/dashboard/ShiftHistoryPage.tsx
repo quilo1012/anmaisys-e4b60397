@@ -43,6 +43,14 @@ import { useMachineTime } from "@/hooks/useMachineTime";
 import { MachineTimePrintTable } from "@/components/production/MachineTimePanel";
 import type { LineMachineTime } from "@/lib/machineTime";
 
+/** Work Centre names required by the exported production spreadsheet only. */
+export function productionControlExportLine(name: string): string {
+  const label = (name ?? "").trim();
+  if (/^gel packing$/i.test(label)) return "Gel";
+  if (/^tablet line$/i.test(label)) return "Tablet";
+  return label;
+}
+
 /** Drop the customs code ("… [HS CODE:2106909285]") from a catalog name. */
 /** date "yyyy-mm-dd" → "MM/YY" for the compact batch mfg/expiry readout. */
 function monthMMYY(d: string | null | undefined): string {
@@ -1406,7 +1414,7 @@ export default function ShiftHistoryPage() {
     ]];
     for (const s of filtered) {
       if (s.production_items.length === 0) {
-        rows.push([ddmmyyyy(s.session_date), "", lineLabel(s.line), "", "", "", "", "", "", s.shift, "", "", ""]);
+        rows.push([ddmmyyyy(s.session_date), "", productionControlExportLine(s.line), "", "", "", "", "", "", s.shift, "", "", ""]);
         continue;
       }
       for (const i of inRunOrder(s.production_items, s.shift)) {
@@ -1417,7 +1425,7 @@ export default function ShiftHistoryPage() {
         rows.push([
           ddmmyyyy(s.session_date),
           i.blender_ref ?? "",
-          lineLabel(s.line),
+          productionControlExportLine(s.line),
           code,
           name,
           // Numbers stay numbers — the CSV version quoted everything, so Excel
