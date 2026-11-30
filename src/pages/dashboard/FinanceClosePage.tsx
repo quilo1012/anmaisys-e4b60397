@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/exportCsv";
-import { exportClosePdf, exportCloseExcel, type CloseExportInput } from "@/lib/financeCloseExports";
+import { exportClosePdf, exportCloseExcel, buildCloseWorkbook, downloadCloseExcel, type CloseExportInput } from "@/lib/financeCloseExports";
 import { CLOSE_COLUMNS, closeBandSpans, closeTotalValues, pickPrintColumns, printOrientation } from "@/lib/financeCloseColumns";
 import { ClosePrintSettings, ClosePrintTable, usePrintColumnKeys } from "@/components/workforce/FinanceClosePrint";
 import { OvertimePanel } from "@/components/workforce/OvertimePanel";
@@ -54,6 +54,8 @@ const fmtDate = (d: string) => (d ? d.split("-").reverse().join("/") : "—");
  */
 export default function FinanceClosePage() {
   const [periodId, setPeriodId] = useState<string>("");
+  const [groupExcelBusy, setGroupExcelBusy] = useState(false);
+  const [groupExcel, setGroupExcel] = useState<{ blob: Blob; filename: string } | null>(null);
 
   // The overtime register, which used to live on the Workforce screen. It is the
   // source of the Payroll OT column, so keying it anywhere else meant leaving this page
@@ -450,6 +452,8 @@ export default function FinanceClosePage() {
   const fileBase = `finance-close-${period?.name?.replace(/\s+/g, "-").toLowerCase() ?? from}${
     scope ? `-${scope.replace(/\W+/g, "-").toLowerCase()}` : ""}`;
 
+  useEffect(() => { setGroupExcel(null); }, [shown, fileBase]);
+
   /**
    * The period's own dates, and separately the part of it that has run.
    *
@@ -479,6 +483,25 @@ export default function FinanceClosePage() {
         importedAt: entry.imported_at ?? null, sourceNote: entry.source_note ?? null };
     }),
   });
+
+  const prepareGroupedExcel = async () => {
+    if (groupExcelBusy || shown.length === 0) return;
+    setGroupExcelBusy(true);
+    setGroupExcel(null);
+    try {
+      const input = exportInput();
+      const wb = await buildCloseWorkbook(input, { groupByShiftDepartment: true });
+      const bytes = await wb.xlsx.writeBuffer();
+      setGroupExcel({
+        blob: new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        filename: `${input.fileBase}-by-shift-department.xlsx`,
+      });
+    } catch (e) {
+      toast.error("The workbook could not be built.", { description: String((e as Error)?.message ?? e) });
+    } finally {
+      setGroupExcelBusy(false);
+    }
+  };
 
   /* ─── Paper ───────────────────────────────────────────────────────────── */
   const [printKeys, setPrintKeys] = usePrintColumnKeys();
@@ -680,8 +703,8 @@ export default function FinanceClosePage() {
               way to get a readable page out of an eighteen-column table. */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="secondary" className="print:hidden" disabled={shown.length === 0}>
-                <Download className="mr-1.5 h-4 w-4" /> Export
+              <Button size="sm" variant="secondary" className="print:hidden" disabled={shown.length === 0 || groupExcelBusy}>
+                <Download className="mr-1.5 h-4 w-4" /> {groupExcelBusy ? "Preparing Excel…" : "Export"}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -705,6 +728,9 @@ export default function FinanceClosePage() {
               }}>
                 <FileSpreadsheet className="mr-2 h-4 w-4" /> Excel · to add up
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { void prepareGroupedExcel(); }}>
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> Excel · employees by shift & department
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => downloadCsv(
                 `${fileBase}.csv`, CLOSE_HEADERS, closeToCsvRows(shown),
               )}>
@@ -712,6 +738,11 @@ export default function FinanceClosePage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {groupExcel && (
+            <Button size="sm" variant="secondary" className="print:hidden" onClick={() => downloadCloseExcel(groupExcel.blob, groupExcel.filename)}>
+              <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Download Excel · shift & department
+            </Button>
+          )}
         </ModuleHeader>
 
         {/* Sem resumo por cima do registo: as oito caixas e a tabela por tripulação

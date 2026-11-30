@@ -1,5 +1,10 @@
 # Roadmap
 
+## Finance Close Excel by shift and department (30 Nov)
+- [x] Add a grouped Excel option using the filtered close rows, with a sheet per shift/department and numeric subtotals; preserve existing exports and payroll calculations. Prepare the file before a synchronous download click for tablets.
+- [x] 52 workbook and Finance Close regressions pass, including written/read-back grouped files; preview build OK. No database changes or publishing.
+- [ ] Verify the download with real factory records — the available requesting-user session is for the old database and redirects to login; no authenticated download claimed.
+
 ## Fill speed matrix mount performance (30 Nov)
 - [x] Index stops and cache normalized keys; share query-time batch reviews and shift standards without changing results.
 - [x] Defer and memoize searches, paginate heavy tables, share the SKU mutation and separate the SKU tab.

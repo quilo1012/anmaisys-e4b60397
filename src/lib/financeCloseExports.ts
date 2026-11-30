@@ -32,6 +32,7 @@ import {
   printOrientation, type CloseColumn,
 } from "@/lib/financeCloseColumns";
 import type { ClosePerson, CloseTotals } from "@/lib/financeClose";
+import { closeCrews, closeDepartments, filterByCrew, crewLabel, departmentLabel, NO_DEPARTMENT } from "@/lib/financeClose";
 import { loadFinanceReportFont } from "@/lib/financeReportFont";
 
 export interface CloseExportInput {
@@ -462,7 +463,7 @@ function widthFor(header: string, base: number, texts: (string | number | null)[
  */
 export async function buildCloseWorkbook(
   input: CloseExportInput,
-  opts: { logo?: string | null } = {},
+  opts: { logo?: string | null; groupByShiftDepartment?: boolean } = {},
 ): Promise<ExcelJS.Workbook> {
   const cols = input.columns?.length ? input.columns : CLOSE_COLUMNS;
   const t = input.totals;
@@ -569,14 +570,39 @@ export async function buildCloseWorkbook(
   }
 
   // ── Overtime: the register, in the chosen columns ──────────────────────
-  {
-    const ws = wb.addWorksheet(REGISTER_SHEET, { properties: { tabColor: { argb: XL.navy } } });
+  const registers = [{ name: REGISTER_SHEET, title: "Overtime", rows: input.rows, cols }];
+  if (opts.groupByShiftDepartment) {
+    // Keep the exported slice exactly as shown. Never fetch another employee list.
+    const groupColumns = CLOSE_COLUMNS.filter((c) =>
+      ["name", "employeeRef", "shift", "department"].includes(c.key) || cols.some((chosen) => chosen.key === c.key));
+    const usedNames = new Set(["summary", REGISTER_SHEET.toLowerCase(), "by crew", BALANCES_SHEET.toLowerCase()]);
+    for (const shift of closeCrews(input.rows)) {
+      const crewRows = filterByCrew(input.rows, shift);
+      for (const department of closeDepartments(crewRows)) {
+        const rows = crewRows.filter((r) => ((r.department ?? "").trim() || NO_DEPARTMENT) === department)
+          .sort((a, b) => a.name.localeCompare(b.name, "en-GB") || a.employeeId.localeCompare(b.employeeId));
+        const title = `${crewLabel(shift)} · ${departmentLabel(department)}`;
+        // Excel limits tab names to 31 characters and disallows these characters.
+        const base = title.replace(/[\\/*?:\[\]]/g, "-").replace(/^'+|'+$/g, "") || "Employees";
+        let name = base.slice(0, 31).replace(/'+$/g, "");
+        for (let suffix = 2; usedNames.has(name.toLowerCase()); suffix++) {
+          const tail = ` (${suffix})`;
+          name = `${base.slice(0, 31 - tail.length).replace(/'+$/g, "")}${tail}`;
+        }
+        usedNames.add(name.toLowerCase());
+        registers.push({ name, title, rows, cols: groupColumns });
+      }
+    }
+  }
+  for (const register of registers) {
+    const { rows, cols } = register;
+    const ws = wb.addWorksheet(register.name, { properties: { tabColor: { argb: XL.navy } } });
     const n = cols.length;
-    const top = titleBlock(ws, n, "Finance Close · Overtime", [subtitle, `${generated} · ${input.rows.length} ${input.rows.length === 1 ? "person" : "people"}`], logoId);
+    const top = titleBlock(ws, n, `Finance Close · ${register.title}`, [subtitle, `${generated} · ${rows.length} ${rows.length === 1 ? "person" : "people"}`], logoId);
     const bandRow = top;
     const headRow = top + 1;
     const first = headRow + 1;
-    const last = headRow + input.rows.length;
+    const last = headRow + rows.length;
 
     // The band row above the column names, merged, so the workbook says which question
     // each column answers exactly as the screen does.
@@ -602,7 +628,7 @@ export async function buildCloseWorkbook(
     });
     ws.getRow(headRow).height = 30;
 
-    const values = input.rows.map((r) => closeExportValues(r, cols));
+    const values = rows.map((r) => closeExportValues(r, cols));
     values.forEach((row, ri) => {
       const r = first + ri;
       row.forEach((v, ci) => {
@@ -620,10 +646,10 @@ export async function buildCloseWorkbook(
     cols.forEach((col, ci) => {
       const cell = ws.getCell(totalRow, ci + 1);
       if (ci === 0) {
-        cell.value = input.rows.length
+        cell.value = rows.length
           ? {
             formula: `"Total · "&SUBTOTAL(103,A${first}:A${last})&IF(SUBTOTAL(103,A${first}:A${last})=1," person"," people")`,
-            result: `Total · ${input.rows.length} ${input.rows.length === 1 ? "person" : "people"}`,
+            result: `Total · ${rows.length} ${rows.length === 1 ? "person" : "people"}`,
           }
           : "Total · 0 people";
       } else if (col.align === "right") {
@@ -762,12 +788,17 @@ export async function exportCloseExcel(input: CloseExportInput) {
   const wb = await buildCloseWorkbook(input, { logo });
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  downloadCloseExcel(blob, `${input.fileBase}.xlsx`);
+}
+
+/** Synchronous click after preparation, so tablet browsers retain user activation. */
+export function downloadCloseExcel(blob: Blob, filename: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${input.fileBase}.xlsx`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   // Revoked a moment later: Safari aborts a download whose URL is revoked in the same tick.
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
 }

@@ -391,3 +391,60 @@ describe("a period still running", () => {
     expect(s).not.toContain("counted to");
   });
 });
+
+describe("employees exported by shift and department", () => {
+  async function grouped(rows: ClosePerson[], columns = CLOSE_COLUMNS) {
+    const wb = await buildCloseWorkbook(input({ rows, totals: closeTotals(rows), columns }), { groupByShiftDepartment: true });
+    const back = new ExcelJS.Workbook();
+    await back.xlsx.load(await wb.xlsx.writeBuffer());
+    return back;
+  }
+
+  it("keeps each employee in their own shift/department with the same numeric hours", async () => {
+    const rows = buildClose([
+      person({ employeeId: "d1", name: "Zoe", shift: "Day", department: "Production", clockedBalanceMin: 120 }),
+      person({ employeeId: "d2", name: "Ana", shift: "Day", department: "Production", clockedBalanceMin: 240 }),
+      person({ employeeId: "n1", name: "Nuno", shift: "Night", department: "Production", clockedBalanceMin: 180 }),
+      person({ employeeId: "h1", name: "Helen", shift: "Day", department: "Hygiene", clockedBalanceMin: 60 }),
+    ], PERIOD.from, PERIOD.to);
+    const wb = await grouped(rows);
+    const sheets = wb.worksheets.filter((ws) => ws.name.includes(" · "));
+    expect(sheets).toHaveLength(3);
+    const data = sheetAoa(wb, "Day · Production");
+    const header = headerRowIndex(data);
+    const overtime = data[header].indexOf("Overtime");
+    expect(data.slice(header + 1, header + 3).map((r) => [r[0], r[overtime]])).toEqual([["Ana", 4], ["Zoe", 2]]);
+    expect(data[header + 3][overtime]).toBe(6);
+    expect(sheetAoa(wb, "Night · Production").some((r) => r[0] === "Nuno")).toBe(true);
+    const names = sheets.flatMap((ws) => sheetAoa(wb, ws.name).map((r) => r[0])).filter((v) => ["Ana", "Zoe", "Nuno", "Helen"].includes(String(v)));
+    expect(names.sort()).toEqual(["Ana", "Helen", "Nuno", "Zoe"]);
+  });
+
+  it("exports only the supplied filtered employees and includes shift and department even when print columns hide them", async () => {
+    const rows = input().rows.filter((r) => r.department === "Production");
+    const wb = await grouped(rows, pickPrintColumns(["name", "overtimeHours"]));
+    const data = sheetAoa(wb, "Weekend · Production");
+    const header = headerRowIndex(data);
+    expect(data[header].slice(0, 5)).toEqual(["Employee", "Emp. no.", "Shift", "Department", "Overtime"]);
+    expect(data[header + 1].slice(0, 5)).toEqual(["Ana Silva", null, "Weekend", "Production", 0]);
+    expect(wb.getWorksheet("Weekend · Hygiene")).toBeUndefined();
+  });
+
+  it("keeps unknown groups and distinguishes long or invalid sheet names without losing people", async () => {
+    const rows = buildClose([
+      person({ employeeId: "a", name: "Unknown", shift: null, department: " " }),
+      person({ employeeId: "b", name: "One", shift: "Day", department: "Very long department name / production A" }),
+      person({ employeeId: "c", name: "Two", shift: "Day", department: "Very long department name / production B" }),
+    ], PERIOD.from, PERIOD.to);
+    const wb = await grouped(rows);
+    const groups = wb.worksheets.filter((ws) => !["Summary", REGISTER_SHEET, "By crew"].includes(ws.name));
+    expect(groups).toHaveLength(3);
+    expect(new Set(groups.map((ws) => ws.name.toLowerCase())).size).toBe(3);
+    for (const ws of groups) {
+      expect(ws.name.length).toBeLessThanOrEqual(31);
+      expect(/[\\/*?:\[\]]/.test(ws.name)).toBe(false);
+    }
+    const unknown = groups.find((ws) => sheetAoa(wb, ws.name).some((r) => r[0] === "Unknown"));
+    expect(unknown).toBeDefined();
+  });
+});
