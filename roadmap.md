@@ -1,5 +1,11 @@
 # Roadmap
 
+## Fill speed matrix mount performance (30 Nov)
+- [x] Index stops and cache normalized keys; share query-time batch reviews and shift standards without changing results.
+- [x] Defer and memoize searches, paginate heavy tables, share the SKU mutation and separate the SKU tab.
+- [x] Equivalence benchmark: 2,000 batches / 6,000 stops, original 35,314 ms versus indexed 45 ms, identical standards and reviews; regression tests pass. No publishing requested.
+- [ ] Verify real authenticated matrix mount — available requesting-user session belongs to the old database; current preview redirects to login. No production 21-second freeze resolution claimed from a signed-out check.
+
 ## End-to-end module labels and Finance Close output (31 Oct)
 - [x] Correct all seven exact descriptions at navigation and heading sources; names already matched in the authenticated preview. Routes and permissions preserved.
 - [x] Correct PDF Unicode symbols, date formatting, heading wrapping, payroll register and footer spacing; print now includes company, payroll register and excludes notification prompt. Figures and records unchanged.

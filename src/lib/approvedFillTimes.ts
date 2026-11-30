@@ -7,12 +7,28 @@ import type { CycleRecord } from "@/lib/smartTargetRates";
 import type { SkuFillTime } from "@/hooks/useSkuFillTimes";
 
 const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9.]+/g, " ").trim();
+const machineKeys = new Map<string, string>();
+const fillKeys = new Map<string, Map<string, string>>();
 /** iTouch says "Filler Line 2", "Capsules MC 1", "GEL Machine"; the register says "Line 2", "Capsules Machine 1". */
 export const machineKey = (machine: unknown) => {
+  const input = String(machine ?? "");
+  const cached = machineKeys.get(input);
+  if (cached !== undefined) return cached;
   const n = norm(machine).replace(/^filler /, "").replace(/\bmc\b/, "machine");
-  return /^\d+$/.test(n) ? `line ${n}` : n;
+  const key = /^\d+$/.test(n) ? `line ${n}` : n;
+  machineKeys.set(input, key);
+  return key;
 };
-export const fillKey = (machine: unknown, sku: unknown) => `${machineKey(machine)}|${norm(sku)}`;
+export const fillKey = (machine: unknown, sku: unknown) => {
+  const input = String(machine ?? ""), product = String(sku ?? "");
+  const products = fillKeys.get(input) ?? new Map<string, string>();
+  const cached = products.get(product);
+  if (cached !== undefined) return cached;
+  const key = `${machineKey(machine)}|${norm(sku)}`;
+  products.set(product, key);
+  fillKeys.set(input, products);
+  return key;
+};
 
 export interface ApprovedStandard { seconds: number; unitsPerCycle: number }
 

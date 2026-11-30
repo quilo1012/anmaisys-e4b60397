@@ -1,20 +1,23 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useShiftHours } from "@/hooks/useShiftHours";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBatchFillStandards } from "@/hooks/useBatchFillStandards";
 import { useItouchCycles } from "@/hooks/useItouchCycles";
 import { useSkuFillTimes } from "@/hooks/useSkuFillTimes";
 import { approvedLookup, fillKey } from "@/lib/approvedFillTimes";
-import { DEFAULT_SHIFT_HOURS, type ShiftHours, deviationPct, reviewBatches, shiftStandards } from "@/lib/batchReview";
+import { deviationPct } from "@/lib/batchReview";
 import { cn } from "@/lib/utils";
 
 const fmt = (n: number | null | undefined, d = 2) => (n == null ? "—" : n.toFixed(d));
 const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const norm = (s: string) => s.toLowerCase();
+const EMPTY_REVIEWS: NonNullable<ReturnType<typeof useBatchFillStandards>["data"]>["reviews"] = [];
+const EMPTY_SHIFTS: NonNullable<ReturnType<typeof useBatchFillStandards>["data"]>["shifts"] = [];
 
 function Dev({ pct }: { pct: number | null }) {
   if (pct == null) return <span className="text-muted-foreground">—</span>;
@@ -29,11 +32,10 @@ export function ShiftHoursNote() {
 }
 
 function useData(days: number) {
-  const { hours } = useShiftHours();
   const { data, isLoading, error } = useBatchFillStandards(days);
   const { data: cycles } = useItouchCycles();
   const { data: sku } = useSkuFillTimes();
-  const rows = useMemo(() => reviewBatches(data?.runs ?? [], data?.windows ?? [], hours), [data, hours]);
+  const rows = data?.reviews ?? EMPTY_REVIEWS;
   const itouch = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of ((cycles as { records?: { line: string; sku: string; cycleSeconds: number | null }[] } | undefined)?.records ?? [])) if (r.cycleSeconds != null) m.set(fillKey(r.line, r.sku), r.cycleSeconds);
@@ -41,7 +43,7 @@ function useData(days: number) {
   }, [cycles]);
   const approved = useMemo(() => approvedLookup(sku), [sku]);
   const standard = useMemo(() => new Map((data?.standards ?? []).map((s) => [s.key, s])), [data]);
-  return { rows, itouch, approved, standard, isLoading, error, truncated: data?.truncated };
+  return { rows, shifts: data?.shifts ?? EMPTY_SHIFTS, itouch, approved, standard, isLoading, error, truncated: data?.truncated };
 }
 
 function Filters({ lines, line, setLine, q, setQ, days, setDays }: { lines: string[]; line: string; setLine: (v: string) => void; q: string; setQ: (v: string) => void; days: number; setDays: (v: number) => void }) {
@@ -65,7 +67,8 @@ export function BatchReviewCard() {
   const [days, setDays] = useState(90); const [line, setLine] = useState("all"); const [q, setQ] = useState("");
   const { rows, itouch, standard, isLoading, error, truncated } = useData(days);
   const lines = useMemo(() => [...new Set(rows.map((r) => r.run.line))].filter(Boolean).sort(), [rows]);
-  const list = rows.filter((r) => (line === "all" || r.run.line === line) && (!q || norm(`${r.run.sku} ${r.run.name ?? ""}`).includes(norm(q)))).slice(0, 200);
+  const deferredQ = useDeferredValue(q);
+  const list = useMemo(() => rows.filter((r) => (line === "all" || r.run.line === line) && (!deferredQ || norm(`${r.run.sku} ${r.run.name ?? ""}`).includes(norm(deferredQ)))).slice(0, 200), [rows, line, deferredQ]);
   return (
     <Card>
       <CardHeader className="space-y-3">
@@ -113,10 +116,13 @@ export function BatchReviewCard() {
 /** Per line, SKU and shift: real median from batches against the iTouch and approved times. */
 export function ShiftStandardsCard({ title = "Standards by shift" }: { title?: string }) {
   const [days, setDays] = useState(90); const [line, setLine] = useState("all"); const [q, setQ] = useState("");
-  const { rows, itouch, approved, standard, isLoading, error } = useData(days);
-  const all = useMemo(() => shiftStandards(rows), [rows]);
+  const { shifts: all, itouch, approved, standard, isLoading, error } = useData(days);
+  const deferredQ = useDeferredValue(q);
+  const [visible, setVisible] = useState(150);
+  useEffect(() => setVisible(150), [days, line, deferredQ]);
   const lines = useMemo(() => [...new Set(all.map((r) => r.line))].sort(), [all]);
-  const list = all.filter((r) => (line === "all" || r.line === line) && (!q || norm(`${r.sku} ${r.name ?? ""}`).includes(norm(q))));
+  const filtered = useMemo(() => all.filter((r) => (line === "all" || r.line === line) && (!deferredQ || norm(`${r.sku} ${r.name ?? ""}`).includes(norm(deferredQ)))), [all, line, deferredQ]);
+  const list = useMemo(() => filtered.slice(0, visible), [filtered, visible]);
   return (
     <Card>
       <CardHeader className="space-y-3">
@@ -148,6 +154,7 @@ export function ShiftStandardsCard({ title = "Standards by shift" }: { title?: s
                   </tr>); })}
               </tbody>
             </table>
+            {filtered.length > visible && <Button variant="outline" className="my-3 h-12" onClick={() => setVisible((n) => n + 150)}>Show more</Button>}
           </div>
         )}
       </CardContent>

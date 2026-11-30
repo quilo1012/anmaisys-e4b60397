@@ -20,6 +20,7 @@ export default function FillSpeedMatrixPage() {
         <Tabs defaultValue="matrix" className="space-y-6">
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="matrix" className="h-12 px-4">Fill speed matrix</TabsTrigger>
+            <TabsTrigger value="per-sku" className="h-12 px-4">Fill time per SKU</TabsTrigger>
             <TabsTrigger value="per-line" className="h-12 px-4">Fill time per line</TabsTrigger>
             <TabsTrigger value="performance" className="h-12 px-4">Line fill performance</TabsTrigger>
             <TabsTrigger value="line-batches" className="h-12 px-4">Line batch performance</TabsTrigger>
@@ -33,8 +34,8 @@ export default function FillSpeedMatrixPage() {
             <TimeMotionMatrixCard />
             <ShiftStandardsCard />
             <BatchFillStandardsCard />
-            <SkuFillTimesCard />
           </TabsContent>
+          <TabsContent value="per-sku"><SkuFillTimesCard /></TabsContent>
           <TabsContent value="per-line"><SkuFillTimesAdminPage embedded /></TabsContent>
           <TabsContent value="performance"><LineFillPerformancePage embedded /></TabsContent>
           <TabsContent value="line-batches" className="space-y-6"><ShiftStandardsCard title="Line batch performance" /><BatchFillStandardsCard /></TabsContent>

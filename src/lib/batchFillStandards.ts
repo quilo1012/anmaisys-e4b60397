@@ -3,7 +3,7 @@
  * (start → finish, minus recorded stops inside it) ÷ units made. Only batches with
  * both timestamps count; the standard is the median after dropping outliers.
  */
-import { fillKey } from "@/lib/approvedFillTimes";
+import { fillKey, machineKey } from "@/lib/approvedFillTimes";
 
 export interface BatchRun { line: string; sku: string; name: string | null; batch: string | null; date: string; startedAt: string; finishedAt: string; quantity: number }
 export interface StopWindow { line: string; date?: string; startedAt: string | null; endedAt: string | null; durationMinutes?: number }
@@ -15,26 +15,66 @@ const MIN_RUN_MINUTES = 5;
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const quantile = (s: number[], q: number) => { const p = (s.length - 1) * q; const lo = Math.floor(p); return s[lo] + (s[Math.ceil(p)] - s[lo]) * (p - lo); };
-const lineKey = (l: string) => fillKey(l, "").split("|")[0];
+const lineKey = machineKey;
 
-export function batchRunMinutes(b: BatchRun, stops: StopWindow[]): number | null {
+export interface IndexedStop { date?: string; start: number; end: number; bad: boolean }
+type LineStops = IndexedStop[] & { prefixEnds: number[]; badDates: Set<string | undefined> };
+export type StopIndex = Map<string, LineStops>;
+
+/** Parse and normalize once; prefix maxima retain stops that begin before a batch. */
+export function buildStopIndex(stops: StopWindow[]): StopIndex {
+  const index: StopIndex = new Map();
+  for (const stop of stops) {
+    const key = lineKey(stop.line);
+    let entries = index.get(key);
+    if (!entries) {
+      entries = Object.assign([] as IndexedStop[], { prefixEnds: [] as number[], badDates: new Set<string | undefined>() });
+      index.set(key, entries);
+    }
+    const start = Date.parse(stop.startedAt ?? ""), end = Date.parse(stop.endedAt ?? "");
+    const usable = Number.isFinite(start) && Number.isFinite(end) && end > start;
+    const bad = !usable && (stop.durationMinutes ?? 0) > 0;
+    if (bad) entries.badDates.add(stop.date || undefined);
+    if (usable || bad) entries.push({ date: stop.date, start: usable ? start : Infinity, end: usable ? end : -Infinity, bad });
+  }
+  for (const entries of index.values()) {
+    entries.sort((a, b) => a.start - b.start);
+    let end = -Infinity;
+    entries.prefixEnds = entries.map((s) => (end = Math.max(end, s.end)));
+  }
+  return index;
+}
+
+function firstAfter(values: number[], target: number): number {
+  let lo = 0, hi = values.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (values[mid] <= target) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+export function batchRunMinutes(b: BatchRun, index: StopIndex): number | null {
   const a = Date.parse(b.startedAt), z = Date.parse(b.finishedAt);
   if (!Number.isFinite(a) || !Number.isFinite(z) || z <= a) return null;
   // Merge overlapping stops clipped to the batch so a minute is never removed twice.
-  const lk = lineKey(b.line);
+  const stops = index.get(lineKey(b.line));
+  if (!stops) return (z - a) / 60000;
   // A positive stop without a usable window cannot be assigned to a batch safely.
-  if (stops.some((s) => lineKey(s.line) === lk && (!s.date || s.date === b.date)
-    && (s.durationMinutes ?? 0) > 0
-    && (!s.startedAt || !s.endedAt || !Number.isFinite(Date.parse(s.startedAt)) || !Number.isFinite(Date.parse(s.endedAt)) || Date.parse(s.endedAt) <= Date.parse(s.startedAt)))) return null;
-  const parts = stops.filter((s) => lineKey(s.line) === lk)
-    .map((s) => [Math.max(a, Date.parse(s.startedAt ?? "")), Math.min(z, Date.parse(s.endedAt ?? ""))] as [number, number])
-    .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && e > s).sort((x, y) => x[0] - y[0]);
+  if (stops.badDates.has(undefined) || stops.badDates.has(b.date)) return null;
   let stopped = 0, end = -Infinity;
-  for (const [s, e] of parts) { const from = Math.max(s, end); if (e > from) stopped += e - from; end = Math.max(end, e); }
+  let lo = firstAfter(stops.prefixEnds, a), hi = stops.length;
+  // Find the first start outside the batch; touching endpoints do not overlap.
+  let left = lo;
+  while (left < hi) { const mid = (left + hi) >>> 1; if (stops[mid].start < z) left = mid + 1; else hi = mid; }
+  for (; lo < left; lo++) {
+    const stop = stops[lo];
+    const s = Math.max(a, stop.start), e = Math.min(z, stop.end);
+    if (stop.bad || e <= s) continue;
+    const from = Math.max(s, end); if (e > from) stopped += e - from; end = Math.max(end, e);
+  }
   return (z - a - stopped) / 60000;
 }
 
-export function batchFillStandards(batches: BatchRun[], stops: StopWindow[]): BatchStandard[] {
+export function batchFillStandards(batches: BatchRun[], stops: StopWindow[] | StopIndex, runMinutes?: Map<BatchRun, number | null>): BatchStandard[] {
+  const index = stops instanceof Map ? stops : buildStopIndex(stops);
   const groups = new Map<string, { line: string; sku: string; name: string | null; samples: BatchSample[] }>();
   const overlapped = new Set<BatchRun>();
   const byLine = new Map<string, BatchRun[]>();
@@ -52,7 +92,7 @@ export function batchFillStandards(batches: BatchRun[], stops: StopWindow[]): Ba
   }
   for (const b of batches) {
     if (!b.line || !b.sku || !Number.isFinite(b.quantity) || !(b.quantity > 0) || overlapped.has(b)) continue;
-    const run = batchRunMinutes(b, stops);
+    const run = runMinutes?.has(b) ? runMinutes.get(b) ?? null : batchRunMinutes(b, index);
     if (run === null || run < MIN_RUN_MINUTES) continue;
     const spu = (run * 60) / b.quantity;
     if (!Number.isFinite(spu) || spu <= 0) continue;

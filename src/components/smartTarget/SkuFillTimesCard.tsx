@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,8 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const DEFAULT_UNITS: Record<string, number> = { "line 4": 2, "gel machine": 2, "capsules machine 1": 5, "capsules machine 2": 21 };
 const fmt = (n: number | null | undefined) => (n == null ? "—" : `${Number(n).toFixed(2)} s`);
 
-function ApproveRow({ row, itouch }: { row: SkuFillTime; itouch: number | null }) {
-  const approve = useApproveSkuFillTime();
+type ApproveMutation = ReturnType<typeof useApproveSkuFillTime>;
+const ApproveRow = memo(function ApproveRow({ row, itouch, onApprove, pending }: { row: SkuFillTime; itouch: number | null; onApprove: ApproveMutation["mutateAsync"]; pending: boolean }) {
   const [secs, setSecs] = useState(() => {
     const start = row.approved_seconds ?? row.suggested_seconds ?? row.median_seconds;
     return start == null ? "" : String(Number(start));
@@ -23,12 +23,15 @@ function ApproveRow({ row, itouch }: { row: SkuFillTime; itouch: number | null }
   const [basis, setBasis] = useState<TimeBasis>(row.time_basis === "unconfirmed" ? "per_cycle" : row.time_basis);
   const [units, setUnits] = useState(String(row.units_per_cycle ?? DEFAULT_UNITS[norm(row.machine_name)] ?? 1));
   const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const s = parseFillTime(secs); const u = units ? Number(units) : null;
   const valid = s !== null && (basis === "per_unit" || (u !== null && Number.isInteger(u) && u > 0));
   const save = async () => {
     setErr(null);
-    try { await approve.mutateAsync({ id: row.id, approved_seconds: s, time_basis: basis, units_per_cycle: basis === "per_cycle" ? u : null }); }
+    setSaving(true);
+    try { await onApprove({ id: row.id, approved_seconds: s, time_basis: basis, units_per_cycle: basis === "per_cycle" ? u : null }); }
     catch (e) { setErr(e instanceof Error ? e.message : "Could not save"); }
+    finally { setSaving(false); }
   };
   return (
     <tr className="border-t align-middle">
@@ -43,13 +46,13 @@ function ApproveRow({ row, itouch }: { row: SkuFillTime; itouch: number | null }
             <option value="per_cycle">per cycle</option><option value="per_unit">per unit</option>
           </select>
           {basis === "per_cycle" && <Input value={units} onChange={(e) => setUnits(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="units" aria-label={`${row.sku_code} units per cycle`} className="h-9 w-16 text-right" />}
-          <Button size="sm" disabled={!valid || approve.isPending} onClick={save}>{row.approved_seconds == null ? "Approve" : "Update"}</Button>
+          <Button size="sm" disabled={!valid || pending || saving} onClick={save}>{row.approved_seconds == null ? "Approve" : "Update"}</Button>
         </div>
         {err && <p role="alert" className="mt-1 text-right text-xs text-destructive">{err}</p>}
       </td>
     </tr>
   );
-}
+});
 
 /** Per-SKU fill time register: iTouch next to the suggested and approved standard. */
 export function SkuFillTimesCard({ initialStatus = "all", tall = false }: { initialStatus?: "all" | "approved" | "pending"; tall?: boolean } = {}) {
@@ -58,14 +61,36 @@ export function SkuFillTimesCard({ initialStatus = "all", tall = false }: { init
   const [machine, setMachine] = useState("all");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(initialStatus);
+  const approve = useApproveSkuFillTime();
+  const deferredQ = useDeferredValue(q);
+  const [visible, setVisible] = useState(100);
+  useEffect(() => setVisible(100), [machine, status, deferredQ]);
   const itouchOf = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of ((cycles as { records?: { line: string; sku: string; cycleSeconds: number | null }[] } | undefined)?.records ?? [])) if (r.cycleSeconds != null) m.set(fillKey(r.line, r.sku), r.cycleSeconds);
     return (row: SkuFillTime) => m.get(fillKey(row.machine_name, row.sku_code)) ?? null;
   }, [cycles]);
   const machines = useMemo<string[]>(() => [...new Set<string>((data ?? []).map((r) => r.machine_name))], [data]);
-  const rows = (data ?? []).filter((r) => (machine === "all" || r.machine_name === machine) && (status === "all" || (status === "approved") === (r.approved_seconds != null)) && (!q || norm(`${r.sku_code} ${r.product_description}`).includes(norm(q))));
-  const approved = (data ?? []).filter((r) => r.approved_seconds != null).length;
+  const rows = useMemo(() => {
+    const search = norm(deferredQ);
+    return (data ?? []).filter((r) => (machine === "all" || r.machine_name === machine) && (status === "all" || (status === "approved") === (r.approved_seconds != null)) && (!search || norm(`${r.sku_code} ${r.product_description}`).includes(search)));
+  }, [data, machine, status, deferredQ]);
+  // Preserve the register's machine grouping and row order when paging.
+  const groups = useMemo(() => {
+    const byMachine = new Map<string, SkuFillTime[]>();
+    for (const row of rows) {
+      const group = byMachine.get(row.machine_name) ?? [];
+      group.push(row); byMachine.set(row.machine_name, group);
+    }
+    let remaining = visible;
+    return machines.flatMap((name) => {
+      const group = byMachine.get(name) ?? [];
+      const list = group.slice(0, remaining);
+      remaining -= list.length;
+      return list.length ? [{ name, list, total: group.length }] : [];
+    });
+  }, [rows, machines, visible]);
+  const approved = useMemo(() => (data ?? []).filter((r) => r.approved_seconds != null).length, [data]);
 
   return (
     <Card>
@@ -103,16 +128,15 @@ export function SkuFillTimesCard({ initialStatus = "all", tall = false }: { init
                   <tr><th className="p-2 text-left">SKU</th><th className="p-2 text-right">iTouch</th><th className="p-2 text-right">Suggested</th><th className="p-2 text-right">Median</th><th className="p-2 text-right">Approved</th></tr>
                 </thead>
                 <tbody>
-                  {machines.filter((m) => machine === "all" || m === machine).map((m) => {
-                    const list = rows.filter((r) => r.machine_name === m);
-                    if (!list.length) return null;
+                  {groups.map(({ name: m, list, total }) => {
                     return [
-                      <tr key={m}><td colSpan={5} className="p-2 font-semibold" style={{ borderTop: `3px solid ${bayInk(m)}` }}>{m} <span className="text-xs font-normal text-muted-foreground">· {list.length}</span></td></tr>,
-                      ...list.map((r) => <ApproveRow key={r.id} row={r} itouch={itouchOf(r)} />),
+                      <tr key={m}><td colSpan={5} className="p-2 font-semibold" style={{ borderTop: `3px solid ${bayInk(m)}` }}>{m} <span className="text-xs font-normal text-muted-foreground">· {total}</span></td></tr>,
+                      ...list.map((r) => <ApproveRow key={r.id} row={r} itouch={itouchOf(r)} onApprove={approve.mutateAsync} pending={approve.isPending && approve.variables?.id === r.id} />),
                     ];
                   })}
                 </tbody>
               </table>
+              {rows.length > visible && <Button variant="outline" className="m-3 h-12" onClick={() => setVisible((n) => n + 100)}>Show more</Button>}
             </div>
           )}
       </CardContent>

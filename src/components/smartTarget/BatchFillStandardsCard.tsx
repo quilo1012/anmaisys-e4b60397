@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Check, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,9 @@ export function BatchFillStandardsCard() {
   const [days, setDays] = useState(90);
   const [machine, setMachine] = useState("all");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [visible, setVisible] = useState(150);
+  useEffect(() => setVisible(150), [days, machine, deferredSearch]);
   const [selected, setSelected] = useState<BatchStandard | null>(null);
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,8 +37,12 @@ export function BatchFillStandardsCard() {
     }
     return m;
   }, [cycles.data]);
-  const machines = [...new Set((history.data?.standards ?? []).map((r) => r.line))];
-  const rows = (history.data?.standards ?? []).filter((r) => (machine === "all" || machineKey(r.line) === machineKey(machine)) && `${r.sku} ${r.name ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const machines = useMemo(() => [...new Set((history.data?.standards ?? []).map((r) => r.line))], [history.data?.standards]);
+  const filtered = useMemo(() => {
+    const query = deferredSearch.toLowerCase(), key = machineKey(machine);
+    return (history.data?.standards ?? []).filter((r) => (machine === "all" || machineKey(r.line) === key) && `${r.sku} ${r.name ?? ""}`.toLowerCase().includes(query));
+  }, [history.data?.standards, machine, deferredSearch]);
+  const rows = useMemo(() => filtered.slice(0, visible), [filtered, visible]);
   const approve = async () => {
     if (!selected?.ready || !selected.standardSeconds || !verified || history.data?.truncated || !register.data) return;
     setError(null);
@@ -72,6 +79,7 @@ export function BatchFillStandardsCard() {
               <tbody>{rows.map((r) => { const a = approved.get(r.key); return <tr key={r.key} className="border-t"><td className="p-3"><div className="text-xs text-muted-foreground">{r.line}</div><div className="font-semibold">{r.sku}</div><div className="max-w-64 truncate text-xs text-muted-foreground" title={r.name ?? ""}>{r.name}</div></td><td className="p-3 text-right tabular-nums">{r.used}<div className="text-xs text-muted-foreground">{r.samples.filter((s) => s.outlier).length} outliers</div></td><td className="p-3 text-right tabular-nums">{fmt(itouch.get(r.key))}</td><td className="p-3 text-right tabular-nums">{fmt(a ? a.seconds / a.unitsPerCycle : null)}</td><td className="p-3 text-right font-semibold tabular-nums">{fmt(r.standardSeconds)}</td><td className="p-3 text-right tabular-nums">{r.unitsPerHour?.toFixed(0) ?? "—"}</td><td className="p-3 text-right"><Button variant="outline" onClick={() => { setSelected(r); setVerified(false); setError(null); }}>Review<ChevronRight className="ml-1 h-4 w-4" /></Button></td></tr>; })}
               {!rows.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No usable completed batches in this period.</td></tr>}</tbody>
             </table>
+            {filtered.length > visible && <Button variant="outline" className="m-3 h-12" onClick={() => setVisible((n) => n + 150)}>Show more</Button>}
           </div>
         </>}
       <Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !busy) setSelected(null); }}>
