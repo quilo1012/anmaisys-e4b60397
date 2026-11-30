@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { StockRow } from "@/lib/stockList";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect } from "react";
+import { fetchRowsByIds } from "@/lib/fetchRowsByIds";
 
 /**
  * A part as this app holds it: the warehouse row plus when it was written.
@@ -165,11 +166,18 @@ export function usePartsCountByWOs(woIds: string[]) {
     queryKey: ["parts_count_by_wo", woIds],
     queryFn: async () => {
       if (!woIds.length) return {} as Record<string, number>;
-      const { data, error } = await supabase
-        .from("parts_used")
-        .select("work_order_id, quantity")
-        .in("work_order_id", woIds);
-      if (error) throw error;
+      // Hundreds of UUIDs in one `.in()` make a query string the backend refuses
+      // with 400. Read 80 orders at a time and page each chunk to the end; the same
+      // totals reach the work-order, engineer and operator screens.
+      const data = await fetchRowsByIds<{ id: string; work_order_id: string; quantity: number }>(
+        woIds,
+        (chunk, from, to) => supabase
+          .from("parts_used")
+          .select("id, work_order_id, quantity")
+          .in("work_order_id", chunk)
+          .order("id")
+          .range(from, to),
+      );
       const counts: Record<string, number> = {};
       data.forEach((r) => {
         counts[r.work_order_id] = (counts[r.work_order_id] || 0) + r.quantity;
