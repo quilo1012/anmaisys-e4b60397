@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { DateField } from "@/components/ui/DateField";
+import { currentShift as operationalShiftNow } from "@/lib/operationalShift";
 import type { ReactNode } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -73,6 +74,7 @@ export function EmployeeDetailPanel({
   const [askDiscard, setAskDiscard] = useState(false);
   const [afterDiscard, setAfterDiscard] = useState<(() => void) | null>(null);
   const [startedOn, setStartedOn] = useState("");
+  const [moveFrom, setMoveFrom] = useState(() => operationalShiftNow().operationalDate);
   const [leftOn, setLeftOn] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Reset when a different person is opened, so the form never shows the last one's
@@ -87,6 +89,7 @@ export function EmployeeDetailPanel({
     setPatternId(employee?.shift_pattern_id ?? "__none__");
     setShiftGroup(employee?.shift_group ?? "__none__");
     setStartedOn(employee?.started_on ?? "");
+    setMoveFrom(operationalShiftNow().operationalDate);
     setLeftOn(employee?.left_on ?? new Date().toISOString().slice(0, 10));
   }, [
     employee?.id, employee?.full_name, employee?.email,
@@ -187,6 +190,10 @@ export function EmployeeDetailPanel({
   };
 
   const patternChosen = (patterns ?? []).find((p) => p.id === patternId) ?? null;
+  const positionMoves =
+    patternId !== (employee.shift_pattern_id ?? "__none__") ||
+    shiftGroup !== (employee.shift_group ?? "__none__");
+  const todayOperational = operationalShiftNow().operationalDate;
   const shiftConflict = shiftPatternConflict(shiftGroup === "__none__" ? null : shiftGroup, patternChosen);
 
   const save = () => {
@@ -217,6 +224,7 @@ export function EmployeeDetailPanel({
           manager_id: supervisorIds.filter((x) => x !== employee.id)[0] ?? null,
           employment_type: employmentType,
         },
+        effectiveFrom: positionMoves ? moveFrom : undefined,
       },
       {
         onSuccess: () => {
@@ -485,6 +493,20 @@ export function EmployeeDetailPanel({
                 </p>
               )}
             </div>
+            {canEdit && positionMoves && (
+              <div>
+                <Label className="text-xs">Shift change starts on</Label>
+                <DateField
+                  value={moveFrom}
+                  onChange={(v) => v && setMoveFrom(v < todayOperational ? todayOperational : v)}
+                  className="text-sm"
+                  aria-label="Shift change starts on"
+                />
+                <p className="mt-1 text-2xs text-muted-foreground">
+                  Until this date they stay on their current shift. The date is kept in History.
+                </p>
+              </div>
+            )}
             </fieldset>
             <fieldset className="space-y-3 rounded-lg border p-3" aria-labelledby="sec-supervisor">
               <legend id="sec-supervisor" className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Supervisor & Line Leader</legend>

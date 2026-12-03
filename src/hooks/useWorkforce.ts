@@ -643,7 +643,7 @@ export function useEmployeeOvertime(employeeId: string | null) {
 export function useUpdateEmployee() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Employee> }) => {
+    mutationFn: async ({ id, patch, effectiveFrom }: { id: string; patch: Partial<Employee>; effectiveFrom?: string }) => {
       const movesPosition = "shift_group" in patch || "shift_pattern_id" in patch;
 
       // The half not being changed, read before the write. A history row holds both,
@@ -685,12 +685,38 @@ export function useUpdateEmployee() {
       const nextPattern = "shift_pattern_id" in patch ? patch.shift_pattern_id ?? null : held?.shift_pattern_id ?? null;
       const moved = movesPosition && (nextGroup !== (held?.shift_group ?? null) || nextPattern !== (held?.shift_pattern_id ?? null));
       if (moved) {
+        const today = currentShift().operationalDate;
+        const from = effectiveFrom && effectiveFrom > today ? effectiveFrom : today;
+        if (from > today) {
+          // A change dated ahead: until then the person stays where they were. Without a
+          // row on or before today the board would fall back to the new position now.
+          const { data: before, error: beforeErr } = await db
+            .from("employee_shift_history")
+            .select("effective_from")
+            .eq("employee_id", id)
+            .lte("effective_from", today)
+            .limit(1);
+          if (beforeErr) throw beforeErr;
+          if (!before || before.length === 0) {
+            const { error: keepErr } = await db.from("employee_shift_history").upsert(
+              {
+                employee_id: id,
+                shift_group: held?.shift_group ?? null,
+                shift_pattern_id: held?.shift_pattern_id ?? null,
+                effective_from: today,
+                note: "Position held before a dated change",
+              },
+              { onConflict: "employee_id,effective_from" },
+            );
+            if (keepErr) throw keepErr;
+          }
+        }
         const { error: histErr } = await db.from("employee_shift_history").upsert(
           {
             employee_id: id,
             shift_group: nextGroup,
             shift_pattern_id: nextPattern,
-            effective_from: currentShift().operationalDate,
+            effective_from: from,
             note: "Position changed on the employee panel",
           },
           { onConflict: "employee_id,effective_from" },
