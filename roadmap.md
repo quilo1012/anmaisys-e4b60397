@@ -1,7 +1,7 @@
 ## Board staff calendar, monthly report and production publication (4 Dec)
 - [x] Show the recorded starters/leavers calendar on Board with current staff totals by shift, without changing allocations or opening Employee.
 - [x] Add monthly staff reporting and formatted Excel with starters, leavers, opening and closing totals; incomplete dates explicitly excluded from historical totals. 43 focused tests pass, including Smart Target regressions.
-- [ ] Publish the site after a fresh security check.
+- [x] Request publication to the existing custom domain after a fresh backend security check; deployment scheduled, completion not confirmed. Preview build OK.
 - [ ] Verify real factory calendar and apply/deploy the existing Smart Target correction for Line 5 — no AN Maintenance connection or deployment token is available; self sign-in has no matching account and Board/Employee both redirect to login. Do not write to the old Cloud fallback.
 
 ## Employee starters and leavers calendar (4 Dec)
