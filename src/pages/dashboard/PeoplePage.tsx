@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Users } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { BackButton } from "@/components/BackButton";
 import { WorkforceTabs } from "@/components/workforce/WorkforceTabs";
@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AddEmployeeDialog } from "@/components/workforce/AddEmployeeDialog";
 import { DepartmentHeadcount } from "@/components/workforce/DepartmentHeadcount";
 import { EmployeeDetailPanel } from "@/components/workforce/EmployeeDetailPanel";
+import { EmployeeMovementCalendar } from "@/components/workforce/EmployeeMovementCalendar";
 import { ReadFailed } from "@/components/workforce/ReadFailed";
 import { PeopleTable } from "@/components/workforce/PeopleTable";
 import { useEmployees, useEmployeeSupervisors, useShiftPatterns } from "@/hooks/useWorkforce";
@@ -79,8 +80,11 @@ export default function PeoplePage() {
         />
 
         <Tabs defaultValue="people" className="space-y-4">
-          <TabsList>
+          <TabsList className="max-w-full flex-wrap justify-start">
             <TabsTrigger value="people">On the books ({onTheList.length})</TabsTrigger>
+            <TabsTrigger value="calendar" className="gap-1.5">
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden /> Starters & leavers
+            </TabsTrigger>
             <TabsTrigger value="leavers">Left ({leavers.length})</TabsTrigger>
           </TabsList>
 
@@ -100,6 +104,16 @@ export default function PeoplePage() {
                   actions={canEdit ? <AddEmployeeDialog /> : undefined}
                 />
               </>
+            )}
+          </TabsContent>
+
+          <TabsContent value="calendar">
+            {employeesErr ? (
+              <ReadFailed what="The employee record" onRetry={() => { refetchEmployees(); }} />
+            ) : isLoading ? (
+              <Skeleton className="h-96" />
+            ) : (
+              <EmployeeMovementCalendar people={rows} onOpen={setDetailId} />
             )}
           </TabsContent>
 

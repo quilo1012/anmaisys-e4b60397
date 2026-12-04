@@ -1,3 +1,8 @@
+## Employee starters and leavers calendar (4 Dec)
+- [x] Add a monthly calendar inside Employee using the recorded `started_on` and `left_on` dates, with filters and click-through to each employee record.
+- [x] 12 focused tests pass for date placement, month boundaries, filters, missing dates and record opening; typecheck and preview build pass. No database changes or publishing.
+- [ ] Verify the calendar with real factory records — the temporary test session is rejected by the app's sign-in and redirects to login; no authenticated visual check claimed.
+
 ## Employee list export by shift, with each shift's headcount (4 Dec)
 - [x] Add "Export by shift" on the Employee screen: one list per shift, each heading carrying its own count, plus an all-shifts total; the plain CSV export is unchanged.
 - [x] 21 regressions pass (grouping order, counts equal to the rows under each heading, flat export untouched); preview build OK. No database changes and no publishing.
