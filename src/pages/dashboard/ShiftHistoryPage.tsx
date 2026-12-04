@@ -40,6 +40,7 @@ import XLSX from "xlsx-js-style";
 import { OPS_RANGE_KEY } from "@/hooks/useOpsFilters";
 import { inRunOrder, shiftTimeToIso, runTimings, formatRunMinutes, wallClock } from "@/lib/productionTime";
 import { useMachineTime } from "@/hooks/useMachineTime";
+import { sumPlannedItemTargets } from "@/lib/productionPlanItems";
 import { MachineTimePrintTable } from "@/components/production/MachineTimePanel";
 import type { LineMachineTime } from "@/lib/machineTime";
 
@@ -1062,7 +1063,7 @@ export default function ShiftHistoryPage() {
         if (error) throw error;
       } else {
         const { error } = await supabase.from("production_items").insert({
-          session_id: sessionId, sku_id: addSkuId, target_qty: 0, planned_qty: 0, actual_qty: actual,
+          session_id: sessionId, sku_id: addSkuId, target_qty: 0, planned_qty: 0, actual_qty: actual, notes: "manual_sku",
         });
         if (error) throw error;
       }
@@ -1196,7 +1197,7 @@ export default function ShiftHistoryPage() {
     for (const s of filtered) {
       days.add(s.session_date);
       const a = s.production_items.reduce((acc, i) => acc + Number(i.actual_qty ?? 0), 0);
-      const t = s.production_items.reduce((acc, i) => acc + Number(i.target_qty ?? i.planned_qty ?? 0), 0);
+      const t = sumPlannedItemTargets(s.production_items);
       actual += a;
       sessionTargetByLine.set(s.line, (sessionTargetByLine.get(s.line) ?? 0) + t);
       const pl = perLine.get(s.line) ?? { target: 0, actual: 0, days: new Set<string>() };
@@ -1226,7 +1227,7 @@ export default function ShiftHistoryPage() {
       const ragKey = `${s.session_date}|${s.line}|${s.shift}`;
       const target = useRagTarget && ragPlanBySession.has(ragKey)
         ? ragPlanBySession.get(ragKey)!
-        : s.production_items.reduce((a, i) => a + Number(i.target_qty ?? i.planned_qty ?? 0), 0);
+        : sumPlannedItemTargets(s.production_items);
       const actual = s.production_items.reduce((a, i) => a + Number(i.actual_qty ?? 0), 0);
       if (target <= 0) continue;
       const eff = (actual / target) * 100;
@@ -1271,7 +1272,7 @@ export default function ShiftHistoryPage() {
     const clock = { runs: 0, untimed: 0 };
     for (const s of filtered) {
       const qty = s.production_items.reduce((a, i) => a + Number(i.actual_qty ?? 0), 0);
-      const itemPlan = s.production_items.reduce((a, i) => a + Number(i.target_qty ?? i.planned_qty ?? 0), 0);
+      const itemPlan = sumPlannedItemTargets(s.production_items);
       const plan = ragPlanBySession.get(`${s.session_date}|${s.line}|${s.shift}`) ?? itemPlan;
 
       const d = day.get(s.session_date) ?? { qty: 0, plan: 0, lines: new Set<string>() };

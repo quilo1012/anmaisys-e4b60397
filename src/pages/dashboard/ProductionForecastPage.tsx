@@ -13,6 +13,7 @@ import { Calculator, Zap, Clock } from "lucide-react";
 import { buildSkuCatalogue, identifyItemSku } from "@/lib/lineSku";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { fetchRowsByIds } from "@/lib/fetchRowsByIds";
+import { plannedItemTarget } from "@/lib/productionPlanItems";
 
 const SHIFT_MIN = 660; // available production minutes per shift
 
@@ -140,10 +141,10 @@ export default function ProductionForecastPage() {
         // The speed this forecast is built on was short by whatever fell off the end.
         const items = await fetchRowsByIds<{
           session_id: string; sku_id: string | null; sku_code_text: string | null;
-          target_qty: number | null; planned_qty: number | null; actual_qty: number | null;
+          target_qty: number | null; planned_qty: number | null; actual_qty: number | null; notes: string | null;
         }>(ids, (chunk, a, b) => supabase
           .from("production_items")
-          .select("session_id, sku_id, sku_code_text, target_qty, planned_qty, actual_qty")
+          .select("session_id, sku_id, sku_code_text, target_qty, planned_qty, actual_qty, notes")
           .or(`sku_id.eq.${sku.id},sku_id.is.null`)
           .in("session_id", chunk)
           .order("id", { ascending: true })
@@ -155,7 +156,7 @@ export default function ProductionForecastPage() {
             { sku_id: it.sku_id, sku_code_text: it.sku_code_text, actual: 0, started_at: null, finished_at: null },
             catalogue,
           )?.row?.id !== sku.id) continue;
-          const target = Number(it.target_qty ?? it.planned_qty ?? 0);
+          const target = plannedItemTarget(it);
           const actual = Number(it.actual_qty ?? 0);
           if (target <= 0 && actual <= 0) continue;
           const prev = perLine.get(s.line) ?? { actual: 0, target: 0, runs: 0 };

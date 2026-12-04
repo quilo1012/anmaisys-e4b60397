@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { plannedProductionItems } from "../_shared/production/planItems.ts";
 
 const BodySchema = z.object({
   session_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -1330,30 +1331,34 @@ Deno.serve(async (req) => {
         .from("production_items")
         .select("id, sku_id, actual_qty, target_qty, target_manual_at, blender_ref, notes")
         .eq("session_id", session.id);
+      // Sync only the imported plan. If an operator already logged the same SKU
+      // manually, keep that actual-only row intact and insert/update a separate planned
+      // row; otherwise the manual row would acquire a target and its actual would be copied.
+      const plannedExistingItems = plannedProductionItems(existingItems ?? []);
       const actualBySku = new Map(
-        (existingItems ?? []).map((r: any) => [r.sku_id, Number(r.actual_qty) || 0]),
+        plannedExistingItems.map((r: any) => [r.sku_id, Number(r.actual_qty) || 0]),
       );
       const notesBySku = new Map(
-        (existingItems ?? [])
+        plannedExistingItems
           .filter((r: any) => r.notes)
           .map((r: any) => [r.sku_id, String(r.notes)]),
       );
       // Preserve manually-edited targets so sync never overwrites them.
       const manualTargetBySku = new Map(
-        (existingItems ?? [])
+        plannedExistingItems
           .filter((r: any) => r.target_manual_at)
           .map((r: any) => [r.sku_id, Number(r.target_qty) || 0]),
       );
       // Preserve manually-entered blender batch refs across syncs.
       const blenderBySku = new Map(
-        (existingItems ?? [])
+        plannedExistingItems
           .filter((r: any) => r.blender_ref)
           .map((r: any) => [r.sku_id, String(r.blender_ref)]),
       );
       // Preserve production_items.id per SKU so operator saves that reference
       // the row by id keep working after the sync runs.
       const idBySku = new Map(
-        (existingItems ?? []).map((r: any) => [r.sku_id, String(r.id)]),
+        plannedExistingItems.map((r: any) => [r.sku_id, String(r.id)]),
       );
 
       // Pull live actuals + scrap + shift metrics (run/down/OEE) per SKU from iTouching.

@@ -62,6 +62,7 @@ import { useRole } from "@/hooks/useRole";
 import { useIsFetching } from "@tanstack/react-query";
 import { RagSyncHealthBadge } from "@/components/rag/RagSyncHealthBadge";
 import { planAfterPlannerSync } from "@/lib/ragPlanOwnership";
+import { sumPlannedItemTargets } from "@/lib/productionPlanItems";
 import { reconcileMinutes } from "@/lib/downtimeReconcile";
 import { mapWoToStop } from "@/lib/ragDowntime";
 import { splitRangeByExclusions, toExclusionIntervals } from "@/lib/downtimeExclusions";
@@ -552,13 +553,13 @@ export default function RAGWeeklyPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("production_sessions")
-        .select("session_date, line, shift, production_items(planned_qty, target_qty, scrap_qty)")
+        .select("session_date, line, shift, production_items(planned_qty, target_qty, scrap_qty, notes)")
         .gte("session_date", weekStartIso)
         .lte("session_date", weekEndIso);
       if (error) throw error;
       return (data ?? []) as Array<{
         session_date: string; line: string; shift: "DAY" | "NIGHT";
-        production_items?: { planned_qty: number | null; target_qty: number | null; scrap_qty: number | null }[];
+        production_items?: { planned_qty: number | null; target_qty: number | null; scrap_qty: number | null; notes: string | null }[];
       }>;
     },
   });
@@ -573,7 +574,7 @@ export default function RAGWeeklyPage() {
       const k = `${s.session_date}|${s.line}|${s.shift}`;
       const items = s.production_items ?? [];
       scrap.set(k, items.reduce((a, i) => a + Number(i.scrap_qty ?? 0), 0));
-      tgt.set(k, items.reduce((a, i) => a + Number(i.target_qty ?? i.planned_qty ?? 0), 0));
+      tgt.set(k, sumPlannedItemTargets(items));
       worked.add(k);
     }
     return { cellScrapMap: scrap, cellItemTargetMap: tgt, cellSessionKeys: worked };
@@ -877,7 +878,7 @@ export default function RAGWeeklyPage() {
       // 1. Plan/Actual from production sessions
       const { data: sessions, error: sErr } = await supabase
         .from("production_sessions")
-        .select("line, session_date, shift, production_items(planned_qty, actual_qty, target_qty)")
+        .select("line, session_date, shift, production_items(planned_qty, actual_qty, target_qty, notes)")
         .gte("session_date", weekStartStr)
         .lte("session_date", weekEndStr);
       if (sErr) throw sErr;
@@ -904,8 +905,8 @@ export default function RAGWeeklyPage() {
       };
 
       for (const s of sessions ?? []) {
-        const items = (s as { production_items?: { planned_qty: number; actual_qty: number; target_qty: number | null }[] }).production_items ?? [];
-        const plan = items.reduce((a, i) => a + Number(i.target_qty ?? i.planned_qty ?? 0), 0);
+        const items = (s as { production_items?: { planned_qty: number; actual_qty: number; target_qty: number | null; notes: string | null }[] }).production_items ?? [];
+        const plan = sumPlannedItemTargets(items);
         const actual = items.reduce((a, i) => a + Number(i.actual_qty ?? 0), 0);
         bump(`${s.session_date}|${s.line}|${s.shift}`, { plan, actual });
       }

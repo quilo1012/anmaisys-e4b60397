@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { pollEvery } from "@/lib/backendHealth";
+import { plannedItemTarget } from "@/lib/productionPlanItems";
 
 
 
@@ -41,6 +42,8 @@ type ProductionItem = {
   sku_id: string | null;
   sku_code_text: string | null;
   planned_qty: number | null;
+  target_qty?: number | null;
+  notes?: string | null;
   actual_qty: number | null;
   started_at: string | null;
   finished_at: string | null;
@@ -214,7 +217,7 @@ export default function LineDisplayScreen() {
         // qualquer uma das colunas e nenhuma é de fiar sozinha. Este ecrã lia só
         // o join por `sku_id` e escrevia um travessão nos outros — 11 dos 185
         // itens da última semana. A regra vive em `lineSku.ts`.
-        .select("id, sku_id, sku_code_text, planned_qty, actual_qty, started_at, finished_at, updated_at")
+        .select("id, sku_id, sku_code_text, planned_qty, target_qty, actual_qty, notes, started_at, finished_at, updated_at")
         .in("session_id", ids);
       if (error) throw error;
       return {
@@ -394,7 +397,7 @@ export default function LineDisplayScreen() {
         const mine = (items ?? []).filter(
           (it) => identifyItemSku(toSkuItem(it), catalogue)?.code === current.code,
         );
-        const p = mine.reduce((s, it) => s + Number(it.planned_qty ?? 0), 0);
+        const p = mine.reduce((s, it) => s + plannedItemTarget(it), 0);
         const a = mine.reduce((s, it) => s + Number(it.actual_qty ?? 0), 0);
         /* NÃO cortado aos 100 para efeito de cor, ao contrário do que aqui esteve.
            `Math.min(100, …)` fazia uma linha a 144% do plano pintar-se igual a uma
@@ -521,7 +524,7 @@ export default function LineDisplayScreen() {
         ) : (
           <ul className="space-y-3">
             {items.map((it) => {
-              const p = Number(it.planned_qty ?? 0);
+              const p = plannedItemTarget(it);
               const a = Number(it.actual_qty ?? 0);
               // Mesma regra da chapa acima, e pela mesma razão: o corte aos 100
               // só na largura, a cor pelo relógio do próprio SKU. Ver o comentário

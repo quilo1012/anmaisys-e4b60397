@@ -15,6 +15,7 @@ import { useSkuProducts } from "@/hooks/useProductionPlanner";
 import { buildSkuCatalogue, identifyItemSku } from "@/lib/lineSku";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { fetchRowsByIds } from "@/lib/fetchRowsByIds";
+import { plannedItemTarget } from "@/lib/productionPlanItems";
 
 type Row = {
   /** The grouping key from `identifyItemSku` — a catalogue id or the typed text. */
@@ -82,10 +83,10 @@ export default function SKUEfficiencyPage() {
       // was a 414 waiting for the next few sessions to arrive.
       const items = await fetchRowsByIds<{
         session_id: string; sku_id: string | null; sku_code_text: string | null;
-        target_qty: number | null; planned_qty: number | null; actual_qty: number | null;
+        target_qty: number | null; planned_qty: number | null; actual_qty: number | null; notes: string | null;
       }>(ids, (chunk, a, b) => supabase
         .from("production_items")
-        .select("session_id, sku_id, sku_code_text, target_qty, planned_qty, actual_qty")
+        .select("session_id, sku_id, sku_code_text, target_qty, planned_qty, actual_qty, notes")
         .in("session_id", chunk)
         .order("id", { ascending: true })
         .range(a, b));
@@ -105,7 +106,7 @@ export default function SKUEfficiencyPage() {
         );
         if (!id) continue; // no product named in either column: nothing to rank
         const key = `${id.key}|${s.line}`;
-        const target = Number(it.target_qty ?? it.planned_qty ?? 0);
+        const target = plannedItemTarget(it);
         const actual = Number(it.actual_qty ?? 0);
         const prev = agg.get(key);
         if (prev) {

@@ -44,6 +44,7 @@ import {
   type ShiftType,
 } from "./engine.ts";
 import { identifyItemSku, type SkuCatalogue } from "../production/lineSku.ts";
+import { isOffPlanProductionItem } from "../production/planItems.ts";
 
 /** Code-point order, so a sort never depends on the browser's locale. */
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -73,6 +74,8 @@ export interface SmartTargetItem {
   created_at?: string | null;
   /** What operators logged on the row, for the line card's comparison. */
   actual_qty?: number | null;
+  /** `manual_sku`: real output entered off plan; never a second planned job. */
+  notes?: string | null;
 }
 
 /** An input the engine needs that the app does not have yet. */
@@ -179,6 +182,10 @@ export function buildShiftInputs(
     const rank = new Map(own.map((s, i) => [s.id, i]));
     const rows = items
       .filter((i) => rank.has(i.session_id))
+      // A manual_sku row is what the floor actually ran outside the imported plan.
+      // It remains in actual output and off-plan warnings, but adding it here would
+      // make CW2CNC (planned) + CW825CNC (started next) two planned jobs.
+      .filter((i) => !isOffPlanProductionItem(i))
       .sort((a, b) =>
         rank.get(a.session_id)! - rank.get(b.session_id)! || a.display_order - b.display_order || cmp(a.created_at ?? "", b.created_at ?? "") || cmp(a.id, b.id))
       .map((i) => {

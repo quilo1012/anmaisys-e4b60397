@@ -12,6 +12,7 @@
 // Defaults: current London shift, all lines, only items where target_qty is null/0.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { plannedProductionItems } from "../_shared/production/planItems.ts";
 
 /**
  * `.strict()` stays, and the caller it was built for is now in it.
@@ -142,11 +143,14 @@ Deno.serve(async (req) => {
     const sessionIds = sessions.map((s) => s.id);
     const { data: items, error: iErr } = await admin
       .from("production_items")
-      .select("id, session_id, sku_id, target_qty, planned_qty")
+      .select("id, session_id, sku_id, target_qty, planned_qty, notes")
       .in("session_id", sessionIds);
     if (iErr) throw iErr;
 
-    const skuIds = Array.from(new Set((items ?? []).map((i: any) => i.sku_id)));
+    // Derived item targets are for the imported plan only. Off-plan manual output
+    // must not take productive minutes away from planned SKUs or receive its own target.
+    const plannedItems = plannedProductionItems(items ?? []);
+    const skuIds = Array.from(new Set(plannedItems.map((i: any) => i.sku_id)));
     const { data: skus } = await admin
       .from("sku_products").select("id, code, name, target_per_hour").in("id", skuIds);
     // Named for what the column holds. It used to be `upmById` — units per
@@ -157,7 +161,7 @@ Deno.serve(async (req) => {
     );
 
     const bySession = new Map<string, typeof items>();
-    for (const it of items ?? []) {
+    for (const it of plannedItems) {
       const arr = bySession.get(it.session_id) ?? [];
       arr.push(it); bySession.set(it.session_id, arr);
     }

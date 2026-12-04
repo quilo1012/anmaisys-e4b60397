@@ -27,6 +27,7 @@ import { getWoStatusConfig } from "@/lib/woStatusConfig";
 import { formatWONumber } from "@/lib/woFormat";
 import { cn } from "@/lib/utils";
 import { ResponsiveTable, TableCard, TableCardField } from "@/components/ResponsiveTable";
+import { plannedItemTarget } from "@/lib/productionPlanItems";
 
 // Non-numbered zones, in display order. Numbered production lines ("Line 1"…"Line 6")
 // are ordered numerically before these by getZones().
@@ -235,13 +236,13 @@ export default function ControlCenterPage() {
       if (ids.length) {
         const { data: items } = await supabase
           .from("production_items")
-          .select("session_id, planned_qty, actual_qty, target_qty")
+          .select("session_id, planned_qty, actual_qty, target_qty, notes")
           .in("session_id", ids);
         for (const it of (items ?? []) as any[]) {
           const k = sessLine.get(it.session_id);
           if (!k) continue;
           const e = ensure(k);
-          e.plan += Number(it.target_qty ?? it.planned_qty ?? 0) || 0;
+          e.plan += plannedItemTarget(it);
           e.actual += Number(it.actual_qty ?? 0) || 0;
         }
       }

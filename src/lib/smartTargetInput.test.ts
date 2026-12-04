@@ -168,6 +168,27 @@ describe("consecutive rows of one SKU are one run", () => {
   });
 });
 
+describe("an off-plan SKU is actual output, not another planned job", () => {
+  const cwCatalogue = buildSkuCatalogue([
+    { id: "cw2cnc", code: "CW2CNC", name: "CRITICAL WHEY 2KG CHOCOLATE", target_per_hour: 0 },
+    { id: "cw825cnc", code: "CW825CNC", name: "CRITICAL WHEY 825G CHOCOLATE", target_per_hour: 0 },
+  ]);
+  const todayItems = [
+    item("plan", "day", 1, { sku_id: "cw2cnc", planned_qty: 2400, actual_qty: 1800, created_at: "2026-12-04T06:00:00Z", notes: "itouching:schedule" }),
+    item("actual", "day", 2, { sku_id: "cw825cnc", planned_qty: 2400, actual_qty: 300, created_at: "2026-12-04T07:00:00Z", notes: "manual_sku" }),
+  ];
+
+  it("uses planned CW2CNC once, even if the old trigger gave manual CW825CNC a target", () => {
+    const { lines } = buildShiftInputs("2026-12-04", "DAY", [session("day", "Line 5", { session_date: "2026-12-04" })], todayItems, cwCatalogue);
+    expect(lines[4].input.jobs.map((j) => [j.sku, j.orderQty])).toEqual([["CW2CNC", 2400]]);
+  });
+
+  it("still knows CW825CNC really ran last when the Night shift starts", () => {
+    const { lines } = buildShiftInputs("2026-12-04", "NIGHT", [session("day", "Line 5", { session_date: "2026-12-04" })], todayItems, cwCatalogue);
+    expect(lines[4].input.previousSku).toBe("CW825CNC");
+  });
+});
+
 describe("the order operators logged in", () => {
   // Line 5, night of 05/11: both rows have display_order 0, and the id of the first sorts last.
   const catalogue = buildSkuCatalogue([]);

@@ -1,3 +1,9 @@
+## Smart Target counts an off-plan SKU as a second plan (4 Dec)
+- [x] Reproduce Line 5 today: planned CW2CNC, then actual CW825CNC when Blender 9 ended and Blender 10 started; one shift target only.
+- [x] Exclude manual off-plan items from target distribution, planner sums, Smart Target inputs, line screens, reports and automatic jobs while preserving actual production and settled history.
+- [x] Add focused regressions and the AN Maintenance SQL paste; 297 focused tests pass and the current preview build is OK.
+- [ ] Apply `APLICAR-off-plan-skus-target.sql` to AN Maintenance, deploy `intouch-sync-production` and `calculate-shift-targets`, publish and verify today's real Line 5 shift — blocked by unavailable production access; the migration tool reached only the old Lovable Cloud fallback.
+
 # Roadmap
 
 ## Finance Close Excel by shift and department (30 Nov)

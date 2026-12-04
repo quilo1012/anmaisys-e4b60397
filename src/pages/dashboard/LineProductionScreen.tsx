@@ -54,6 +54,7 @@ import {
   dialogPrimaryActionResponsive,
 } from "@/components/ResponsiveDialogShell";
 import { railEdge, type RailState } from "@/lib/rail";
+import { isOffPlanProductionItem, plannedItemTarget } from "@/lib/productionPlanItems";
 
 
 type Shift = "DAY" | "NIGHT";
@@ -121,6 +122,7 @@ interface ItemRow {
   target_qty: number;
   actual_qty: number;
   intouch_qty: number | null;
+  is_off_plan: boolean;
   display_order: number;
   /** `production_items.updated_at` — a idade da última entrada sai daqui. */
   updated_at: string | null;
@@ -296,7 +298,7 @@ export default function LineProductionScreen() {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("production_items")
-        .select("id, sku_id, sku_code_text, target_qty, actual_qty, intouch_qty, display_order, created_at, updated_at, sku:sku_products(code, name)")
+        .select("id, sku_id, sku_code_text, target_qty, planned_qty, actual_qty, intouch_qty, notes, display_order, created_at, updated_at, sku:sku_products(code, name)")
         .eq("session_id", sessionQ.data!.id)
         .order("display_order", { ascending: true })
         .order("created_at", { ascending: true });
@@ -316,9 +318,10 @@ export default function LineProductionScreen() {
           // produto, ao lado da quantidade que o operador acabara de registar.
           code: r.sku?.code || r.sku_code_text || "—",
           name: r.sku?.name || r.sku_code_text || "—",
-          target_qty: Number(r.target_qty ?? r.planned_qty ?? 0),
+          target_qty: plannedItemTarget(r),
           actual_qty: actualNum > 0 ? actualNum : intouchNum,
           intouch_qty: r.intouch_qty == null ? null : Number(r.intouch_qty),
+          is_off_plan: isOffPlanProductionItem(r),
           display_order: Number(r.display_order ?? 0),
           // Levado até ao fim de propósito: é daqui que sai a idade da última
           // entrada. Sem isto o campo vinha na consulta e morria neste `map`, e
@@ -429,6 +432,7 @@ export default function LineProductionScreen() {
   );
 
   const intouchLive = Number((sessionQ.data as any)?.intouch_good_total ?? 0);
+  const plannedItemCount = items.filter((it) => !it.is_off_plan).length;
 
 
   const updateActual = useMutation({
@@ -1017,9 +1021,11 @@ export default function LineProductionScreen() {
               </Card>
             )}
             {items.map((it, idx) => {
-              const effTarget = it.target_qty > 0
-                ? it.target_qty
-                : (items.length > 0 ? Math.round((ragPlanQ.data || 0) / items.length) : 0);
+              const effTarget = it.is_off_plan
+                ? 0
+                : it.target_qty > 0
+                  ? it.target_qty
+                  : (plannedItemCount > 0 ? Math.round((ragPlanQ.data || 0) / plannedItemCount) : 0);
               return (
                 <SkuCard
                   key={it.id}
