@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Figure } from "@/components/ui/Figure";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { PersonRow } from "@/components/workforce/PeopleTable";
+import { staffShiftOn, type StaffShiftChange } from "@/lib/staffMonthlyReport";
 import {
   buildEmployeeMovementGrid,
   buildEmployeeMovements,
@@ -15,6 +15,7 @@ import {
   missingEmployeeMovementDates,
   type EmployeeMovement,
   type EmployeeMovementKind,
+  type EmployeeMovementPerson,
 } from "@/lib/employeeMovementCalendar";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -54,17 +55,25 @@ export function EmployeeMovementCalendar({
   onOpen,
   initialMonth,
   today = new Date(),
+  shiftHistory,
 }: {
-  people: PersonRow[];
+  people: EmployeeMovementPerson[];
   onOpen: (id: string) => void;
   initialMonth?: Date;
   today?: Date;
+  shiftHistory?: readonly StaffShiftChange[];
 }) {
   const [anchor, setAnchor] = useState(() => startOfMonth(initialMonth ?? today));
   const [filter, setFilter] = useState<MovementFilter>("all");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  const allEvents = useMemo(() => buildEmployeeMovements(people), [people]);
+  const allEvents = useMemo(() => {
+    const byId = new Map(people.map((p) => [p.id, p]));
+    return buildEmployeeMovements(people).map((event) => {
+      const person = byId.get(event.employeeId);
+      return person && shiftHistory ? { ...event, shift: staffShiftOn(person, event.on, shiftHistory) } : event;
+    });
+  }, [people, shiftHistory]);
   const events = useMemo(
     () => filter === "all" ? allEvents : allEvents.filter((event) => event.kind === filter),
     [allEvents, filter],

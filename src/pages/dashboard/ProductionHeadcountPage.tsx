@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { HeadcountHoursTable } from "@/components/workforce/HeadcountHoursTable";
+import { BoardStaffPanel } from "@/components/workforce/BoardStaffPanel";
 import { lineLeadersByArea } from "@/lib/leaderMark";
 import { useAuth } from "@/contexts/AuthContext";
 import { format, parseISO } from "date-fns";
@@ -2858,6 +2859,8 @@ export default function ProductionHeadcountPage() {
             </DropdownMenu>
         </>
       </ModuleHeader>
+
+      <BoardStaffPanel today={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())} />
 
       {!canManage && (
         <p className="text-xs text-muted-foreground print:hidden">Read-only view — you don't have permission to change allocations.</p>
