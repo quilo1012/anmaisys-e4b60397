@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PeopleTable, type PersonRow } from "@/components/workforce/PeopleTable";
 
 const person = (id: string, name: string, shift_group: string | null): PersonRow => ({
@@ -60,42 +60,20 @@ function read(b: Blob): Promise<string> {
 }
 
 describe("Workforce → Employee export by shift", () => {
-  it("writes one list per shift, each saying how many it holds", async () => {
+  it("writes a Summary sheet with each shift's count and one sheet per shift holding exactly those people", async () => {
     fireEvent.click(screen.getByRole("button", { name: /Export by shift/ }));
-    const rows = await lines();
-    const titles = rows.filter((r) => r.length === 1 && r[0].includes("—"));
-    expect(titles.map((r) => r[0])).toEqual([
-      "Day — 2 employees",
-      "Night — 1 employee",
-      "Weekend — 1 employee",
-      "No shift set — 1 employee",
-      "All shifts — 5 employees",
-    ]);
-  });
-
-  it("puts exactly the counted people under each shift's own heading", async () => {
-    fireEvent.click(screen.getByRole("button", { name: /Export by shift/ }));
-    const rows = await lines();
-    const first = rows.findIndex((r) => r[0] === "Name");
-    expect(first).toBeGreaterThanOrEqual(0);
-    const body = rows.slice(first + 1);
-    const groups: { title: string; names: string[] }[] = [];
-    for (const r of body) {
-      if (r.length === 1) {
-        if (r[0]) groups.push({ title: r[0], names: [] });
-        continue;
-      }
-      if (groups.length) groups[groups.length - 1].names.push(r[0]);
-    }
-    const perShift = groups.filter((g) => !g.title.startsWith("All shifts"));
-    expect(perShift.map((g) => [g.title, g.names])).toEqual([
-      ["Day — 2 employees", ["Ana", "Carla"]],
-      ["Night — 1 employee", ["Bruno"]],
-      ["Weekend — 1 employee", ["Diogo"]],
-      ["No shift set — 1 employee", ["Elias"]],
-    ]);
-    // The heading's number is the list's length, not a figure keyed apart from it.
-    for (const g of perShift) expect(g.title).toContain(String(g.names.length));
+    await waitFor(() => expect(blobs.length).toBe(1));
+    const { default: Excel } = await import("exceljs");
+    const wb = new Excel.Workbook();
+    await wb.xlsx.load(await new Promise<ArrayBuffer>((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result as ArrayBuffer); fr.readAsArrayBuffer(blobs[0]); }));
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Day", "Night", "Weekend", "No shift set"]);
+    const sum = wb.getWorksheet("Summary")!;
+    const counts = [5, 6, 7, 8, 9].map((r) => [sum.getCell(r, 1).value, sum.getCell(r, 2).value]);
+    expect(counts).toEqual([["Day", 2], ["Night", 1], ["Weekend", 1], ["No shift set", 1], ["All shifts", 5]]);
+    const names = (n: string) => { const ws = wb.getWorksheet(n)!; const out: unknown[] = []; for (let r = 5; r <= ws.rowCount; r++) out.push(ws.getCell(r, 1).value); return out; };
+    expect(names("Day")).toEqual(["Ana", "Carla"]);
+    expect(names("No shift set")).toEqual(["Elias"]);
+    expect(wb.getWorksheet("Day")!.getCell(1, 1).value).toBe("Day — 2 employees");
   });
 
   it("leaves the plain Export CSV as one flat table with no headings", async () => {

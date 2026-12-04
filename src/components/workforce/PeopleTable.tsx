@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Download, Search, Users } from "luc
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/exportCsv";
+import { buildEmployeesByShiftWorkbook } from "@/lib/employeesByShiftWorkbook";
 import { describeDays, supervisorIdsOf, type Employee, type ShiftPattern } from "@/hooks/useWorkforce";
 import { NOT_SET, filterOptions, groupByShift } from "@/lib/employeeDirectory";
 
@@ -200,21 +201,14 @@ export function PeopleTable({
    * the list — so a file cannot say "14" above a list of thirteen. What the filters
    * show is what is grouped, so a file of one department counts that department.
    */
-  const exportCsvByShift = () => {
-    const groups = groupByShift(sorted, (p) => p.shift_group);
-    const lines: unknown[][] = [];
-    for (const g of groups) {
-      const n = g.rows.length;
-      lines.push([`${g.label} — ${n} ${n === 1 ? "employee" : "employees"}`]);
-      for (const p of g.rows) lines.push(csvRow(p));
-      lines.push([]);
-    }
-    lines.push([`All shifts — ${sorted.length} ${sorted.length === 1 ? "employee" : "employees"}`]);
-    downloadCsv(
-      `people_by_shift_${new Date().toISOString().slice(0, 10)}.csv`,
-      CSV_HEADERS,
-      lines,
-    );
+  const exportByShift = async () => {
+    const groups = groupByShift(sorted, (p) => p.shift_group).map((g) => ({ label: g.label, rows: g.rows.map((p) => csvRow(p).map(String)) }));
+    const buf = await buildEmployeesByShiftWorkbook(CSV_HEADERS, groups);
+    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `employees_by_shift_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const active = people.filter((p) => p.active);
@@ -274,8 +268,8 @@ export function PeopleTable({
               <Button variant="outline" size="sm" onClick={exportCsv} disabled={!sorted.length}>
                 <Download className="mr-1 h-4 w-4" /> Export CSV
               </Button>
-              <Button variant="outline" size="sm" onClick={exportCsvByShift} disabled={!sorted.length}>
-                <Download className="mr-1 h-4 w-4" /> Export by shift
+              <Button variant="outline" size="sm" onClick={() => void exportByShift()} disabled={!sorted.length}>
+                <Download className="mr-1 h-4 w-4" /> Export by shift (Excel)
               </Button>
               {actions}
             </div>
