@@ -104,6 +104,44 @@ export function filterOptions(values: readonly (string | null | undefined)[], no
   return options;
 }
 
+/* ─────────────────── employees grouped by shift ─────────────────── */
+
+export interface ShiftGroup<T> {
+  /** The shift exactly as recorded, or null when nothing is recorded. */
+  shift: string | null;
+  /** What the group is called on the sheet: the shift itself, or "No shift set". */
+  label: string;
+  /** The people in it. The group's headcount is `rows.length` — never a number kept apart. */
+  rows: T[];
+}
+
+/**
+ * People grouped by shift, each group carrying its own headcount.
+ *
+ * The groups come A–Z with the unrecorded ones last — the same order the shift filter
+ * on the screen lists them in, so a file and the screen never disagree about what is
+ * missing. The input order is kept inside each group.
+ */
+export function groupByShift<T>(
+  rows: readonly T[],
+  shiftOf: (row: T) => string | null | undefined,
+  notSetLabel = "No shift set",
+): ShiftGroup<T>[] {
+  const byKey = new Map<string, ShiftGroup<T>>();
+  for (const row of rows) {
+    const raw = (shiftOf(row) ?? "").trim();
+    const key = raw === "" ? NOT_SET : raw;
+    let group = byKey.get(key);
+    if (!group) {
+      group = { shift: raw === "" ? null : raw, label: raw === "" ? notSetLabel : raw, rows: [] };
+      byKey.set(key, group);
+    }
+    group.rows.push(row);
+  }
+  return [...byKey.values()]
+    .sort((a, b) => (a.shift === null ? 1 : b.shift === null ? -1 : compareNames(a.shift, b.shift)));
+}
+
 /** One page of a list, with a page number that can never point past the end. */
 export function paginate<T>(rows: readonly T[], page: number, size: number): { rows: T[]; page: number; pages: number } {
   const pages = Math.max(1, Math.ceil(rows.length / Math.max(1, size)));

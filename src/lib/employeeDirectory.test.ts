@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL, NOT_SET, compareNames, filterDirectory, filterOptions, normaliseName, paginate, shiftPatternConflict, sortByName,
+  ALL, NOT_SET, compareNames, filterDirectory, filterOptions, groupByShift, normaliseName, paginate, shiftPatternConflict, sortByName,
   type DirectoryRow,
 } from "./employeeDirectory";
 
@@ -96,6 +96,41 @@ describe("pagination", () => {
   it("keeps sorting and filtering across pages: page two is the next names, not a re-sort", () => {
     const sorted = sortByName(Array.from({ length: 30 }, (_, i) => ({ name: `P${String(29 - i).padStart(2, "0")}` })));
     expect(paginate(sorted, 1, 25).rows[0].name).toBe("P25");
+  });
+});
+
+describe("grouped by shift", () => {
+  const people = [
+    { name: "Carla", shift: "Night" },
+    { name: "Ana", shift: "Day" },
+    { name: "Bruno", shift: "  " },
+    { name: "Diogo", shift: "Weekend" },
+    { name: "Elias", shift: null },
+    { name: "Fred", shift: "Day" },
+  ];
+  const groups = groupByShift(people, (p) => p.shift);
+
+  it("gives every shift its own list, A–Z, with nobody-shifted last", () => {
+    expect(groups.map((g) => [g.shift, g.rows.length])).toEqual([
+      ["Day", 2],
+      ["Night", 1],
+      ["Weekend", 1],
+      [null, 2],
+    ]);
+    expect(groups[3].label).toBe("No shift set");
+  });
+
+  it("keeps the order of the people inside a shift", () => {
+    expect(groups[0].rows.map((r) => r.name)).toEqual(["Ana", "Fred"]);
+    expect(groups[3].rows.map((r) => r.name)).toEqual(["Bruno", "Elias"]);
+  });
+
+  it("names an unrecorded group the way the caller asks", () => {
+    expect(groupByShift(people, (p) => p.shift, "Sem turno")[3].label).toBe("Sem turno");
+  });
+
+  it("says nothing when there is nobody to group", () => {
+    expect(groupByShift([], () => "Day")).toEqual([]);
   });
 });
 

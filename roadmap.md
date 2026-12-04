@@ -1,3 +1,8 @@
+## Employee list export by shift, with each shift's headcount (4 Dec)
+- [x] Add "Export by shift" on the Employee screen: one list per shift, each heading carrying its own count, plus an all-shifts total; the plain CSV export is unchanged.
+- [x] 21 regressions pass (grouping order, counts equal to the rows under each heading, flat export untouched); preview build OK. No database changes and no publishing.
+- [ ] Verify the button on the live Employee screen — the minted test session is rejected by the app's own sign-in and lands on /login; no signed-in click claimed.
+
 ## Smart Target counts an off-plan SKU as a second plan (4 Dec)
 - [x] Reproduce Line 5 today: planned CW2CNC, then actual CW825CNC when Blender 9 ended and Blender 10 started; one shift target only.
 - [x] Exclude manual off-plan items from target distribution, planner sums, Smart Target inputs, line screens, reports and automatic jobs while preserving actual production and settled history.

@@ -11,7 +11,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/exportCsv";
 import { describeDays, supervisorIdsOf, type Employee, type ShiftPattern } from "@/hooks/useWorkforce";
-import { NOT_SET, filterOptions } from "@/lib/employeeDirectory";
+import { NOT_SET, filterOptions, groupByShift } from "@/lib/employeeDirectory";
 
 export interface PersonRow extends Employee {
   pattern: ShiftPattern | null;
@@ -168,25 +168,54 @@ export function PeopleTable({
     </TableHead>
   );
 
+  /** The columns both exports write. One list, so the two files can never drift apart. */
+  const CSV_HEADERS = ["Name", "Employee number", "Position", "Department", "Manager", "Contract", "Shift", "Rota", "Started", "Left", "Status", "Email"];
+
+  const csvRow = (p: PersonRow) => [
+    p.full_name,
+    p.employee_ref ?? "",
+    p.position ?? "",
+    p.department ?? "",
+    managerName(p),
+    p.employment_type,
+    p.shift_group ?? "",
+    p.pattern ? `${p.pattern.name} (${describeDays(p.pattern.days)})` : "",
+    p.started_on ?? "",
+    p.left_on ?? "",
+    statusOf(p).label,
+    p.email ?? "",
+  ];
+
   const exportCsv = () =>
     downloadCsv(
       `people_${new Date().toISOString().slice(0, 10)}.csv`,
-      ["Name", "Employee number", "Position", "Department", "Manager", "Contract", "Shift", "Rota", "Started", "Left", "Status", "Email"],
-      sorted.map((p) => [
-        p.full_name,
-        p.employee_ref ?? "",
-        p.position ?? "",
-        p.department ?? "",
-        managerName(p),
-        p.employment_type,
-        p.shift_group ?? "",
-        p.pattern ? `${p.pattern.name} (${describeDays(p.pattern.days)})` : "",
-        p.started_on ?? "",
-        p.left_on ?? "",
-        statusOf(p).label,
-        p.email ?? "",
-      ]),
+      CSV_HEADERS,
+      sorted.map(csvRow),
     );
+
+  /**
+   * The same people, one list per shift, each list saying how many it holds.
+   *
+   * The counts are the rows themselves — `rows.length`, never a total keyed apart from
+   * the list — so a file cannot say "14" above a list of thirteen. What the filters
+   * show is what is grouped, so a file of one department counts that department.
+   */
+  const exportCsvByShift = () => {
+    const groups = groupByShift(sorted, (p) => p.shift_group);
+    const lines: unknown[][] = [];
+    for (const g of groups) {
+      const n = g.rows.length;
+      lines.push([`${g.label} — ${n} ${n === 1 ? "employee" : "employees"}`]);
+      for (const p of g.rows) lines.push(csvRow(p));
+      lines.push([]);
+    }
+    lines.push([`All shifts — ${sorted.length} ${sorted.length === 1 ? "employee" : "employees"}`]);
+    downloadCsv(
+      `people_by_shift_${new Date().toISOString().slice(0, 10)}.csv`,
+      CSV_HEADERS,
+      lines,
+    );
+  };
 
   const active = people.filter((p) => p.active);
 
@@ -244,6 +273,9 @@ export function PeopleTable({
             <div className="ml-auto flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={exportCsv} disabled={!sorted.length}>
                 <Download className="mr-1 h-4 w-4" /> Export CSV
+              </Button>
+              <Button variant="outline" size="sm" onClick={exportCsvByShift} disabled={!sorted.length}>
+                <Download className="mr-1 h-4 w-4" /> Export by shift
               </Button>
               {actions}
             </div>
