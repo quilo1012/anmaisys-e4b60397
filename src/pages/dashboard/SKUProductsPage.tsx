@@ -15,6 +15,7 @@ import { Plus, Trash2, Pencil, Upload, Search, Download, Eraser, Undo2, Boxes, M
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import ExcelJS from "exceljs";
+import { skuProductsWorkbook } from "@/lib/skuProductsWorkbook";
 import { assertSkuRowsChanged, editedAllergens, skuDeleteError, skuUpdatePayload } from "@/lib/skuCatalog";
 import { Switch } from "@/components/ui/switch";
 
@@ -336,19 +337,12 @@ export default function SKUProductsPage() {
     } finally { setImporting(false); }
   };
 
-  // The whole catalogue as it stands, in the same columns the importer reads —
-  // so an exported file can be edited and imported straight back. `all` is the
+  // The whole catalogue, including stored allergens for spreadsheet completion.
+  // Allergen spreadsheet import is not supported by the existing importer. `all` is the
   // paginated query above, i.e. every SKU, not just the page on screen.
   const exportAll = async () => {
     if (!all.length) { toast.error("Nothing to export yet"); return; }
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("SKUs");
-    ws.addRow(["SKU", "Description", "Category", "TargetPerHour", "Weight", "Active"]);
-    for (const p of all) {
-      ws.addRow([p.code, p.name, p.category ?? "", p.target_per_hour || "", p.weight ?? "", p.active ? "Yes" : "No"]);
-    }
-    ws.getRow(1).font = { bold: true };
-    ws.columns = [{ width: 18 }, { width: 60 }, { width: 24 }, { width: 16 }, { width: 12 }, { width: 10 }];
+    const wb = skuProductsWorkbook(all);
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const a = document.createElement("a");
@@ -360,14 +354,10 @@ export default function SKUProductsPage() {
   };
 
   const downloadTemplate = async () => {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("SKUs");
-    // Columns match the importer: SKU + Description required; Category, TargetPerHour, Weight optional.
-    ws.addRow(["SKU", "Description", "Category", "TargetPerHour", "Weight"]);
-    ws.addRow(["END500BRBC", "ENDURANCE BREATHE ENERGY & ELECTROLYTE POWDER 500G - BLACKCURRANT", "VELOCITY AND ENDURANCE", "", 500]);
-    ws.addRow(["END500BROB", "ENDURANCE BREATHE ENERGY & ELECTROLYTE POWDER 500G - ORANGE BURST", "VELOCITY AND ENDURANCE", "", 500]);
-    ws.getRow(1).font = { bold: true };
-    ws.columns = [{ width: 18 }, { width: 60 }, { width: 24 }, { width: 16 }, { width: 12 }];
+    const wb = skuProductsWorkbook([
+      { code: "END500BRBC", name: "ENDURANCE BREATHE ENERGY & ELECTROLYTE POWDER 500G - BLACKCURRANT", category: "VELOCITY AND ENDURANCE", weight: 500 },
+      { code: "END500BROB", name: "ENDURANCE BREATHE ENERGY & ELECTROLYTE POWDER 500G - ORANGE BURST", category: "VELOCITY AND ENDURANCE", weight: 500 },
+    ], true);
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const a = document.createElement("a");
