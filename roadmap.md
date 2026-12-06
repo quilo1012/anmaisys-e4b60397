@@ -1,3 +1,8 @@
+## Karoline's three-day weekend rota (6 Dec)
+- [x] Add Karoline Goncalves' Friday–Sunday rota effective 4 Dec, reclassify unlinked board rows and preserve the factory's four-day Fri–Mon weekend crews and booked overtime.
+- [x] 22 focused tests pass for Friday/Saturday/Sunday, Monday exclusion, effective date, request preservation and existing rota rules; migration applied to the development fallback, which has no matching board rows for 4–7 Dec.
+- [ ] Apply `APLICAR-166-karoline-weekend-tres-dias.sql` to AN Maintenance and verify Sunday's real Board row — production access is unavailable; development verification is not production confirmation.
+
 ## Board staff calendar, monthly report and production publication (4 Dec)
 - [x] Show the recorded starters/leavers calendar on Board with current staff totals by shift, without changing allocations or opening Employee.
 - [x] Add monthly staff reporting and formatted Excel with starters, leavers, opening and closing totals; incomplete dates explicitly excluded from historical totals. 43 focused tests pass, including Smart Target regressions.
