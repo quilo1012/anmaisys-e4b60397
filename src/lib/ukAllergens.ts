@@ -7,17 +7,17 @@ const WHITE = "#FFFFFF";
 export const UK_ALLERGENS: UkAllergen[] = [
   { key: "celery", label: "Celery", color: "#7CB342", text: DARK },
   { key: "gluten", label: "Cereals containing gluten", color: "#C8A165", text: DARK },
-  { key: "crustaceans", label: "Crustaceans", color: "#E53935", text: DARK },
+  { key: "crustaceans", label: "Crustaceans", color: "#D32F2F", text: WHITE },
   { key: "eggs", label: "Eggs", color: "#FBC02D", text: DARK },
-  { key: "fish", label: "Fish", color: "#1E88E5", text: DARK },
+  { key: "fish", label: "Fish", color: "#1565C0", text: WHITE },
   { key: "lupin", label: "Lupin", color: "#8E24AA", text: WHITE },
   { key: "milk", label: "Milk", color: "#90A4AE", text: DARK },
-  { key: "molluscs", label: "Molluscs", color: "#00897B", text: WHITE },
+  { key: "molluscs", label: "Molluscs", color: "#00796B", text: WHITE },
   { key: "mustard", label: "Mustard", color: "#F9A825", text: DARK },
   { key: "tree_nuts", label: "Tree nuts", color: "#6D4C41", text: WHITE },
-  { key: "peanuts", label: "Peanuts", color: "#A1887F", text: DARK },
+  { key: "peanuts", label: "Peanuts", color: "#BCAAA4", text: DARK },
   { key: "sesame", label: "Sesame", color: "#D7CCC8", text: DARK },
-  { key: "soya", label: "Soya", color: "#43A047", text: DARK },
+  { key: "soya", label: "Soya", color: "#2E7D32", text: WHITE },
   { key: "sulphites", label: "Sulphites", color: "#5E35B1", text: WHITE },
 ];
 
