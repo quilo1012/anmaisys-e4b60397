@@ -1,9 +1,11 @@
 ## Smart Target Line 4 queue selection (7 Dec)
-- [ ] Inspect the 05:30 Line 4 Day queue snapshot (order, position, status and quantities), trace why ABE250BR became the only plan instead of running CRE250, and fix the code only if the snapshot does not justify it.
-- [ ] If a code bug is proven, add a focused regression and correct only affected saved plans/targets; identify every affected line. Do not rewrite other lines or infer production facts from the old Cloud fallback.
+- [x] Trace queue ingestion, queue-first planning, Production Control precedence, off-plan exclusions and frozen forecasts. ABE250BR remaining the plan while CRE250 is actual/off-plan is valid existing behaviour, not proof of a code bug; no normalization rule maps CRE250 to ABE250BR.
+- [ ] Obtain the real 05:30 queue, saved forecast and Line 4 production rows with `VERIFICAR-smart-target-line-4-20261207.sql`; production access is unavailable and the user was asked for the three read-only results. No plan, target, logic or other line was changed.
+- [ ] If those results prove a code bug, add the exact regression and correct only affected saved plans/targets; identify every affected line. Do not infer production facts from the old Cloud fallback.
 
 ## Product allergens page (7 Dec)
-- [ ] Add a read-only Product allergens page listing every SKU with coloured UK allergen badges, search, status and individual-allergen filters, using existing SKU Products permissions and without data changes.
+- [x] Add read-only `/dashboard/product-allergens` beside SKU Products with the same `sku.manage` access, every SKU, coloured UK badges, counts, search, status and individual-allergen filters, pagination and phone cards; no data changes.
+- [x] 62 focused tests pass. Desktop and 390px phone checks with isolated fixture data confirmed all-products and allergen-alert filtering, no horizontal overflow and no page errors. Real factory records were not read; not published.
 
 ## Finance Close payslip review alerts (7 Dec)
 - [x] Add explicit ready-for-review publication, private per-employee notices and period-specific links without changing payroll calculations; server checks Finance Close write access and an ended period, and deduplicates employee/period notices.

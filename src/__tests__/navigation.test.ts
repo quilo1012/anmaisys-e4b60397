@@ -128,6 +128,7 @@ describe("sidebar", () => {
       "Smart Target",
       "Fill speed matrix",
       "SKU Products",
+      "Product allergens",
       "Production Control",
       "Board",
       "Employee",

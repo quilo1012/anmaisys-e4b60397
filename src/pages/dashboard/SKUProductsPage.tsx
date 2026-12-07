@@ -18,13 +18,8 @@ import ExcelJS from "exceljs";
 import { skuProductsWorkbook } from "@/lib/skuProductsWorkbook";
 import { assertSkuRowsChanged, editedAllergens, skuDeleteError, skuUpdatePayload } from "@/lib/skuCatalog";
 import { Switch } from "@/components/ui/switch";
-import { UK_ALLERGENS, allergenMatches, ukAllergenOf } from "@/lib/ukAllergens";
-
-function AllergenBadge({ raw }: { raw: string }) {
-  const m = ukAllergenOf(raw);
-  if (!m) return <Badge variant="outline" title={raw}>{raw}</Badge>;
-  return <Badge className="border-transparent" style={{ backgroundColor: m.color, color: m.text }} title={raw}>{m.subLabel ? m.display : m.label}</Badge>;
-}
+import { UK_ALLERGENS, allergenMatches } from "@/lib/ukAllergens";
+import { AllergenBadge } from "@/components/AllergenBadge";
 
 interface Sku { id: string; code: string; name: string; category: string | null; target_per_hour: number | null; weight: number | null; active: boolean; allergens?: string[] | null }
 

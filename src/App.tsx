@@ -164,6 +164,7 @@ const ShiftPasswordSettingsPage = lazyWithReload(() => import("./pages/dashboard
 const SuppliersPage = lazyWithReload(() => import("./pages/dashboard/SuppliersPage"));
 
 const SKUProductsPage = lazyWithReload(() => import("./pages/dashboard/SKUProductsPage"));
+const ProductAllergensPage = lazyWithReload(() => import("./pages/dashboard/ProductAllergensPage"));
 const ProductionPerformancePage = lazyWithReload(() => import("./pages/dashboard/ProductionPerformancePage"));
 
 
@@ -835,6 +836,14 @@ const App = () => (
                   element={
                     <ProtectedRoute requiredAction="sku.manage">
                       <SKUProductsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard/product-allergens"
+                  element={
+                    <ProtectedRoute requiredAction="sku.manage">
+                      <ProductAllergensPage />
                     </ProtectedRoute>
                   }
                 />
