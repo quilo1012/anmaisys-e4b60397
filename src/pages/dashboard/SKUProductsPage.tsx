@@ -18,6 +18,13 @@ import ExcelJS from "exceljs";
 import { skuProductsWorkbook } from "@/lib/skuProductsWorkbook";
 import { assertSkuRowsChanged, editedAllergens, skuDeleteError, skuUpdatePayload } from "@/lib/skuCatalog";
 import { Switch } from "@/components/ui/switch";
+import { UK_ALLERGENS, allergenMatches, ukAllergenOf } from "@/lib/ukAllergens";
+
+function AllergenBadge({ raw }: { raw: string }) {
+  const m = ukAllergenOf(raw);
+  if (!m) return <Badge variant="outline" title={raw}>{raw}</Badge>;
+  return <Badge className="border-transparent" style={{ backgroundColor: m.color, color: m.text }} title={raw}>{m.subLabel ? m.display : m.label}</Badge>;
+}
 
 interface Sku { id: string; code: string; name: string; category: string | null; target_per_hour: number | null; weight: number | null; active: boolean; allergens?: string[] | null }
 
@@ -213,7 +220,7 @@ export default function SKUProductsPage() {
 
   const filtered = useMemo(() => {
     const s = search.toLowerCase();
-    return all.filter((p) => !s || p.code.toLowerCase().includes(s) || p.name.toLowerCase().includes(s) || p.allergens?.some((a) => a.toLowerCase().includes(s)));
+    return all.filter((p) => !s || p.code.toLowerCase().includes(s) || p.name.toLowerCase().includes(s) || p.allergens?.some((a) => allergenMatches(a, s)));
   }, [all, search]);
   const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   // BLOCO 158 adds the column; until then the rows have no `allergens` key and the field is hidden.
@@ -460,7 +467,7 @@ export default function SKUProductsPage() {
                     )}
                   </div>
                   <div><Label htmlFor="sku-name">Product</Label><Input id="sku-name" value={editing?.name ?? ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
-                  <div><Label htmlFor="sku-weight">Weight</Label><Input id="sku-weight" type="number" inputMode="decimal" step="0.001" value={editing?.weight ?? ""} onChange={(e) => setEditing({ ...editing, weight: e.target.value ? +e.target.value : null })} /></div>
+                  <div><Label htmlFor="sku-weight">Weight (g)</Label><Input id="sku-weight" type="number" inputMode="decimal" step="0.001" value={editing?.weight ?? ""} onChange={(e) => setEditing({ ...editing, weight: e.target.value ? +e.target.value : null })} /></div>
                   {hasAllergens && (
                     <div>
                       <Label htmlFor="sku-allergens">Allergens</Label>
@@ -470,6 +477,10 @@ export default function SKUProductsPage() {
                         value={allergenText ?? (editing?.allergens ?? []).join(", ")}
                         onChange={(e) => { setAllergenText(e.target.value); setAllergenConfirmed(true); }}
                       />
+                      {(() => {
+                        const typed = (allergenText ?? (editing?.allergens ?? []).join(", ")).split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+                        return typed.length ? <div className="mt-2 flex flex-wrap gap-1" aria-label="Allergen preview">{typed.map((a, i) => <AllergenBadge key={`${a}-${i}`} raw={a} />)}</div> : null;
+                      })()}
                       <div className="mt-3 flex items-center justify-between gap-3">
                         <Label htmlFor="sku-allergens-confirmed">Allergens confirmed</Label>
                         <Switch id="sku-allergens-confirmed" checked={allergenConfirmed ?? editing?.allergens != null} onCheckedChange={setAllergenConfirmed} />
@@ -497,8 +508,13 @@ export default function SKUProductsPage() {
             </div>
           </CardHeader>
           <CardContent>
+            {hasAllergens && (
+              <div className="mb-3 flex flex-wrap gap-1" aria-label="UK allergen colour legend">
+                {UK_ALLERGENS.map((a) => <Badge key={a.key} className="border-transparent text-[11px]" style={{ backgroundColor: a.color, color: a.text }}>{a.label}</Badge>)}
+              </div>
+            )}
             <Table>
-              <TableHeader><TableRow><TableHead>SKU</TableHead><TableHead>Product</TableHead><TableHead className="text-right">Weight</TableHead>{hasAllergens && <TableHead>Allergens</TableHead>}<TableHead>Active</TableHead><TableHead /></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>SKU</TableHead><TableHead>Product</TableHead><TableHead className="text-right">Weight (g)</TableHead>{hasAllergens && <TableHead>Allergens</TableHead>}<TableHead>Active</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>
                 {isLoading && <TableRow><TableCell colSpan={hasAllergens ? 6 : 5} className="text-center">Loading...</TableCell></TableRow>}
                 {isError && <TableRow><TableCell colSpan={hasAllergens ? 6 : 5} className="text-center text-destructive-strong" role="alert">Could not load SKUs — this is not an empty list. <Button variant="link" className="h-auto p-0" onClick={() => refetch()}>Try again</Button></TableCell></TableRow>}
@@ -507,12 +523,12 @@ export default function SKUProductsPage() {
                   <TableRow key={p.id}>
                     <TableCell className="font-figure">{p.code}</TableCell>
                     <TableCell>{p.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.weight ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.weight == null ? "—" : p.weight.toLocaleString("en-GB", { maximumFractionDigits: 3 })}</TableCell>
                     {hasAllergens && (
                       <TableCell>
                         {p.allergens == null ? (
                           <Badge variant="outline" className="text-muted-foreground">Not confirmed</Badge>
-                        ) : p.allergens.length ? <div className="flex flex-wrap gap-1">{p.allergens.map((a) => <Badge key={a} variant="secondary">{a}</Badge>)}</div> : <Badge variant="outline">None · confirmed</Badge>}
+                        ) : p.allergens.length ? <div className="flex flex-wrap gap-1">{p.allergens.map((a) => <AllergenBadge key={a} raw={a} />)}</div> : <Badge variant="outline">None · confirmed</Badge>}
                       </TableCell>
                     )}
                     <TableCell>{p.active ? <Badge className="bg-success hover:bg-success/90 text-success-foreground border-transparent">Active</Badge> : <Badge variant="secondary">Off</Badge>}</TableCell>
