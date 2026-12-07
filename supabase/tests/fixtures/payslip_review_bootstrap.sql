@@ -1,0 +1,15 @@
+create role authenticated;
+create role anon;
+create role service_role;
+create schema auth;
+create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$;
+grant usage on schema auth to authenticated;
+create type public.app_role as enum ('admin','employee');
+create table public.profiles(id uuid primary key, active boolean default true);
+create function public.has_action(uid uuid, action text, roles public.app_role[]) returns boolean language sql as $$select uid = '00000000-0000-0000-0000-000000000001'::uuid$$;
+create table public.workforce_payroll_periods(id uuid primary key, name text, start_date date, end_date date);
+create table public.employees(id uuid primary key, user_id uuid, started_on date, left_on date);
+create table public.notifications(id uuid primary key default gen_random_uuid(), user_id uuid, kind text, title text, body text, priority text, action_url text);
+insert into public.profiles values ('00000000-0000-0000-0000-000000000001',true), ('00000000-0000-0000-0000-000000000002',true), ('00000000-0000-0000-0000-000000000003',false);
+insert into public.workforce_payroll_periods values ('10000000-0000-0000-0000-000000000001','October','2020-10-01','2020-10-31'), ('10000000-0000-0000-0000-000000000002','Future','2099-01-01','2099-01-31');
+insert into public.employees values ('20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','2020-01-01',null), ('20000000-0000-0000-0000-000000000002',null,null,null), ('20000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003',null,null);

@@ -59,12 +59,19 @@ const SHIFTS: MyOvertimeShiftRecord[] = [
   { on_date: "2026-10-25", starts_at: "06:00:00", ends_at: "14:00:00", outcome: "attended" },
 ];
 
-function renderPage() {
+function renderPage(url = "/dashboard/my-attendance") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><MyAttendancePage /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><MyAttendancePage /></MemoryRouter></QueryClientProvider>);
 }
 
 describe("overtime shifts beside the clock's figure", () => {
+  it("opens the notified payroll period's own draft without showing anybody else's record", async () => {
+    env.shifts.mockReturnValue({ data: SHIFTS, isError: false });
+    renderPage("/dashboard/my-attendance?from=2026-10-12&to=2026-11-08&payslip=1");
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByTestId("payslip-draft")).toHaveTextContent("Ailton Junior");
+    expect(env.attendance).toHaveBeenLastCalledWith("2026-10-12", "2026-11-08");
+  });
   afterEach(() => { vi.useRealTimers(); });
   beforeEach(() => {
     // The screen was taken on 30/10; the board's 31/10 overtime is still ahead then.

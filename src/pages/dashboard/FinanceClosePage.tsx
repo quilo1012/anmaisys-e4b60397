@@ -39,6 +39,8 @@ import { plannedBoardDates, periodElapsedTo } from "@/lib/shiftBalance";
 import { partDay } from "@/lib/partDay";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { currentShift } from "@/lib/operationalShift";
+import { PayslipReviewPublish } from "@/components/workforce/PayslipReviewPublish";
+import { useRole } from "@/hooks/useRole";
 
 /** `10/08/2026`. A fábrica lê as datas ao contrário, e esta folha lê-se lá. */
 const fmtDate = (d: string) => (d ? d.split("-").reverse().join("/") : "—");
@@ -53,6 +55,7 @@ const fmtDate = (d: string) => (d ? d.split("-").reverse().join("/") : "—");
  * pay one of the two without saying which.
  */
 export default function FinanceClosePage() {
+  const { can } = useRole();
   const [periodId, setPeriodId] = useState<string>("");
   const [groupExcelBusy, setGroupExcelBusy] = useState(false);
   const [groupExcel, setGroupExcel] = useState<{ blob: Blob; filename: string } | null>(null);
@@ -744,6 +747,10 @@ export default function FinanceClosePage() {
             </Button>
           )}
         </ModuleHeader>
+
+        <div className="print:hidden">
+          {can("workforce.manage") && <PayslipReviewPublish period={period ?? null} employeeIds={shown.map(r => r.employeeId)} today={today} disabled={isLoading} />}
+        </div>
 
         {/* Sem resumo por cima do registo: as oito caixas e a tabela por tripulação
             repetiam o que a tabela já diz, e empurravam-na para a segunda folha. O

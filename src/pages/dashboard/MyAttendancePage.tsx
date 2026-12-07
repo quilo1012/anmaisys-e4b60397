@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { payslipReviewPeriod } from "@/lib/payslipReview";
 import { DateField } from "@/components/ui/DateField";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
@@ -59,6 +61,7 @@ const fmtMin = (m: number | null) => (m == null ? "—" : `${m < 0 ? "−" : ""}
  * how far the clock record reaches, and a rostered day past it is "no record yet".
  */
 export default function MyAttendancePage() {
+  const { search } = useLocation();
   const sharedTablet = isSharedTabletSession();
   const today = currentShift().operationalDate;
 
@@ -68,13 +71,16 @@ export default function MyAttendancePage() {
   const [picked, setPicked] = useState<string | null>(null);
   const { data: result, isPending: isLoading, isError, isPlaceholderData, refetch } = useMyAttendance(range.from, range.to);
   const periods = result?.state === "ready" ? result.data.periods : null;
+  const reviewPeriod = useMemo(() => payslipReviewPeriod(search, periods ?? []), [search, periods]);
 
   useEffect(() => {
     if (picked || !periods) return;
-    const next = defaultRange(periods, today);
+    const next = reviewPeriod ? { from: reviewPeriod.start_date, to: reviewPeriod.end_date } : defaultRange(periods, today);
     if (next.from !== range.from || next.to !== range.to) setRange(next);
-    setPicked("auto");
-  }, [periods, picked, today, range.from, range.to]);
+    setPicked(reviewPeriod ? "review" : "auto");
+  }, [periods, picked, today, range.from, range.to, reviewPeriod]);
+
+  useEffect(() => { setPicked(null); }, [search]);
 
   return (
     <DashboardLayout>
@@ -115,6 +121,7 @@ export default function MyAttendancePage() {
             data={result.data} today={today} range={range} refreshing={!!isPlaceholderData}
             onRange={(r, key) => { setPicked(key); setRange(r); }}
             pickedKey={picked}
+            reviewPeriodId={reviewPeriod?.id}
           />
           </>
         ) : null}
@@ -123,10 +130,11 @@ export default function MyAttendancePage() {
   );
 }
 
-function Attendance({ data, today, range, onRange, pickedKey, refreshing = false }: {
+function Attendance({ data, today, range, onRange, pickedKey, refreshing = false, reviewPeriodId }: {
   data: MyAttendanceData; today: string; range: { from: string; to: string };
   /** The figures on screen are still the previous range's, while this one loads. */
   refreshing?: boolean;
+  reviewPeriodId?: string;
   onRange: (r: { from: string; to: string }, key: string) => void; pickedKey: string | null;
 }) {
   const days = useMemo(() => buildMyDays(data, range.from, range.to, today), [data, range, today]);
@@ -163,6 +171,12 @@ function Attendance({ data, today, range, onRange, pickedKey, refreshing = false
    * to the pay period if it has to, waits for the reads, and opens.
    */
   const [wantDraft, setWantDraft] = useState(false);
+  const openedReview = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reviewPeriodId || refreshing || s.settled?.period.id !== reviewPeriodId || openedReview.current === reviewPeriodId) return;
+    openedReview.current = reviewPeriodId;
+    setWantDraft(true);
+  }, [reviewPeriodId, refreshing, s.settled?.period.id]);
   // The pay period the draft is for: the range itself, else the one it sits in, else today's.
   const draftPeriod = s.settled?.period
     ?? periodAround(data.periods, range, today).period

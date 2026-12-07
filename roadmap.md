@@ -1,3 +1,8 @@
+## Finance Close payslip review alerts (7 Dec)
+- [x] Add explicit ready-for-review publication, private per-employee notices and period-specific links without changing payroll calculations; server checks Finance Close write access and an ended period, and deduplicates employee/period notices.
+- [x] 42 focused tests pass; real migrated SQL passes in isolated PostgreSQL for authorization, private reads, eligible linked accounts, duplicate requests and future-period refusal. Preview build OK.
+- [ ] Apply `APLICAR-payslip-review-notices.sql` to AN Maintenance, publish and verify a real employee's bell/phone → own draft — no production database connection available; restored requesting-user session redirects Finance Close to login. No production alerts sent.
+
 ## Karoline's three-day weekend rota (6 Dec)
 - [x] Add Karoline Goncalves' Friday–Sunday rota effective 4 Dec, reclassify unlinked board rows and preserve the factory's four-day Fri–Mon weekend crews and booked overtime.
 - [x] 22 focused tests pass for Friday/Saturday/Sunday, Monday exclusion, effective date, request preservation and existing rota rules; migration applied to the development fallback, which has no matching board rows for 4–7 Dec.
