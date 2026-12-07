@@ -1,3 +1,10 @@
+## Smart Target Line 4 queue selection (7 Dec)
+- [ ] Inspect the 05:30 Line 4 Day queue snapshot (order, position, status and quantities), trace why ABE250BR became the only plan instead of running CRE250, and fix the code only if the snapshot does not justify it.
+- [ ] If a code bug is proven, add a focused regression and correct only affected saved plans/targets; identify every affected line. Do not rewrite other lines or infer production facts from the old Cloud fallback.
+
+## Product allergens page (7 Dec)
+- [ ] Add a read-only Product allergens page listing every SKU with coloured UK allergen badges, search, status and individual-allergen filters, using existing SKU Products permissions and without data changes.
+
 ## Finance Close payslip review alerts (7 Dec)
 - [x] Add explicit ready-for-review publication, private per-employee notices and period-specific links without changing payroll calculations; server checks Finance Close write access and an ended period, and deduplicates employee/period notices.
 - [x] 42 focused tests pass; real migrated SQL passes in isolated PostgreSQL for authorization, private reads, eligible linked accounts, duplicate requests and future-period refusal. Preview build OK.

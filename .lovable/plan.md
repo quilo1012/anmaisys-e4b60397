@@ -1,14 +1,20 @@
-# Product allergens page
+# Smart Target Line 4 and Product allergens
 
-## What you will see
-- A new **Production → Product allergens** page at `/dashboard/product-allergens`, next to SKU Products and using the same existing `sku.manage` access.
-- Every SKU listed with its code, product name, active state and stored allergens; no product data is edited on this page.
-- Clear states: **Contains allergens**, **Not confirmed** and **None confirmed**. Products with allergens are the alert view.
-- Search by SKU, product or allergen, a filter for each of the 14 UK allergens, and status filters for all products, allergen alerts, not confirmed and none confirmed.
-- The same colour-coded UK allergen badges already used on SKU Products, with paginated results and a phone-friendly layout.
+## 1. Smart Target: Line 4, 07 Dec 2026, Day
+- Inspect the actual 05:30 iTouch queue snapshot for Line 4: SKU order, queue position, status and quantities.
+- Trace how Smart Target selected ABE250BR while CRE250 was the block that ran; check queue position, running-versus-queued selection, line mapping, snapshot freshness and SKU matching.
+- Change the selection logic only if the snapshot proves a code bug. Add a regression for the exact queue shape and correct only plans/targets affected by that bug, naming every affected line.
+- If the production snapshot contained only ABE250BR for Line 4, leave the logic and saved targets unchanged and report exactly what the snapshot held.
+- Do not use the old Cloud fallback as evidence about production.
 
-## Technical work
-- Add a small pure helper for product allergen status/filtering and focused tests covering populated, empty and unconfirmed allergen values.
-- Add the read-only page using the existing paginated `sku_products` query and `ukAllergens` mapping; no migrations, functions, environment files or production data changes.
-- Register the lazy route, page title and sidebar entry; update the existing navigation-order test.
-- Reuse the existing allergen badge presentation, run focused tests and inspect the preview if an authenticated session is available.
+## 2. Product allergens page
+- Add **Production → Product allergens** at `/dashboard/product-allergens`, with the same existing `sku.manage` access as SKU Products.
+- List every SKU with code, product name, active state and stored allergens; the page is read-only.
+- Show **Contains allergens**, **Not confirmed** and **None confirmed**, with counts and filters for each state.
+- Add search by SKU, product or allergen and a filter for each of the 14 UK allergens.
+- Reuse the existing colour-coded badges, paginate results and provide a phone-friendly layout.
+
+## Technical checks
+- Add focused tests for Smart Target only when a code defect is proven, plus tests for allergen status/filtering and the updated navigation order.
+- No allergen database, migration, function, environment or product-data changes.
+- Run focused tests and inspect authenticated screens where the available session permits; do not claim production verification without production evidence.
