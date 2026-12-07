@@ -1,14 +1,14 @@
 /**
  * A folha de impressão da Production Control carrega o turno inteiro.
  *
- * O ecrã edita no sítio: o Líder e o SKU são `Select`, a Equipa, a Qty e as horas são
+ * O ecrã edita no sítio: o Líder e o SKU são `Select`, a Qty e as horas são
  * `input`. O `printDocument` imprime um clone do DOM, e um clone não leva React
  * nenhum — os botões são escondidos pela folha e um `input` controlado tem o valor na
  * propriedade, não no atributo que o clone copia. Imprimir o ecrã dava uma folha com
- * as cinco colunas por que se lê um turno em branco, e nada disso dá erro: sai uma
+ * as quatro colunas por que se lê um turno em branco, e nada disso dá erro: sai uma
  * página com ar de estar certa.
  *
- * Por isso o que se testa aqui é exactamente isso — que a folha é texto, que os cinco
+ * Por isso o que se testa aqui é exactamente isso — que a folha é texto, que os quatro
  * valores estão lá escritos, e que não sobrou campo nenhum por onde eles se percam.
  */
 import { describe, it, expect, vi } from "vitest";
@@ -95,14 +95,21 @@ function renderSheet() {
 }
 
 describe("Production Control print sheet", () => {
-  it("writes the five columns the cloned screen would have lost", () => {
+  it("writes the four columns the cloned screen would have lost", () => {
     renderSheet();
     expect(screen.getByText("Gill")).toBeTruthy();      // Leader — um Select no ecrã
     expect(screen.getByText("SKU-001")).toBeTruthy();   // SKU — um Select no ecrã
-    expect(screen.getByText("8")).toBeTruthy();         // Team — um input no ecrã
     expect(screen.getAllByText("1,059").length).toBeGreaterThan(0); // Qty — um input no ecrã
     expect(screen.getByText("06:00")).toBeTruthy();     // Start — um input no ecrã
     expect(screen.getByText("14:00")).toBeTruthy();     // Finish — um input no ecrã
+  });
+
+  it("carries no Team column", () => {
+    const { container } = renderSheet();
+    const heads = [...container.querySelectorAll("thead th")].map((th) => th.textContent ?? "");
+    expect(heads.some((h) => /team/i.test(h))).toBe(false);
+    // O efectivo da sessão não é escrito em lado nenhum da folha.
+    expect(screen.queryByText("8")).toBeNull();
   });
 
   it("has no field or control left to lose a value in", () => {
@@ -122,7 +129,7 @@ describe("Production Control print sheet", () => {
   });
 
   it("carries the line's clock in the bay band, where no column has to pay for it", () => {
-    // A régua da folha está cheia: as treze larguras fixas deixam 261 px à descrição e
+    // A régua da folha está cheia: as doze larguras fixas deixam 303 px à descrição e
     // o chão dela são 260. Uma coluna de duração não cabia — uma banda cabe, porque é
     // uma fila inteira e não paga largura a coluna nenhuma.
     renderSheet();
@@ -227,7 +234,7 @@ describe("Production Control print sheet — a régua das colunas", () => {
   });
 
   it("leaves the description a column to live in", () => {
-    // O que sobra dos 277 mm da A4 deitada depois das treze larguras fixas. Abaixo
+    // O que sobra dos 277 mm da A4 deitada depois das doze larguras fixas. Abaixo
     // disto uma descrição de catálogo cai em quatro linhas e a folha duplica de altura.
     expect(PC_PRINTABLE_PX - PC_FIXED_PX).toBeGreaterThanOrEqual(260);
   });
@@ -283,7 +290,7 @@ describe("Production Control print sheet — a régua das colunas", () => {
   /**
    * As juntas.
    *
-   * Treze colunas separadas todas pelo mesmo meio milímetro de ar não se lêem: o lote,
+   * Doze colunas separadas todas pelo mesmo meio milímetro de ar não se lêem: o lote,
    * a mistura, a quantidade, o peso e as horas chegam ao olho como um número só. O
    * filete só marca as juntas — as mesmas do ecrã (`RULE`) — e quem o puser em todas as
    * colunas faz papel quadriculado, onde o filete volta a não dizer nada.

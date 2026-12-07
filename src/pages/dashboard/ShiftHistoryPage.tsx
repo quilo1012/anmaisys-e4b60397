@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Check, Download, Lock, Unlock, Trash2, Upload, Plus, MoreHorizontal, ChevronsUpDown, Search, History, Printer } from "lucide-react";
+import { Check, Download, Trash2, Upload, Plus, MoreHorizontal, ChevronsUpDown, Search, History, Printer } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { ImportProductionDialog } from "@/components/ImportProductionDialog";
@@ -64,7 +64,7 @@ function monthMMYY(d: string | null | undefined): string {
  *
  * Catorze colunas todas separadas por um filete são papel quadriculado: o filete deixa
  * de dizer nada porque está em todo o sítio. Aqui só marca as juntas — QUANDO (data,
- * turno) · QUEM (linha, líder, equipa) · O QUÊ (SKU, descrição, lote) · QUANTO
+ * turno) · QUEM (linha, líder) · O QUÊ (SKU, descrição, lote) · QUANTO
  * (blender, quantidade, peso) · RELÓGIO (início, fim) · acções — e é isso que dá à
  * folha a leitura que a torna folha e não lista.
  */
@@ -499,7 +499,7 @@ const cleanDescription = (name: string) =>
  *
  * O `joint` é o `RULE` do ecrã, em papel — o mesmo filete nas mesmas juntas, para que
  * quem lê a folha na parede e quem lê o ecrã leiam a mesma tabela: QUANDO (data, turno)
- * · QUEM (linha, líder, equipa) · O QUÊ (SKU, descrição, lote) · QUANTO (mistura,
+ * · QUEM (linha, líder) · O QUÊ (SKU, descrição, lote) · QUANTO (mistura,
  * quantidade, peso) · RELÓGIO (início, fim). Um filete e um pouco mais de ar à esquerda
  * da primeira coluna de cada grupo; quatro filetes e não treze, porque um filete entre
  * todas as colunas é papel quadriculado e aí volta a não dizer nada.
@@ -516,7 +516,6 @@ export const PC_COLUMNS = [
   { key: "shift",   width: 55,  need: 52, joint: false }, // a chapa NIGHT com o seu bordo
   { key: "line",    width: 67,  need: 64, joint: true  }, // "Tablet Line", sem o `pr-3` que a junta agora dá
   { key: "leader",  width: 74,  need: 71, joint: false }, // "Rafael Tosta"
-  { key: "team",    width: 42,  need: 39, joint: false }, // o cabeçalho TEAM, que é mais largo que o número
   { key: "sku",     width: 94,  need: 91, joint: true  }, // "NEUBFWP900WCP"; o texto livre passa à linha
   { key: "desc",    width: 0,   need: 0,  joint: false }, // o que sobra
   { key: "batch",   width: 97,  need: 94, joint: false }, // "M 09/26 · E 09/28", que é mais largo que o lote
@@ -647,7 +646,7 @@ export function ProductionControlPrintSheet({
           {/* O dia e o que o dia deu, nos dois extremos da mesma régua: a data à
               esquerda, o total encostado à direita, na coluna onde todos os totais
               da folha caem uns por baixo dos outros. */}
-          <td colSpan={13} className="border-t-[1.2pt] border-black px-1.5 pb-[3px] pt-[7px]">
+          <td colSpan={12} className="border-t-[1.2pt] border-black px-1.5 pb-[3px] pt-[7px]">
             <div className="flex items-baseline justify-between gap-4">
               <span className="font-display text-[9.5pt] font-bold uppercase leading-none tracking-[0.08em]">
                 {format(parseISO(s.session_date), "EEE dd MMM yyyy")}
@@ -673,7 +672,7 @@ export function ProductionControlPrintSheet({
         <tr key={`p-bay-${s.session_date}-${s.line}`} className="pc-plate">
           {/* A faixa da baía começa aqui e desce por todas as filas do bloco. */}
           <td className="pc-rail" style={{ backgroundColor: bayPaper(s.line) }} />
-          <td colSpan={13} className="border-t border-black/25 px-1.5 py-[3px]">
+          <td colSpan={12} className="border-t border-black/25 px-1.5 py-[3px]">
             <div className="flex items-baseline justify-between gap-4">
               <span className="flex items-baseline gap-2.5">
                 <span className="font-display text-[8pt] font-bold uppercase tracking-[0.1em]">
@@ -683,7 +682,7 @@ export function ProductionControlPrintSheet({
                   {b?.skus ?? 0} SKU{b && b.shifts.size > 0 ? ` · ${[...b.shifts].join(" + ").toLowerCase()}` : ""}
                 </span>
                 {/* O relógio da linha. Vai na banda e não numa coluna: a régua da folha
-                    está cheia — as treze larguras fixas deixam 261 px à descrição e o
+                    está cheia — as doze larguras fixas deixam 303 px à descrição e o
                     chão dela são 260 — e uma banda é uma fila inteira, que não paga
                     largura a ninguém. */}
                 {b && b.runMin > 0 && (
@@ -755,11 +754,10 @@ export function ProductionControlPrintSheet({
               grita é a faixa —, mas fica, porque uma página que comece a meio de uma
               baía não traz a chapa consigo. */}
           <td className={`${cell} ${joint("line")} pc-wrap text-black/55`}>{(s.line ?? "").trim()}</td>
-          {/* O líder e a equipa são do turno, não de cada SKU que ele fez: escrevem-se
-              uma vez, na primeira fila da sessão, como uma célula fundida na folha que
-              este ecrã substituiu. */}
+          {/* O líder é do turno, não de cada SKU que ele fez: escreve-se uma vez,
+              na primeira fila da sessão, como uma célula fundida na folha que este
+              ecrã substituiu. */}
           <td className={`${cell} pc-wrap`}>{idx === 0 ? (leaderName ?? "—") : ""}</td>
-          <td className={num}>{idx === 0 ? (s.staff_actual ?? "—") : ""}</td>
           {/* O SKU e a descrição são duas colunas quando há duas coisas para dizer.
               Quando o item entrou sem catálogo o que vai no SKU não é um código: é o
               `sku_code_text` que alguém escreveu à mão — "Essential protein banana
@@ -928,7 +926,6 @@ export function ProductionControlPrintSheet({
               <th className={th}>Shift</th>
               <th className={`${th} ${joint("line")}`}>Line</th>
               <th className={th}>Leader</th>
-              <th className={thNum}>Team</th>
               <th className={`${th} ${joint("sku")}`}>SKU</th>
               <th className={th}>Description</th>
               <th className={th}>Batch</th>
@@ -946,7 +943,7 @@ export function ProductionControlPrintSheet({
             {rows}
             <tr className="pc-total">
               <td className="pc-rail" />
-              <td colSpan={8} className="px-1.5 pt-[6px] text-right font-display text-[7pt] font-bold uppercase tracking-[0.1em]">
+              <td colSpan={7} className="px-1.5 pt-[6px] text-right font-display text-[7pt] font-bold uppercase tracking-[0.1em]">
                 Total for the period
               </td>
               {/* O total ocupa a mistura e a quantidade, e não só a quantidade.
@@ -1036,7 +1033,8 @@ export default function ShiftHistoryPage() {
       if (findErr) throw findErr;
       // No lock check here: Add Production is admin/manager/supervisor-only, and
       // those roles intentionally bypass the session lock (operators are still
-      // blocked at the RLS level via is_session_locked). Lock/unlock still exists.
+      // blocked at the RLS level via is_session_locked). The lock itself still exists and is still set from the production planner; only
+      // this screen's button was removed.
       let sessionId: string | undefined = existing?.id;
       if (!sessionId) {
         const { data: ins, error } = await supabase
@@ -1324,18 +1322,6 @@ export default function ShiftHistoryPage() {
       : pct >= 90 ? "text-warning-strong"
       : "text-destructive-strong";
 
-
-  const lockMut = useMutation({
-    mutationFn: async ({ id, lock }: { id: string; lock: boolean }) => {
-      const { data: u } = await supabase.auth.getUser();
-      const { error } = await supabase.from("production_sessions")
-        .update({ locked: lock, locked_at: lock ? new Date().toISOString() : null, locked_by: lock ? u.user?.id ?? null : null })
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["shift_history"] }); toast.success("Updated"); },
-    onError: (e: Error) => toast.error(e.message),
-  });
 
   const delItemMut = useMutation({
     mutationFn: async (itemId: string) => {
@@ -1722,7 +1708,6 @@ export default function ShiftHistoryPage() {
                         <th className="text-left px-3 py-2 border-b">Shift</th>
                         <th className={cn("text-left px-3 py-2 border-b", RULE)}>Line</th>
                         <th className="text-left px-3 py-2 border-b">Leader</th>
-                        <th className="text-right px-3 py-2 border-b w-28">Team<div className="mt-0.5 font-sans text-2xs font-normal normal-case tracking-normal text-muted-foreground/70">on the line</div></th>
                         <th className={cn("text-left px-3 py-2 border-b", RULE)}>SKU</th>
                         <th className="text-left px-3 py-2 border-b max-w-[22rem]">Description</th>
                         <th className="text-left px-3 py-2 border-b">Batch code</th>
@@ -1760,7 +1745,7 @@ export default function ShiftHistoryPage() {
                                     colunas a folha rola de lado, e um total encostado à
                                     direita de quinze colunas está fora do ecrã em quase
                                     toda a rolagem. A data-linha desliza com o olho. */}
-                                <td colSpan={16} className="border-y bg-foreground/[0.045] p-0">
+                                <td colSpan={15} className="border-y bg-foreground/[0.045] p-0">
                                   <div className="sticky left-0 flex w-fit flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2">
                                     <span className="font-display text-sm font-bold uppercase tracking-[0.1em]">
                                       {format(parseISO(s.session_date), "EEE dd MMM")}
@@ -1797,7 +1782,7 @@ export default function ShiftHistoryPage() {
                             out.push(
                               <tr key={`bay-${s.session_date}-${s.line}`}>
                                 <td className="sticky left-0 z-10 w-[6px] min-w-[6px] p-0" style={{ backgroundColor: bayInk(s.line) }} aria-hidden />
-                                <td colSpan={15} className="border-b p-0" style={{ backgroundColor: bayWash(s.line) }}>
+                                <td colSpan={14} className="border-b p-0" style={{ backgroundColor: bayWash(s.line) }}>
                                   <div className="sticky left-[6px] flex w-fit flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-1.5">
                                     <span className="inline-block h-2.5 w-2.5 shrink-0 self-center rounded-[2px]" style={{ backgroundColor: bayInk(s.line) }} aria-hidden />
                                     <span className="font-display text-2xs font-bold uppercase tracking-[0.14em]">{lineLabel(s.line)}</span>
@@ -1885,7 +1870,7 @@ export default function ShiftHistoryPage() {
                               out.push(
                                 <tr key={`gap-${s.id}-${i.id ?? idx}`} className="bg-[var(--bay-field)]" style={{ "--bay-field": field } as React.CSSProperties}>
                                   <td className="sticky left-0 z-10 w-[6px] min-w-[6px] p-0" style={{ backgroundColor: baySpine(s.line, isNight) }} aria-hidden />
-                                  <td colSpan={15} className="p-0">
+                                  <td colSpan={14} className="p-0">
                                     <div className="sticky left-[6px] flex w-fit items-center gap-2 px-3 py-px">
                                       <span className={cn("w-5 border-t", gap < 0 ? "border-warning-strong" : "border-dashed border-border")} aria-hidden />
                                       <span className={cn("font-figure text-2xs", gap < 0 ? "font-semibold text-warning-strong" : "text-muted-foreground")}>
@@ -1970,22 +1955,6 @@ export default function ShiftHistoryPage() {
                                       leaderId={s.leader_id}
                                       leaderName={s.leader_name}
                                       leaders={leaders}
-                                      disabled={s.locked && !isAdmin}
-                                      onSaved={() => qc.invalidateQueries({ queryKey: ["shift_history"] })}
-                                    />
-                                  ) : null}
-                                </td>
-                                {/* Headcount belongs to the shift, not to each product
-                                    it made — so it is written once, on the session's
-                                    first row, the way a merged cell works in the sheet
-                                    this replaces. */}
-                                <td className="px-3 py-2 text-right">
-                                  {idx === 0 ? (
-                                    <InlineSessionNumberCell
-                                      sessionId={s.id}
-                                      field="staff_actual"
-                                      value={s.staff_actual}
-                                      placeholder="—"
                                       disabled={s.locked && !isAdmin}
                                       onSaved={() => qc.invalidateQueries({ queryKey: ["shift_history"] })}
                                     />
@@ -2081,21 +2050,6 @@ export default function ShiftHistoryPage() {
                                 </td>
                                 <td className={cn("px-3 py-2", RULE)}>
                                   <div className="flex items-center justify-end gap-1">
-                                    <UITooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          size="icon"
-                                          variant="ghost"
-                                          className="h-9 w-9"
-                                          aria-label={s.locked ? "Unlock this shift row" : "Lock this shift row"}
-                                          disabled={lockMut.isPending}
-                                          onClick={() => lockMut.mutate({ id: s.id, lock: !s.locked })}
-                                        >
-                                          {s.locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>{s.locked ? "Unlock row" : "Lock row"}</TooltipContent>
-                                    </UITooltip>
                                     {(i.sku_id || i.sku_code_text) && (
                                       <UITooltip>
                                         <TooltipTrigger asChild>
@@ -2166,12 +2120,6 @@ export default function ShiftHistoryPage() {
                           }
                           right={
                             <div className="flex items-center gap-1">
-                              <Button size="icon" variant="ghost" className="h-8 w-8"
-                                aria-label={s.locked ? "Unlock this shift row" : "Lock this shift row"}
-                                disabled={lockMut.isPending}
-                                onClick={() => lockMut.mutate({ id: s.id, lock: !s.locked })}>
-                                {s.locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                              </Button>
                               {(i.sku_id || i.sku_code_text) && (
                                 <Button size="icon" variant="ghost" className="h-8 w-8" disabled={s.locked && !isAdmin}
  aria-label={`Delete ${skuMap.get(i.sku_id)?.code ?? i.sku_code_text ?? "this SKU"} from this shift`}
