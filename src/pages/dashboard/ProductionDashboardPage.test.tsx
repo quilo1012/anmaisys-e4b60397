@@ -61,7 +61,6 @@ vi.mock("@/hooks/useReportSummary", () => ({
     return { data: { production: { plan: 1000, actual: 900, efficiencyPct: 90, days: 5 } }, isLoading: false, error: null, refetch: vi.fn() };
   },
 }));
-vi.mock("@/hooks/useStoppedLinesCount", () => ({ useStoppedLinesCount: () => ({ data: 0 }) }));
 
 import ProductionDashboardPage from "@/pages/dashboard/ProductionDashboardPage";
 
@@ -110,12 +109,14 @@ describe("Production dashboard", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/dashboard/headcount?date=2026-10-14&shift=Split");
   });
 
-  it("names what needs attention, with a link to it", () => {
+  it("renders no Needs attention panel, and keeps the sections that remain", () => {
     renderPage();
-    const attention = screen.getByRole("region", { name: "Needs attention" });
-    expect(within(attention).getByText("Day: 2 due in and not placed")).toBeInTheDocument();
-    expect(within(attention).getByText("Day: 1 off sick or unpaid")).toBeInTheDocument();
-    expect(within(attention).getByText("Every overtime ask in the next 7 days has somebody booked.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Needs attention" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Staffing/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Overtime/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Output/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Go to" })).toBeInTheDocument();
   });
 
   it("shows output against plan from RAG Weekly", () => {

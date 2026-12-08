@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { addDays, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import {
   Users, UserCheck, PlaneTakeoff, UserX, Clock3, HandCoins, Hourglass, CheckCircle2, Ban, Gauge,
   UsersRound, CalendarCheck, CalendarDays, FileBarChart, History, Factory, RefreshCw,
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { KpiCard } from "@/components/reports/KpiCard";
 import { DateRangeFilter, getPresetRange, type DateRange, type DateRangePreset } from "@/components/DateRangeFilter";
 import { ShiftFilter, type ShiftValue } from "@/components/ShiftFilter";
-import { Panel, BarList, AlertList, QuickActions, NotYours, type AlertItem, type Shortcut } from "@/components/dashboards/DashboardParts";
+import { Panel, BarList, QuickActions, NotYours, type Shortcut } from "@/components/dashboards/DashboardParts";
 import { TrendColumns } from "@/components/dashboards/TrendColumns";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
@@ -22,14 +22,11 @@ import { currentShift } from "@/lib/operationalShift";
 import { tallyBoard, boardTrend, type BoardTally } from "@/lib/boardTally";
 import { foldTrainingArea, isTrainingArea } from "@/lib/headcountBlocks";
 import { overtimeCoverage } from "@/lib/overtimeCoverage";
-import { windowLabel, type OvertimeResponse } from "@/lib/overtimeRequests";
-import { askShift } from "@/lib/overtimeShifts";
+import { type OvertimeResponse } from "@/lib/overtimeRequests";
 import { useShiftRoster, useAllocations, useHeadcountAreas, useBoardTrend } from "@/hooks/useHeadcount";
 import { useOvertimeRequestsBetween, useOvertimeResponsesFor, useOvertimeOutcomesFor } from "@/hooks/useOvertimeRequests";
 import { useReportSummary } from "@/hooks/useReportSummary";
-import { useStoppedLinesCount } from "@/hooks/useStoppedLinesCount";
 import { useQueryClient } from "@tanstack/react-query";
-import { woListHref } from "@/lib/woListLink";
 
 /**
  * Production's own dashboard: the people on the lines, the overtime asked for, and
@@ -121,16 +118,6 @@ export default function ProductionDashboardPage() {
       </ControlPlate>
 
       <div className="space-y-6">
-        <section aria-label="Needs attention">
-          <Panel title="Needs attention" description="What somebody should look at now.">
-            <div className="space-y-1">
-              {mayStaff && <StaffingAlerts day={day} shifts={shifts} />}
-              {mayOvertime && <OvertimeAlerts today={opened.operationalDate} />}
-              <LineAlerts />
-            </div>
-          </Panel>
-        </section>
-
         <section className="space-y-3" aria-labelledby="staffing-h">
           <SectionHeading><span id="staffing-h">Staffing — {format(parseISO(day), "EEE dd/MM")}</span></SectionHeading>
           {mayStaff
@@ -397,61 +384,4 @@ function Output({ from, to, shift }: { from: string; to: string; shift: ShiftVal
         onClick={() => navigate("/dashboard/rag-weekly")} />
     </div>
   );
-}
-
-function StaffingAlerts({ day, shifts }: { day: string; shifts: Shift[] }) {
-  const today = useBoardTally("Day", day);
-  const tonight = useBoardTally("Night", day);
-  const next = iso(addDays(parseISO(day), 1));
-  const tomorrowDay = useBoardTally("Day", next);
-  const tomorrowNight = useBoardTally("Night", next);
-  const boards = { Day: today, Night: tonight };
-  const tomorrow = { Day: tomorrowDay, Night: tomorrowNight };
-  const items: AlertItem[] = [];
-  for (const s of shifts) {
-    const t = boards[s].tally;
-    if (boards[s].isLoading) continue;
-    if (t.notPlaced > 0) {
-      items.push({ tone: "hold", text: `${s}: ${t.notPlaced} due in and not placed`,
-        detail: `${t.working} of ${t.onRota} working on ${format(parseISO(day), "EEE dd/MM")}`, to: `/dashboard/headcount?date=${day}&shift=${s}` });
-    }
-    const unplanned = t.away.sick + t.away.unpaid;
-    if (unplanned > 0) {
-      items.push({ tone: "hold", text: `${s}: ${unplanned} off sick or unpaid`,
-        detail: "Absences nobody booked ahead", to: `/dashboard/headcount?date=${day}&shift=${s}` });
-    }
-    const tm = tomorrow[s].tally;
-    if (!tomorrow[s].isLoading && tm.onRota > 0 && tm.working + tm.away.total + tm.training < tm.onRota) {
-      items.push({ tone: "info", text: `${s} tomorrow: ${tm.working} of ${tm.onRota} due in are placed`,
-        to: `/dashboard/headcount?date=${next}&shift=${s}` });
-    }
-  }
-  return <AlertList items={items} clear="Every board for this day is planned, with no unbooked absence." />;
-}
-
-function OvertimeAlerts({ today }: { today: string }) {
-  const { coverage, isLoading } = useCoverage(today, iso(addDays(parseISO(today), 7)));
-  if (isLoading) return null;
-  const items: AlertItem[] = coverage.unfilled.slice(0, 5).map(({ request: r, left }) => ({
-    tone: "hold",
-    text: left == null
-      ? `Nobody has said yes yet — ${format(parseISO(r.on_date), "EEE dd/MM")}, ${askShift(r)}`
-      : `${left} overtime place${left === 1 ? "" : "s"} to fill — ${format(parseISO(r.on_date), "EEE dd/MM")}, ${askShift(r)}`,
-    detail: windowLabel(r.starts_at, r.ends_at),
-    to: "/dashboard/overtime",
-  }));
-  return <AlertList items={items} clear="Every overtime ask in the next 7 days has somebody booked." />;
-}
-
-function LineAlerts() {
-  const { role } = useAuth();
-  const { data: stopped } = useStoppedLinesCount();
-  // The count is only read for the roles the hook serves; for anyone else it is unknown,
-  // and unknown is said by saying nothing rather than by a zero.
-  if (stopped === undefined || !can(role, "wo.view")) return null;
-  const items: AlertItem[] = stopped > 0
-    ? [{ tone: "stop", text: `${stopped} line${stopped === 1 ? "" : "s"} stopped, waiting on maintenance`,
-        to: woListHref({ status: "active", range: "all" }) }]
-    : [];
-  return <AlertList items={items} clear="No line is stopped waiting on maintenance." />;
 }
