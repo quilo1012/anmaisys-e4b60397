@@ -1,7 +1,13 @@
 ## Smart Target Line 4 queue selection (7 Dec)
 - [x] Trace queue ingestion, queue-first planning, Production Control precedence, off-plan exclusions and frozen forecasts. ABE250BR remaining the plan while CRE250 is actual/off-plan is valid existing behaviour, not proof of a code bug; no normalization rule maps CRE250 to ABE250BR.
-- [ ] Obtain the real 05:30 queue, saved forecast and Line 4 production rows with `VERIFICAR-smart-target-line-4-20261207.sql`; production access is unavailable and the user was asked for the three read-only results. No plan, target, logic or other line was changed.
-- [ ] If those results prove a code bug, add the exact regression and correct only affected saved plans/targets; identify every affected line. Do not infer production facts from the old Cloud fallback.
+- [x] Read the real 05:30 queue, saved forecast and Line 4 rows the owner ran on AN Maintenance: the queue held ABE250BR at seq 1 and CRE250 B1–B8 behind it, all Scheduled; the frozen forecast kept ABE250BR as the only job at 3,949. The data, not the code, picked ABE250BR.
+- [x] Fix the "Plan changed" message, which dropped every job forecast 0 before comparing, so CRE250 was called "not in it"; it now checks every kept job and reads "CRE250 - B1"…"B8" as CRE250. 188 tests pass.
+- [ ] Correct 07/12 Line 4's target: `CORRIGIR-smart-target-line-4-20261207.sql` is written and guarded on that id with expected_total 3949, but the frozen row stores no rates, so the two Line 4 rates (CRE250, ABE250BR) are still needed from the owner before it can run. No other row is touched.
+- [ ] If a code bug is still suspected, add the exact regression and correct only affected saved plans/targets; identify every affected line. Do not infer production facts from the old Cloud fallback.
+
+## Production Dashboard: Needs attention panel removed (8 Dec)
+- [x] Delete the `<section aria-label="Needs attention">` block and the file-local StaffingAlerts, OvertimeAlerts and LineAlerts components, plus the imports only they used (addDays, AlertList, AlertItem, askShift, windowLabel, useStoppedLinesCount, woListHref). Staffing, Overtime, Output and "Go to" unchanged; no database, .env or vite.config.ts change.
+- [x] Replace the "names what needs attention" test with one asserting no "Needs attention" region or text renders while Staffing, Overtime, Output and "Go to" still do; 7 page tests pass, Maintenance dashboard 8 tests and the migration-read guard 9 tests pass, build OK. Not published.
 
 ## Product allergens page (7 Dec)
 - [x] Add read-only `/dashboard/product-allergens` beside SKU Products with the same `sku.manage` access, every SKU, coloured UK badges, counts, search, status and individual-allergen filters, pagination and phone cards; no data changes.
