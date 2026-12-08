@@ -126,6 +126,10 @@ export const SIDEBAR_GROUPS = [
  * somebody made in this file, and the navigation tests hold it to account.
  */
 export function navItemShows(item: NavItem, role: AppRole, device: DeviceType): boolean {
+  // These logins keep only conversations in Communication, even with a view grant.
+  // Menu visibility does not change the underlying page permissions.
+  if ((role === "employee" || role === "operator")
+    && item.group === "Communication" && item.url !== "/dashboard/communication") return false;
   const granted = !!item.action
     && isPermissionOverridden(role as Role, item.action)
     && roleHolds(role as Role, item.action);
@@ -324,13 +328,10 @@ export const navItems: NavItem[] = [
   { title: "Analytics", url: "/dashboard/analytics", icon: BarChart3, roles: ["admin", "manager", "production_office_admin"], group: "Overview", action: "reports.analytics" },
 
   { title: "Communication Hub", shortTitle: "Messages", url: "/dashboard/communication", icon: MessageCircle, roles: ["admin", "manager", "operator", "supervisor", "production_office_admin", "employee"], group: "Communication", action: "chat.dm" },
-  // Meetings (BLOCO 159): every role but the line tablet, because the database shows each
-  // person only the meetings they are invited to; only `meetings.manage` schedules. Not
-  // on the operator's menu since 23/11/2026 — that login is the leaders' line tablet.
-  { title: "Meetings", url: "/dashboard/communication/meetings", icon: CalendarDays, roles: ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor", "employee"], group: "Communication", action: "meetings.view" },
-  // Employee Announcements (BLOCO 164): same people as Meetings, for the same reason — the
-  // database shows each person only what is addressed to their department and shift.
-  { title: "Announcements", shortTitle: "Notices", url: "/dashboard/updates", icon: Megaphone, roles: ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor", "employee"], group: "Communication", action: "announcements.view" },
+  // Employees and line tablets keep only Communication Hub in their menu.
+  // Other roles retain these links; pages and audience permissions are unchanged.
+  { title: "Meetings", url: "/dashboard/communication/meetings", icon: CalendarDays, roles: ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor"], group: "Communication", action: "meetings.view" },
+  { title: "Announcements", shortTitle: "Notices", url: "/dashboard/updates", icon: Megaphone, roles: ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor"], group: "Communication", action: "announcements.view" },
 
   // Administration — who can do what. Everything that configures the system itself
   // (the audit trail, the iTouching integration) lives under System.

@@ -290,9 +290,10 @@ describe("sidebar", () => {
     for (const device of ["desktop", "tablet", "mobile"] as const) {
       expect(navItemShows(row!, "operator", device), `Meetings is back on the operator's ${device} menu`).toBe(false);
     }
-    // Everyone else keeps it.
-    expect(navItemShows(row!, "engineer", "desktop")).toBe(true);
-    expect(navItemShows(row!, "employee", "mobile")).toBe(true);
+    // Maintenance keeps it; employees now keep only conversations in the menu.
+    if (!row) throw new Error("Missing Meetings menu row");
+    expect(navItemShows(row, "engineer", "desktop")).toBe(true);
+    expect(navItemShows(row, "employee", "mobile")).toBe(false);
   });
 
   it("gives every bottom-bar row a label that fits without truncating", () => {
@@ -563,5 +564,39 @@ describe("a grant made on the Permissions page reaches the menu", () => {
       "A menu row without an action cannot be granted or revoked on the Permissions " +
         "page, and drifts from the route behind it. Give it the action the route asks for.",
     ).toEqual([]);
+  });
+});
+
+describe("employee and operator communication navigation", () => {
+  afterEach(() => setPermissionOverrides({}));
+
+  for (const role of ["employee", "operator"] as const) {
+    it(`keeps only Communication Hub for ${role} on every device, even with view overrides`, () => {
+      const communication = navItems.filter((item) => item.group === "Communication");
+      const visible = (device: "desktop" | "tablet" | "mobile") =>
+        communication.filter((item) => navItemShows(item, role, device)).map((item) => item.url);
+      for (const device of ["desktop", "tablet", "mobile"] as const) {
+        expect(visible(device)).toEqual(["/dashboard/communication"]);
+      }
+      setPermissionOverrides({
+        [`${role}:meetings.view`]: true,
+        [`${role}:announcements.view`]: true,
+      });
+      for (const device of ["desktop", "tablet", "mobile"] as const) {
+        expect(visible(device)).toEqual(["/dashboard/communication"]);
+      }
+    });
+  }
+
+  it("preserves Meetings and Announcements for the other listed roles", () => {
+    for (const url of ["/dashboard/communication/meetings", "/dashboard/updates"]) {
+      const row = navItems.find((item) => item.url === url);
+      if (!row) throw new Error(`Missing menu row: ${url}`);
+      for (const role of ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor"] as const) {
+        for (const device of ["desktop", "tablet", "mobile"] as const) {
+          expect(navItemShows(row, role, device), `${role} on ${device}: ${url}`).toBe(true);
+        }
+      }
+    }
   });
 });

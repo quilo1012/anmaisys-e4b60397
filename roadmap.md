@@ -1,3 +1,7 @@
+## Employee and operator Communication menu (8 Dec)
+- [x] Hide Meetings and Announcements from these profiles' navigation on all devices, including view overrides; keep Communication Hub, other roles, routes, notifications and authorization unchanged.
+- [x] All 36 navigation tests pass, including both profiles across three devices with permission overrides and unchanged links for other listed roles; preview build OK. No real authenticated visual verification or publication claimed because production session access remains unavailable.
+
 ## Smart Target and SKU fill-time calibration (8 Dec)
 - [x] Inspect current evidence paths: Smart Target uses recent product-family shift rates; batch fill-time review already computes exact SKU/machine medians after recorded-stop subtraction and rejects incomplete or overlapping runs.
 - [ ] Validate proposed improvements against the last two months of real production batches and stops, comparing predictions using only history available before each shift. Blocked by unavailable production access; requested an export from the owner.
