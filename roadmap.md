@@ -1,3 +1,8 @@
+## Smart Target and SKU fill-time calibration (8 Dec)
+- [x] Inspect current evidence paths: Smart Target uses recent product-family shift rates; batch fill-time review already computes exact SKU/machine medians after recorded-stop subtraction and rejects incomplete or overlapping runs.
+- [ ] Validate proposed improvements against the last two months of real production batches and stops, comparing predictions using only history available before each shift. Blocked by unavailable production access; requested an export from the owner.
+- [ ] Prepare reviewed SKU fill-time recommendations and evidence-backed target changes; preserve approved standards and frozen historical targets. Blocked by the production export needed to measure accuracy, not just change a formula.
+
 ## Smart Target Line 4 queue selection (7 Dec)
 - [x] Trace queue ingestion, queue-first planning, Production Control precedence, off-plan exclusions and frozen forecasts. ABE250BR remaining the plan while CRE250 is actual/off-plan is valid existing behaviour, not proof of a code bug; no normalization rule maps CRE250 to ABE250BR.
 - [x] Read the real 05:30 queue, saved forecast and Line 4 rows the owner ran on AN Maintenance: the queue held ABE250BR at seq 1 and CRE250 B1–B8 behind it, all Scheduled; the frozen forecast kept ABE250BR as the only job at 3,949. The data, not the code, picked ABE250BR.
