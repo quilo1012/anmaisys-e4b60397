@@ -12,6 +12,7 @@
 ## Product allergens page (7 Dec)
 - [x] Add read-only `/dashboard/product-allergens` beside SKU Products with the same `sku.manage` access, every SKU, coloured UK badges, counts, search, status and individual-allergen filters, pagination and phone cards; no data changes.
 - [x] 62 focused tests pass. Desktop and 390px phone checks with isolated fixture data confirmed all-products and allergen-alert filtering, no horizontal overflow and no page errors. Real factory records were not read; not published.
+- [x] Drop the "Product allergens" sidebar row at the owner's request on 08/12 — the allergen badges and colour key are already on SKU Products. The route and page stay for old links, like Stop Analysis; 54 navigation and allergen tests pass.
 
 ## Finance Close payslip review alerts (7 Dec)
 - [x] Add explicit ready-for-review publication, private per-employee notices and period-specific links without changing payroll calculations; server checks Finance Close write access and an ended period, and deduplicates employee/period notices.

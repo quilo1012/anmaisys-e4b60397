@@ -210,7 +210,6 @@ export const navItems: NavItem[] = [
   { title: "Smart Target", shortTitle: "Target", url: "/dashboard/smart-target", icon: Target, roles: ["admin", "production_office_admin"], group: "Production", action: "smarttarget.view" },
   { title: "Fill speed matrix", shortTitle: "Fill", url: "/dashboard/fill-speed-matrix", icon: Gauge, roles: ["admin", "production_office_admin"], group: "Production", action: "smarttarget.view" },
   { title: "SKU Products", url: "/dashboard/sku-products", icon: Boxes, roles: ["admin", "manager", "production_office_admin"], group: "Production", action: "sku.manage" },
-  { title: "Product allergens", shortTitle: "Allergens", url: "/dashboard/product-allergens", icon: AlertTriangle, roles: ["admin", "manager", "production_office_admin"], group: "Production", action: "sku.manage" },
   { title: "Production Control", url: "/dashboard/shift-history", icon: History, roles: ["admin", "manager", "maintenance_manager", "production_office_admin"], group: "Production", action: "production.manage" },
   // Headcount is the way in to all four workforce screens. Leave, Attendance and
   // Finance Close are reached from the tab bar on the board rather than from here:
