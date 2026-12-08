@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { jobsInTarget, lineReport, machineClock, plannedProducts, reportRefreshMs, stopsByReason, type LineReportInput, type StatusRow } from "./shiftReport";
+import { jobsInTarget, lineReport, planCheck, machineClock, plannedProducts, reportRefreshMs, stopsByReason, type LineReportInput, type StatusRow } from "./shiftReport";
 import { ENGINE_VERSION } from "./smartTargetEngine";
 
 const at = (hhmm: string) => `2026-11-06T${hhmm}:00.000Z`;
@@ -136,5 +136,29 @@ describe("the jobs shown for the target", () => {
   it("shows every job when none adds to a target", () => {
     const jobs = [job("A", null, null), job("B", null, null)];
     expect(jobsInTarget(jobs)).toEqual(jobs);
+  });
+});
+
+describe("planCheck — Line 4, 07/12/2026 DAY", () => {
+  // Frozen 05:30: ABE250BR order 5000 expected 3949, then CRE250 (queued as "CRE250 - B1"…"B8") expected 0.
+  const jobs = [
+    { sku: "ABE250BR", expected: 3949 },
+    { sku: "CRE250", expected: 0 },
+  ];
+
+  it("does not call CRE250 off plan when it was a kept job forecast 0", () => {
+    const r = planCheck(jobs, ["CRE250"]);
+    expect(r.offPlan).toEqual([]);
+    expect(r.plannedAtZero).toEqual([{ sku: "CRE250", after: "ABE250BR" }]);
+  });
+
+  it("matches batch-suffixed codes such as \"CRE250 - B1\"", () => {
+    const r = planCheck([{ sku: "ABE250BR", expected: 3949 }, { sku: "CRE250 - B1", expected: 0 }], ["CRE250"]);
+    expect(r.offPlan).toEqual([]);
+    expect(r.plannedAtZero).toEqual([{ sku: "CRE250", after: "ABE250BR" }]);
+  });
+
+  it("still lists a product genuinely absent from the frozen jobs", () => {
+    expect(planCheck(jobs, ["CRE250", "ISO850"]).offPlan).toEqual(["ISO850"]);
   });
 });

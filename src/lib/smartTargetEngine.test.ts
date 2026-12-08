@@ -607,3 +607,4 @@ describe("Q59b: Line 5's measured SKU change", () => {
     expect(own.jobs[1]).toMatchObject({ changeoverMinutes: 7, mixingMinutes: 5 });
   });
 });
+

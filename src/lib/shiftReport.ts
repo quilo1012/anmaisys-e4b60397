@@ -8,6 +8,8 @@
  */
 
 import { ENGINE_VERSION } from "@/lib/smartTargetEngine";
+import { productsOffPlan } from "@/lib/smartTargetAhead";
+import { queuedProduct } from "@/lib/smartTargetQueue";
 
 /** iTouch's running states: the count moves with the pace (see the status legend). */
 export const RUNNING_STATUSES = [4, 8];
@@ -144,6 +146,39 @@ export function plannedProducts(jobs: { sku?: string | null; expected?: number |
     else out.push({ sku, expected: qty });
   }
   return out;
+}
+
+/**
+ * Logged products checked against every job of the frozen plan, those forecast 0 included:
+ * a product queued after the one that fills the shift was in the plan, so it is not "off plan".
+ * Those are returned apart, each with the planned product it was queued after.
+ */
+export function planCheck(
+  jobs: { sku?: string | null; expected?: number | null }[],
+  loggedCodes: string[],
+  familyOf: (sku: string) => string | null = () => null,
+): { offPlan: string[]; plannedAtZero: { sku: string; after: string | null }[] } {
+  // iTouch splits a run into batches ("CRE250 - B1"…"B8"): one product.
+  jobs = jobs.map((j) => ({ ...j, sku: queuedProduct(j.sku) }));
+  const offPlan = productsOffPlan({ jobs }, loggedCodes, familyOf);
+  const keyOf = (sku: string | null | undefined) => {
+    const code = queuedProduct(sku);
+    return code ? familyOf(code) ?? code : null;
+  };
+  const plannedAtZero: { sku: string; after: string | null }[] = [];
+  for (const code of loggedCodes) {
+    const key = keyOf(code);
+    if (!key || offPlan.includes(code)) continue;
+    const i = jobs.findIndex((j) => keyOf(j.sku) === key);
+    const counted = jobs.some((j) => keyOf(j.sku) === key && (Number(j.expected) || 0) > 0);
+    const withNumber = jobs.some((j) => typeof j.expected === "number");
+    if (i < 0 || counted || !withNumber) continue;
+    const sku = jobs[i].sku!;
+    if (plannedAtZero.some((p) => p.sku === sku)) continue;
+    const before = jobs.slice(0, i).map((j) => j.sku).filter(Boolean) as string[];
+    plannedAtZero.push({ sku, after: before.length ? before[before.length - 1] : null });
+  }
+  return { offPlan, plannedAtZero };
 }
 
 /**

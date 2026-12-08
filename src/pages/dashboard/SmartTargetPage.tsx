@@ -18,7 +18,7 @@ import { useCleaningBasis } from "@/hooks/useCleaningBasis";
 import { useRagPlanBaseline } from "@/hooks/useRagPlanBaseline";
 import { NextShifts } from "@/components/smartTarget/NextShifts";
 import { cleanLabel } from "@/lib/smartTargetCleaning";
-import { planFromQueue, productsOffPlan } from "@/lib/smartTargetAhead";
+import { planFromQueue } from "@/lib/smartTargetAhead";
 import { fillFromQueue } from "@/lib/smartTargetQueue";
 import { useFreezeSmartTargetForecasts, useSmartTargetForecastRows, type LineToFreeze } from "@/hooks/useSmartTargetForecastLog";
 import {
@@ -58,7 +58,7 @@ import { PrintShiftReport, ShiftReport, TargetBar, TONE_TEXT, resultTone, signed
 import { useShiftRuns } from "@/hooks/useShiftRuns";
 import { endedBeforeHalfway, shiftOutcome } from "@/lib/shiftOutcome";
 import { useShiftReportData } from "@/hooks/useShiftReportData";
-import { jobsInTarget, lineReport, londonTime, plannedProducts, machineClock, stopsByReason, type LineReport } from "@/lib/shiftReport";
+import { jobsInTarget, lineReport, londonTime, planCheck, plannedProducts, machineClock, stopsByReason, type LineReport } from "@/lib/shiftReport";
 import { printElementAsDocument } from "@/lib/printDocument";
 import * as XLSX from "xlsx";
 import { getCurrentFactoryShift } from "@/lib/shifts";
@@ -226,7 +226,7 @@ interface RateBasis {
   to: string;
 }
 
-function LineRow({ line, result, notes, basis, kept, logged, offPlan, nowPct, report }: { line: number; result: ShiftForecast; notes: string[]; basis: RateBasis | null; kept: StoredForecast | null; logged: number; offPlan: string[]; nowPct: number | null; report: LineReport }) {
+function LineRow({ line, result, notes, basis, kept, logged, offPlan, plannedAtZero, nowPct, report }: { line: number; result: ShiftForecast; notes: string[]; basis: RateBasis | null; kept: StoredForecast | null; logged: number; offPlan: string[]; plannedAtZero: { sku: string; after: string | null }[]; nowPct: number | null; report: LineReport }) {
   const status = STATUS[result.status];
   const grid = "grid gap-x-4 gap-y-1.5 md:grid-cols-[4rem_minmax(0,1fr)_5.5rem_5rem_4rem] md:items-center";
   if (!result.jobs.length) {
@@ -278,13 +278,18 @@ function LineRow({ line, result, notes, basis, kept, logged, offPlan, nowPct, re
         </h3>
         <div className="min-w-0">
           <ShiftStrip result={result} nowPct={nowPct} />
-          {(offPlan.length > 0 || noTime.length > 0) && (
+          {(offPlan.length > 0 || plannedAtZero.length > 0 || noTime.length > 0) && (
             <div className="mt-1 space-y-0.5 text-xs">
               {offPlan.length > 0 && (
                 <p className="font-medium text-warning-strong">
                   Plan changed: {offPlan.join(", ")} {offPlan.length === 1 ? "was" : "were"} not in it. The target stays as set.
                 </p>
               )}
+              {plannedAtZero.map((p) => (
+                <p key={p.sku} className="text-muted-foreground">
+                  {p.sku} was planned{p.after ? ` after ${p.after}` : ""} but expected 0 this shift.
+                </p>
+              ))}
               {noTime.length > 0 && <p className="text-muted-foreground">No rate, so no time on the strip: {noTime.join(", ")}</p>}
             </div>
           )}
@@ -834,7 +839,14 @@ export default function SmartTargetPage() {
         ? plannedProducts(kept.jobs)
         : plannedProducts(jobsInTarget(result.jobs).map((j) => ({ sku: j.sku, expected: j.expectedContainers })));
       // Made but not in the target's products: off plan, even if iTouch had it queued further down.
-      const offPlan = planned.length ? productsOffPlan({ jobs: planned }, [...made.keys()], skuFamily(catalogue)) : [];
+      // Checked against every kept job, those forecast 0 included: a product queued after the one
+      // that fills the shift was in the plan, so running it is not a plan change.
+      const checkJobs = kept?.jobs?.length
+        ? kept.jobs
+        : result.jobs.map((j) => ({ sku: j.sku, expected: j.expectedContainers }));
+      const { offPlan, plannedAtZero } = planned.length || checkJobs.length
+        ? planCheck(checkJobs, [...made.keys()], skuFamily(catalogue))
+        : { offPlan: [], plannedAtZero: [] };
       const target = kept ? kept.expected_total : result.expectedTotal;
       const report = lineReport({
         line,
@@ -853,7 +865,7 @@ export default function SmartTargetPage() {
         leader: reportData.data?.leaders.find((l) => l.line === name)?.leader_name ?? null,
         comment: reportData.data?.comments.find((c) => c.line === name)?.comment ?? null,
       });
-      return { line, kept, logged, offPlan, report };
+      return { line, kept, logged, offPlan, plannedAtZero, report };
     });
   }, [built, forecastRows.data, data, date, shift, catalogue, reportData.data, stripWindow, clock]);
 
@@ -939,6 +951,7 @@ export default function SmartTargetPage() {
                   kept={row.kept}
                   logged={row.logged}
                   offPlan={row.offPlan}
+                  plannedAtZero={row.plannedAtZero}
                   report={row.report}
                 />
                 );
