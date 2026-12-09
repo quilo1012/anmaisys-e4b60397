@@ -7,6 +7,7 @@
  * `closeDisplayValues` the PDF prints with: the screen keeps every column whatever is
  * ticked, and the paper carries exactly what was ticked.
  */
+import { isNegativeText } from "@/lib/financeCloseExports";
 import { useEffect, useMemo, useState } from "react";
 import { Printer } from "lucide-react";
 import {
@@ -109,7 +110,7 @@ export function ClosePrintTable({ rows, columns, caption, footer, className }: P
           // Keyed on the record's id: two people with one name are two rows.
           <tr key={r.employeeId} data-employee-id={r.employeeId}>
             {closeDisplayValues(r, columns).map((v, i) => (
-              <td key={columns[i].key} className={cell(columns[i], i)}>{v}</td>
+              <td key={columns[i].key} className={cell(columns[i], i)} style={isNegativeText(v) ? { color: "#C62828" } : undefined}>{v}</td>
             ))}
           </tr>
         ))}
@@ -118,7 +119,7 @@ export function ClosePrintTable({ rows, columns, caption, footer, className }: P
             end. */}
         <tr className="close-total-row" data-testid="close-total-row">
           {closeTotalValues(rows, columns).map((v, i) => (
-            <td key={columns[i].key} className={cell(columns[i], i)}>{v}</td>
+            <td key={columns[i].key} className={cell(columns[i], i)} style={isNegativeText(v) ? { color: "#C62828" } : undefined}>{v}</td>
           ))}
         </tr>
       </tbody>

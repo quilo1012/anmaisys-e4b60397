@@ -448,3 +448,19 @@ describe("employees exported by shift and department", () => {
     expect(unknown).toBeDefined();
   });
 });
+
+import { isNegativeText as _neg, redNegativeFmt as _fmt } from "./financeCloseExports";
+describe("negatives in red", () => {
+  it("detects negative figures, not the dash placeholder", () => {
+    expect(_neg("-1.50")).toBe(true);
+    expect(_neg("−2h")).toBe(true);
+    expect(_neg(-3)).toBe(true);
+    expect(_neg("—")).toBe(false);
+    expect(_neg("1.50")).toBe(false);
+    expect(_neg(0)).toBe(false);
+  });
+  it("gives Excel a red negative section", () => {
+    expect(_fmt("0.00")).toBe("0.00;[Red]-0.00");
+    expect(_fmt("dd/mm/yyyy")).toBe("dd/mm/yyyy");
+  });
+});

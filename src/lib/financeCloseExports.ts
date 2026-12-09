@@ -194,7 +194,7 @@ export async function buildClosePdf(input: CloseExportInput): Promise<jsPDF> {
     rowPageBreak: "avoid",
     didParseCell: (d: any) => {
       // Hours deducted print as a negative in red, as on screen.
-      if (d.section === "body" && cols[d.column.index]?.showNegative && String(d.cell.raw).startsWith("-")) {
+      if (d.section === "body" && isNegativeText(d.cell.raw)) {
         d.cell.styles.textColor = RED_TX;
       }
       if (d.section === "body" && d.row.index === input.rows.length) {
@@ -218,6 +218,9 @@ export async function buildClosePdf(input: CloseExportInput): Promise<jsPDF> {
     styles: { font: "FinanceReport", fontSize: 7, cellPadding: 1.5, overflow: "linebreak" },
     headStyles: { fillColor: NAVY, fontStyle: "bold" },
     columnStyles: { 3: { halign: "right" } },
+    didParseCell: (d: any) => {
+      if (d.section === "body" && d.column.index === 3 && isNegativeText(d.cell.raw)) d.cell.styles.textColor = RED_TX;
+    },
     margin: { left: M, right: M, top: HEADER_H + 4, bottom: 14 },
     rowPageBreak: "avoid", didDrawPage: header,
   });
@@ -401,12 +404,29 @@ function headerCell(cell: ExcelJS.Cell, value: string | undefined, align: "left"
   cell.border = { top: thin(XL.navy), left: thin(XL.navy), bottom: thin(XL.navy), right: thin(XL.navy) };
 }
 
+/** Any negative figure shows in red: "-1.5", "−2h" (not the "—" placeholder). */
+export function isNegativeText(v: unknown): boolean {
+  if (typeof v === "number") return v < 0;
+  return /^[-\u2212]\s*\d/.test(String(v ?? "").trim());
+}
+
+/** Excel number format whose negative section is red, so formulas turn red too. */
+export function redNegativeFmt(numFmt?: string): string | undefined {
+  if (!numFmt || numFmt.includes(";") || !/[0#]/.test(numFmt)) return numFmt;
+  return `${numFmt};[Red]-${numFmt}`;
+}
+
+function redIfNegative(cell: ExcelJS.Cell) {
+  if (isNegativeText(cell.value)) cell.font = { ...cell.font, color: { argb: "FFC62828" } };
+}
+
 function bodyCell(cell: ExcelJS.Cell, zebra: boolean, align: "left" | "right", numFmt?: string) {
   cell.font = { name: FONT, size: 10, color: { argb: XL.ink } };
   cell.alignment = { horizontal: align, vertical: "middle" };
   cell.border = gridBorder();
   if (zebra) cell.fill = fill(XL.zebra);
-  if (numFmt) cell.numFmt = numFmt;
+  if (numFmt) cell.numFmt = redNegativeFmt(numFmt)!;
+  redIfNegative(cell);
 }
 
 function totalCell(cell: ExcelJS.Cell, align: "left" | "right", numFmt?: string) {
@@ -414,7 +434,8 @@ function totalCell(cell: ExcelJS.Cell, align: "left" | "right", numFmt?: string)
   cell.alignment = { horizontal: align, vertical: "middle" };
   cell.fill = fill(XL.total);
   cell.border = { top: { style: "medium", color: { argb: XL.navy } }, bottom: { style: "double", color: { argb: XL.navy } }, left: thin(), right: thin() };
-  if (numFmt) cell.numFmt = numFmt;
+  if (numFmt) cell.numFmt = redNegativeFmt(numFmt)!;
+  redIfNegative(cell);
 }
 
 /**
