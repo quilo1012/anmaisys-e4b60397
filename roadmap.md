@@ -1,3 +1,8 @@
+## Finance Close employee comments (9 Dec)
+- [x] Add one saved comment per employee and payroll period, editable only with `workforce.manage`, visible to authorised Finance Close viewers and carried to screen, PDF, print, Excel and appended CSV without changing payroll arithmetic.
+- [x] 361 focused tests plus the 278-test Workforce/Finance Close suite pass, including async save/removal/error handling, saved-column migration, PDF/print/Excel data flow and the consolidated SQL package; TypeScript check and preview build pass. A real one-page PDF was generated and visually inspected with a wrapped comment. Development table is empty with RLS and four policies; no real employee comment was written.
+- [ ] Apply `APLICAR-167-comentarios-finance-close.sql` to AN Maintenance before publishing and verify a real comment's save/readback and exported files; production access is unavailable.
+
 ## Employee and operator Communication menu (8 Dec)
 - [x] Hide Meetings and Announcements from these profiles' navigation on all devices, including view overrides; keep Communication Hub, other roles, routes, notifications and authorization unchanged.
 - [x] All 36 navigation tests pass, including both profiles across three devices with permission overrides and unchanged links for other listed roles; preview build OK. No real authenticated visual verification or publication claimed because production session access remains unavailable.

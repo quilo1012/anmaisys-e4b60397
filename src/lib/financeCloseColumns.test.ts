@@ -48,8 +48,8 @@ describe("the bands over the close", () => {
   });
 
   it("gives the naming columns no band, so the header does not label a name as a figure", () => {
-    // Name, badge number, crew, department, line and rota.
-    expect(closeBandSpans()[0]).toEqual({ band: "who", label: null, span: 6 });
+    // Name, badge number, crew, department, line, rota and the office comment.
+    expect(closeBandSpans()[0]).toEqual({ band: "who", label: null, span: 7 });
   });
 
   it("never merges two bands that happen to sit side by side", () => {
@@ -126,6 +126,13 @@ describe("the values the PDF prints", () => {
     const r = one({ shift: null, department: null });
     expect(at(closeDisplayValues(r), "shift")).toBe("—");
     expect(at(closeDisplayValues(r), "department")).toBe("—");
+  });
+
+  it("carries the employee's period comment to paper and leaves a missing one unreported", () => {
+    expect(at(closeDisplayValues(one({ comment: "Checked with payroll" })), "comment")).toBe("Checked with payroll");
+    expect(at(closeExportValues(one({ comment: "Checked with payroll" })), "comment")).toBe("Checked with payroll");
+    expect(at(closeDisplayValues(one()), "comment")).toBe("—");
+    expect(at(closeExportValues(one()), "comment")).toBeNull();
   });
 });
 

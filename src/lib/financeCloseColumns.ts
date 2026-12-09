@@ -88,6 +88,7 @@ export const CLOSE_COLUMNS: CloseColumn[] = [
   // The CSV always carried the rota and the screen never did. Off the paper by default
   // because it is wide and the shift beside it usually says the same.
   { key: "rota", header: "Rota", band: "who", align: "left", value: (r) => r.patternName, mm: 18, wch: 16, printOff: true },
+  { key: "comment", header: "Comments", band: "who", align: "left", value: (r) => r.comment ?? null, mm: 48, wch: 42 },
 
   { key: "shiftsDue", header: "Due", band: "shifts", align: "right", value: (r) => r.shiftsDue, mm: 10, wch: 8 },
   { key: "shiftsWorked", header: "Worked", band: "shifts", align: "right", value: (r) => r.shiftsWorked, mm: 13, wch: 9 },

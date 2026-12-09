@@ -1855,6 +1855,66 @@ export type Database = {
         }
         Relationships: []
       }
+      finance_close_comments: {
+        Row: {
+          comment: string
+          created_at: string
+          employee_id: string
+          id: string
+          period_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          period_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          comment?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          period_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_close_comments_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_close_comments_period_id_fkey"
+            columns: ["period_id"]
+            isOneToOne: false
+            referencedRelation: "workforce_payroll_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_close_comments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_close_comments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       headcount_area_hidden: {
         Row: {
           area_id: string

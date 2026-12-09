@@ -59,6 +59,8 @@ export interface ClosePersonInput {
    * rows apart on screen; this is what keeps them apart on paper.
    */
   employeeRef?: string | null;
+  /** The office's note for this employee and pay period. Never used in payroll arithmetic. */
+  comment?: string | null;
   /**
    * Where the headcount board places them (`employees.headcount_area_id`) — a line,
    * or a support area such as Hygiene or Stores. The screens call it "Line".
@@ -542,6 +544,7 @@ export function closeToCsvRows(rows: ClosePerson[]): (string | number)[][] {
     // same twenty columns it always has.
     r.employeeRef ?? "",
     r.lineName ?? "",
+    r.comment ?? "",
   ]);
 }
 
@@ -552,7 +555,7 @@ export const CLOSE_HEADERS = [
   "Overtime paid (h)", "Hours owed (h)",
   "Payroll OT (h)", "Delta (h)",
   "Days present", "Sick", "Holiday", "Unpaid", "Other absence", "Part day (h)",
-  "Employee no.", "Line",
+  "Employee no.", "Line", "Comments",
 ];
 
 /** Days present and days away, per employee. */

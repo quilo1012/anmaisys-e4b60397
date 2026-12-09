@@ -25,7 +25,8 @@ import {
 
 /* ─── The choice, remembered per browser ─────────────────────────────────── */
 
-const STORAGE_KEY = "finance-close.print-columns.v1";
+const STORAGE_KEY = "finance-close.print-columns.v2";
+const LEGACY_STORAGE_KEY = "finance-close.print-columns.v1";
 
 /**
  * Which columns go on paper, kept in this browser between visits.
@@ -36,9 +37,14 @@ const STORAGE_KEY = "finance-close.print-columns.v1";
 export function usePrintColumnKeys() {
   const [keys, setKeys] = useState<string[]>(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const current = window.localStorage.getItem(STORAGE_KEY);
+      const raw = current ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
       const saved = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) return saved;
+      if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) {
+        // Carry an older choice forward and add Comments once. A later deliberate
+        // removal is stored under v2 and must stay removed on the next visit.
+        return !current && !saved.includes("comment") ? [...saved, "comment"] : saved;
+      }
     } catch { /* storage blocked: fall through to the defaults */ }
     return DEFAULT_PRINT_KEYS;
   });

@@ -65,6 +65,7 @@ vi.mock("@/integrations/supabase/client", () => {
         case "workforce_payroll_periods": return [PERIOD];
         case "employees": return EMPLOYEES;
         case "headcount_areas": return AREAS;
+        case "finance_close_comments": return [{ employee_id: "a1", comment: "Checked with payroll" }];
         case "attendance_days": return state.lt ? [] : CLOCKED;
         default: return [];
       }
@@ -92,8 +93,12 @@ async function renderClose() {
     </QueryClientProvider>,
   );
   await waitFor(() => expect(utils.container.querySelectorAll("table.close-screen tbody tr")).toHaveLength(5));
-  // As linhas chegam numa query à parte; esperar que o nome da linha apareça.
-  await waitFor(() => expect(utils.container.querySelector("table.close-screen")!.textContent).toContain("Line 1"));
+  // As linhas chegam numa query à parte; esperar pelo nome apenas quando a escolha
+  // guardada para este teste mostra a coluna Line.
+  const headers = [...utils.container.querySelectorAll("table.close-screen thead th")].map((th) => th.textContent);
+  if (headers.includes("Line")) {
+    await waitFor(() => expect(utils.container.querySelector("table.close-screen")!.textContent).toContain("Line 1"));
+  }
   return utils.container;
 }
 
@@ -172,6 +177,31 @@ describe("as linhas", () => {
   });
 });
 
+describe("os comentários do período", () => {
+  it("mostra o comentário da pessoa no ecrã e na impressão", async () => {
+    const c = await renderClose();
+    const onScreen = c.querySelector('table.close-screen tr[data-employee-id="a1"]')
+      ?? [...c.querySelectorAll("table.close-screen tbody tr")].find((tr) => tr.textContent?.includes("1001"))!;
+    expect(onScreen.textContent).toContain("Checked with payroll");
+    const printed = c.querySelector('table.close-register tr[data-employee-id="a1"]')!;
+    expect(printed.textContent).toContain("Checked with payroll");
+    expect(printHeaders(c)).toContain("Comments");
+  });
+
+  it("acrescenta Comments a uma escolha antiga sem a reimpor depois de Clear all", async () => {
+    window.localStorage.setItem("finance-close.print-columns.v1", JSON.stringify(["name", "sick"]));
+    window.localStorage.setItem("finance-close.screen-columns.v1", JSON.stringify(["name", "sick"]));
+    const c = await renderClose();
+    expect(printHeaders(c)).toEqual(["Employee", "Comments", "Sick"]);
+    expect([...c.querySelectorAll("table.close-screen thead tr:last-child th")].map((th) => th.textContent))
+      .toEqual(["Employee", "Comments", "Sick"]);
+    fireEvent.click(screen.getByRole("button", { name: /Print settings/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
+    expect(printHeaders(c)).toEqual(["Employee"]);
+    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v2")!)).toEqual(["name"]);
+  });
+});
+
 describe("as definições de impressão", () => {
   const open = () => fireEvent.click(screen.getByRole("button", { name: /Print settings/ }));
 
@@ -209,7 +239,7 @@ describe("as definições de impressão", () => {
     const c = await renderClose();
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
-    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v1")!)).toEqual(["name"]);
+    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v2")!)).toEqual(["name"]);
     expect(printHeaders(c)).toEqual(["Employee"]);
   });
 });

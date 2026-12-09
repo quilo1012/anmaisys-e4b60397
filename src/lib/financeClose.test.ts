@@ -764,12 +764,12 @@ describe("the line filter and the lines on offer", () => {
     expect(ids([])).toHaveLength(6);
   });
 
-  it("carries the badge number and the line to the CSV after the columns it always had", () => {
+  it("carries the badge number, line and period comment to the CSV after the columns it always had", () => {
     const [row] = closeToCsvRows(buildClose(
-      [person({ employeeRef: "1001", lineName: "Line 1" })], PERIOD.from, PERIOD.to,
+      [person({ employeeRef: "1001", lineName: "Line 1", comment: "Checked with payroll" })], PERIOD.from, PERIOD.to,
     ));
-    expect(CLOSE_HEADERS.slice(-2)).toEqual(["Employee no.", "Line"]);
-    expect(row.slice(-2)).toEqual(["1001", "Line 1"]);
+    expect(CLOSE_HEADERS.slice(-3)).toEqual(["Employee no.", "Line", "Comments"]);
+    expect(row.slice(-3)).toEqual(["1001", "Line 1", "Checked with payroll"]);
     expect(CLOSE_HEADERS[0]).toBe("Employee");
     expect(CLOSE_HEADERS[19]).toBe("Part day (h)");
   });

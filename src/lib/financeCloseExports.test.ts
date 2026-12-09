@@ -243,6 +243,15 @@ describe("the workbook", () => {
     expect(bruno[1]).toBe("Hygiene");
   });
 
+  it("writes the employee's period comment into the Excel register", async () => {
+    const rows = buildClose([person({ comment: "Checked with payroll" })], PERIOD.from, PERIOD.to);
+    const aoa = sheetAoa(await roundTrip(input({ rows, totals: closeTotals(rows), byCrew: [] })), REGISTER_SHEET);
+    const h = headerRowIndex(aoa);
+    const commentAt = aoa[h].indexOf("Comments");
+    expect(commentAt).toBeGreaterThan(0);
+    expect(aoa.find((r) => r[0] === "Ana Silva")![commentAt]).toBe("Checked with payroll");
+  });
+
   it("hands over hours as numbers, so the column can be summed", async () => {
     const aoa = sheetAoa(await roundTrip(input()), REGISTER_SHEET);
     const at = CLOSE_COLUMNS.findIndex((c) => c.key === "clockedOtHours");

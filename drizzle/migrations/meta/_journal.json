@@ -64,6 +64,13 @@
       "when": 1796546759090,
       "tag": "0008_karoline_three_day_weekend_rota",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796821934862,
+      "tag": "0009_finance_close_employee_comments",
+      "breakpoints": true
     }
   ]
 }

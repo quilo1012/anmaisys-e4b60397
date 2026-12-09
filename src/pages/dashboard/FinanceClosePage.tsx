@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { FinanceCloseCommentDialog } from "@/components/workforce/FinanceCloseCommentDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ChevronDown, Download, Printer, AlertTriangle, FileText, FileSpreadsheet, FileDown, Search, X, Rows3, Settings2, Columns3, ReceiptText } from "lucide-react";
+import { ChevronDown, Download, Printer, AlertTriangle, FileText, FileSpreadsheet, FileDown, Search, X, Rows3, Settings2, Columns3, ReceiptText, MessageSquare, Pencil } from "lucide-react";
 import { assemblePayslipDrafts, fetchPayslipRaw } from "@/components/workforce/payslipDraftData";
 import { printPayslipDrafts } from "@/components/workforce/PayslipDraftSheet";
 import { CloseReadinessPanel } from "@/components/workforce/CloseReadinessPanel";
@@ -33,7 +34,7 @@ import {
   closeCrews, filterByCrew, crewLabel, NO_CREW,
   closeDepartments, departmentLabel, filterClose, inDepartments, NO_DEPARTMENT, countDaysAway, pickClosePeriod,
   searchClose, closeLineOptions, NO_LINE,
-  type ClosePersonInput,
+  type ClosePerson, type ClosePersonInput,
 } from "@/lib/financeClose";
 import { plannedBoardDates, periodElapsedTo } from "@/lib/shiftBalance";
 import { partDay } from "@/lib/partDay";
@@ -59,6 +60,7 @@ export default function FinanceClosePage() {
   const [periodId, setPeriodId] = useState<string>("");
   const [groupExcelBusy, setGroupExcelBusy] = useState(false);
   const [groupExcel, setGroupExcel] = useState<{ blob: Blob; filename: string } | null>(null);
+  const [commentFor, setCommentFor] = useState<ClosePerson | null>(null);
 
   // The overtime register, which used to live on the Workforce screen. It is the
   // source of the Payroll OT column, so keying it anywhere else meant leaving this page
@@ -138,7 +140,7 @@ export default function FinanceClosePage() {
     enabled: !!period,
     queryFn: async () => {
       const db = supabase as any;
-      const [emp, clocked, opening, payroll, manual, board, rotas] = await Promise.all([
+      const [emp, clocked, opening, payroll, manual, board, rotas, comments] = await Promise.all([
         db.from("employees")
           .select("id, full_name, employee_ref, headcount_area_id, department, shift_group, shift_pattern_id, shift_patterns(name, days)")
           .eq("active", true),
@@ -191,8 +193,9 @@ export default function FinanceClosePage() {
             .range(a, b),
         }).then((data: any[]) => ({ data, error: null })),
         db.from("shift_patterns").select("id, starts_at, ends_at, break_minutes"),
+        db.from("finance_close_comments").select("employee_id, comment").eq("period_id", period!.id),
       ]);
-      for (const r of [emp, clocked, opening, payroll, manual, board, rotas]) if (r.error) throw r.error;
+      for (const r of [emp, clocked, opening, payroll, manual, board, rotas, comments]) if (r.error) throw r.error;
 
       // Which DAYS each board was filled in for, not merely whether it ever was.
       //
@@ -228,6 +231,7 @@ export default function FinanceClosePage() {
         byId.set(e.id, {
           employeeId: e.id, name: e.full_name, department: e.department ?? null,
           employeeRef: (e.employee_ref ?? "").trim() || null,
+          comment: null,
           lineId: e.headcount_area_id ?? null,
           shift: crew,
           openingBalanceMin: null, clockedBalanceMin: null,
@@ -294,6 +298,11 @@ export default function FinanceClosePage() {
       for (const o of (payroll.data ?? []) as any[]) {
         const p = byId.get(o.employee_id); if (!p) continue;
         p.payrollOtHours = (p.payrollOtHours ?? 0) + Number(o.hours ?? 0);
+      }
+
+      for (const c of (comments.data ?? []) as any[]) {
+        const p = byId.get(c.employee_id); if (!p) continue;
+        p.comment = c.comment || null;
       }
 
       // Only people with something to report in the period.
@@ -514,14 +523,19 @@ export default function FinanceClosePage() {
   // print settings, so hiding a column on screen never changes what gets printed or exported.
   const [screenKeys, setScreenKeys] = useState<string[]>(() => {
     try {
-      const raw = window.localStorage.getItem("finance-close.screen-columns.v1");
+      const current = window.localStorage.getItem("finance-close.screen-columns.v2");
+      const raw = current ?? window.localStorage.getItem("finance-close.screen-columns.v1");
       const saved = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) return saved;
+      if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) {
+        // An older saved choice predates Comments: include the new column once, then
+        // respect whatever this browser chooses under the v2 key from then on.
+        return !current && !saved.includes("comment") ? [...saved, "comment"] : saved;
+      }
     } catch { /* storage blocked: show everything */ }
     return CLOSE_COLUMNS.map((c) => c.key);
   });
   useEffect(() => {
-    try { window.localStorage.setItem("finance-close.screen-columns.v1", JSON.stringify(screenKeys)); } catch { /* ignore */ }
+    try { window.localStorage.setItem("finance-close.screen-columns.v2", JSON.stringify(screenKeys)); } catch { /* ignore */ }
   }, [screenKeys]);
   const screenSet = useMemo(() => new Set(screenKeys), [screenKeys]);
   const show = (key: string) => screenSet.has(key);
@@ -897,6 +911,11 @@ export default function FinanceClosePage() {
           footer={printFooter}
           onPrint={printNow}
         />
+        <FinanceCloseCommentDialog
+          periodId={period?.id ?? ""}
+          person={commentFor}
+          onClose={() => setCommentFor(null)}
+        />
 
         <Card>
           <CardContent className="p-0">
@@ -998,6 +1017,23 @@ export default function FinanceClosePage() {
                         {show("department") && (<TableCell className="text-xs text-muted-foreground">{r.department ?? "—"}</TableCell>)}
                         {show("line") && (<TableCell className="text-xs text-muted-foreground">{r.lineName ?? "—"}</TableCell>)}
                         {show("rota") && (<TableCell className="whitespace-nowrap text-xs text-muted-foreground">{r.patternName ?? "—"}</TableCell>)}
+                        {show("comment") && (<TableCell className="min-w-[220px] max-w-[360px] text-xs">
+                          <div className="flex items-start gap-1.5">
+                            <span className={`whitespace-pre-wrap break-words ${r.comment ? "" : "text-muted-foreground"}`} title={r.comment ?? undefined}>
+                              {r.comment || "—"}
+                            </span>
+                            {can("workforce.manage") && (
+                              <Button
+                                type="button" size="icon" variant="ghost" className="ml-auto h-7 w-7 shrink-0 print:hidden"
+                                aria-label={`${r.comment ? "Edit" : "Add"} comment for ${r.name}`}
+                                title={r.comment ? "Edit comment" : "Add comment"}
+                                onClick={() => setCommentFor(r)}
+                              >
+                                {r.comment ? <Pencil className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>)}
 
                         {/* Shifts. Whole numbers, so no decimals — a half shift is not
                             a thing the board can record. */}
