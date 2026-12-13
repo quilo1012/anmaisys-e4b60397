@@ -1,5 +1,5 @@
 ## RAG Weekly real SharePoint sync (13 Dec)
-- [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. Blocked: the preview is signed out and self sign-in reports no matching app account; no production sync was executed.
+- [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. The owner signed in to the preview, but `auth-session --self` still reports no matching app account, so the agent cannot drive that session; the owner was asked to click Sync and report the result. No agent-executed production sync or overwrite confirmation has occurred.
 - [ ] Confirm the Microsoft account that holds the RAG files. The linked SharePoint connection belongs to Jose Chillo and is a personal MSA: `/me` works, but SharePoint site root/search return the MSA-unsupported error and OneDrive RAG/Production searches return item-not-found. Owner confirmation and preview sign-in were requested; no RAG data was changed.
 
 ## Finance Close employee comments (9 Dec)
