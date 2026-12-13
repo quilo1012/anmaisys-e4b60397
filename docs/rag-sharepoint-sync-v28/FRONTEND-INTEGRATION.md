@@ -1,8 +1,8 @@
 # RAG SharePoint sync v28 — dashboard integration
 
-Branch `rag-sharepoint-sync-v28`, from `main` at `e771172` (the commit Vercel production serves, verified 13 Dec 2026). **Not deployed.**
+Branch `rag-sharepoint-sync-v28`, from `main` at `e771172`: the commit the live dashboard at `anpmsystem.co.uk` was built from. That site is published by **Lovable**, not Vercel (verified 13 Dec 2026). **Not deployed.** Merging to `main` does not change the live site; publishing in Lovable does. See `RELEASE-CHECKLIST.md`.
 
-The other files in this folder are the frozen backend release package (byte-identical to its SHA-256 manifest). `RELEASE-v28-plan.md` is the backend plan.
+The SQL files in this folder are the frozen backend release package (byte-identical to its SHA-256 manifest). `RELEASE-v28-plan.md` (documentation revision 2) is the plan, and `RELEASE-CHECKLIST.md` is the step-by-step deployment workflow across Supabase, GitHub and Lovable.
 
 ## 1. Repository review: browser writes to `rag_weekly_entries`
 
@@ -71,7 +71,16 @@ The other `rag-sharepoint-sync` callers (`RagSyncHealthBadge`, `RagApiAddressDia
 
 The dialogs were rendered with synthetic data in the app's own styles and checked visually (no console errors).
 
-## 5. Open at release time (decision needed)
+## 5. Release
 
-- **v28 SQL in `supabase/migrations/`.** Any file there must also be carried in the hand-maintained paste package `docs/apply-passo-3/` (enforced by `theApplyPackageStopsWhereTheErrorStarts`), which already has failing numbering tests on `main`. v28 is applied through its own controlled path (preflight, then apply), so its SQL stays in this folder for now.
-- **Order:** preflight (read-only) → migrations → function v28 → merge this branch.
+Follow `RELEASE-CHECKLIST.md`:
+- owner gates G1–G6 in Lovable and GitHub;
+- read-only preflight;
+- **A1**, then the Supabase migration, guard and function v28;
+- GitHub PR and merge (does not change the live site);
+- **A2**, then **Publish in Lovable**;
+- live validation with genuine data.
+
+Frontend rollback is a Lovable revert to the bookmarked pre-release version, then Publish. It's independent of the backend, and no data is at risk either way.
+
+Open decision: registering the v28 SQL in `supabase/migrations/`. Any file there must also be carried in the hand-maintained paste package `docs/apply-passo-3/` (enforced by `theApplyPackageStopsWhereTheErrorStarts`), which already has failing numbering tests on `main`. Until the owner decides, the SQL stays in this folder.

@@ -1,18 +1,40 @@
-# RAG SharePoint sync – release v28 (release candidate)
+# RAG SharePoint sync – release v28 (release candidate, documentation revision 2)
 
-Status 13 Dec 2026. **Nothing in this package is deployed or applied.** Production is still on Edge Function v27, with the database as changed on 11 Dec (the merge function and two trigger fixes).
+Status 13 Dec 2026. **Nothing is deployed, applied, pushed, merged or published. Production deployment is NOT authorised.** It waits for:
+1. The system owner confirming the Lovable publishing workflow (gates G1–G6 in `RELEASE-CHECKLIST.md`).
+2. Explicit approval of the complete workflow (approvals A1 and A2 in the checklist).
 
-Deployment waits for two things:
-- the frontend integration (blocked on GitHub access to `quilo1012/anmaisys-e4b60397`);
-- explicit approval of the coordinated release.
+Production today:
+- Edge Function `rag-sharepoint-sync` v27;
+- the database as changed on 11 Dec (the merge function and two trigger fixes);
+- the dashboard built from GitHub `main@e771172`, published by Lovable at `anpmsystem.co.uk`.
 
 Unchanged by this release:
 - the external RAG API v6.3.0 (URL, key, authentication);
 - the Headcount integration.
 
-Production checks on 13 Dec were read-only:
-- The rolled-back security test whose approval timed out on 12 Dec never ran. There are no v28 objects, no new audit rows, and no trace in the database logs. Production values are unchanged.
-- `preflight_readonly.sql` passes on production: 13 of 13 checks.
+Scope is exclusively the RAG SharePoint synchronisation fix. Unrelated discrepancies found by the 13 Dec audit are listed separately in `OWNER-DISCREPANCIES.md` and are deliberately not addressed here.
+
+**Revision 2 changes documentation only.** Code, SQL and tests are byte-identical to revision 1 (see `MANIFEST-v28-r2.sha256`). The revision corrects the deployment architecture:
+- the live dashboard is published by **Lovable**, not Vercel;
+- merging to GitHub does not change the live site;
+- the Edge Function and database are deployed separately through Supabase.
+
+## Deployment architecture (verified 13 Dec, read-only)
+
+| Component | Live | Published / deployed by | Evidence |
+|---|---|---|---|
+| Dashboard | `https://anpmsystem.co.uk` (and `www`, which points to it) | **Lovable "Publish"**, from the Lovable project that two-way syncs with GitHub `main` | DNS A record `185.158.133.1`, Lovable's documented custom-domain address; `_lovable` verification TXT record present; about 94,600 browser API requests from this origin in 48 h; the files of Vercel's build are not served there |
+| Code that build was made from | GitHub `main@e771172` (9 Dec) | Lovable ↔ GitHub two-way sync | Every endpoint the live site called in 48 h exists in `main`; it calls `finance_close_comments`, which only `e771172` introduced |
+| Vercel project `anpmsystem` | `anpmsystem.vercel.app` behind Vercel SSO | Auto-built from GitHub `main` | No user traffic in 48 h; not the production site |
+| Edge Function `rag-sharepoint-sync` | v27 (deployed 11 Dec) | Supabase, deployed manually (MCP/CLI) | No GitHub sync deploys functions to production: 12 functions changed on `main` after 5 Nov are still on older live versions |
+| Database | Supabase production `apblxaaktftinstoidvp` | SQL applied manually (MCP / SQL editor) | Migration history plus a catalog comparison |
+
+Consequences for this release:
+- **Merge ≠ publish.** Merging the branch only updates GitHub and the Lovable editor. Users see it after the owner publishes in Lovable.
+- **Backend before frontend.** A published new dashboard with backend v27 cannot sync: it shows "server not updated" and writes nothing. An old dashboard with backend v28 gets "page out of date" (HTTP 426) and writes nothing.
+- **Each side rolls back independently without risk to data.** See the checklist, section R.
+- **The Lovable editor preview uses the production database** (`vite.config.ts` pins it). Anything tried in the preview after the merge acts on live data. Don't test the sync in the preview; validate only on `anpmsystem.co.uk` with genuine data.
 
 ## Contents
 
@@ -20,11 +42,14 @@ Production checks on 13 Dec were read-only:
 |---|---|
 | `preflight_readonly.sql` | **Run first, read-only.** Confirms production still matches the state that was tested. It checks: privileges, row-level security policies, triggers, a hash of the 11 trigger and helper function definitions, roles, owner = admin, no duplicates, and which lines will be seeded. |
 | `migration_rag_sync_v28.sql` | Adds: <ul><li>the `lines.rag_sharepoint_sync` setting, which only an administrator can change, with every change audited;</li><li>the per-week sync lease;</li><li>one-time confirmations;</li><li>`rag_sync_sharepoint_week`, the only write path, with one audit record per sync.</li></ul>It removes UPDATE/TRUNCATE on `audit_logs` from browser roles and drops the old unaudited merge function. |
-| `migration_rag_weekly_no_client_delete.sql` | **Conditional** on the frontend review. Browsers cannot delete RAG rows of SharePoint-integrated lines. Other lines are unaffected. |
+| `migration_rag_weekly_no_client_delete.sql` | **Included** (the frontend review found no other browser deletes of RAG rows). Browsers cannot delete RAG rows of SharePoint-integrated lines; other lines are unaffected. It protects the release window against old dashboard tabs. |
 | `rollback_rag_sync_v28.sql`, `rollback_rag_weekly_no_client_delete.sql` | Exact reversal. Restores the merge function as it was live before v28 (`live_rag_apply_sharepoint_records_v1.sql`) and the `audit_logs` privileges exactly as in production. |
 | `edge-function/` | `index.ts`, `fetch_week.ts`, `normalize.ts` (v28) |
 | `tests/` | <ul><li>Function tests (Deno);</li><li>isolated database suites (security, failure, concurrency) on a production-equivalent local schema;</li><li>`mirror/`, which regenerates that schema from production catalog definitions;</li><li>the native-lock demonstration.</li></ul> |
 | `summarise_week.py` | Read-only summariser of a `/week` response. It never prints URLs, IDs, file names, comments or the key. |
+| `RELEASE-CHECKLIST.md` | **The deployment workflow**: owner gates, approvals, and every action by platform (GitHub, Supabase, Lovable), with verification and rollback |
+| `OWNER-DISCREPANCIES.md` | Discrepancies outside this release's scope, for the system owner (**release package only**: not kept in this public repository) |
+| `MANIFEST-v28-r2.sha256` | Checksums: code/SQL/tests identical to revision 1; documents revised (release package only) |
 
 ## Sync rules
 
@@ -180,49 +205,21 @@ Live access-control checks returned 401 for anonymous and authenticated callers.
 - `actual_updated_by` has never been populated before v28; the sync now sets it.
 - The "uncertain origin" state should be rare: the existing triggers keep manual actuals equal to the floor total whenever floor data exists.
 
-## Deployment (coordinated, after frontend work and explicit approval)
+## Deployment, rollback and validation
 
-1. Run `preflight_readonly.sql`; every row must be `ok = true`.
-2. Apply `migration_rag_sync_v28.sql`, plus the guard if the frontend review confirms no legitimate browser deletes of integrated rows.
-3. Deploy Edge Function v28.
-4. Deploy the frontend.
+These are defined step by step in **`RELEASE-CHECKLIST.md`**, which supersedes the deployment section of revision 1. Summary of the order:
 
-Every intermediate state is write-safe:
+| Phase | Platform | Who | Changes production? |
+|---|---|---|---|
+| 0 | Lovable, GitHub | Owner (G1–G6), Claude (read-only checks) | No |
+| 1 | Supabase (read-only) | Claude | No |
+| **A1** | — | Owner's written approval | — |
+| 2 | Supabase | Claude (MCP), after A1 | Yes: migration, guard, function v28 |
+| 3 | GitHub | Owner, or Claude with push access | No: Lovable editor only |
+| **A2** | — | Owner's written approval | — |
+| 4 | Lovable | Owner (Publish) | Yes: dashboard |
+| 5 | Dashboard and Supabase | An authorised user and Claude (read-only checks) | One genuine sync |
 
-| State | Behaviour |
-|---|---|
-| Migration applied, still v27 + old dashboard | v27 `sync` fails (old merge dropped). `week` unchanged. The guard blocks legacy deletes. |
-| v28 + old dashboard or stale tab | HTTP 426, no records. |
-| New dashboard + v27 | `capabilities` is rejected → "server not updated"; v27 `sync` is never called. |
+## Frontend
 
-Rollback order: frontend → Edge Function v27 → `rollback_rag_weekly_no_client_delete.sql` → `rollback_rag_sync_v28.sql`. Tested locally: it removes every v28 object, restores the merge function and the exact privileges, and the migration re-applies cleanly afterwards.
-
-## Frontend work (blocked on GitHub access)
-
-1. Review all browser writes to `rag_weekly_entries`; this decides whether the guard is included.
-2. "Sync from SharePoint":
-   - call `capabilities` and require `protocol === 2`, then call `sync` with `protocol: 2`;
-   - disable the button while a request runs;
-   - handle `sync_in_progress`, `source_busy`, `client_outdated` and `configuration_unavailable`.
-3. Confirmation dialog:
-   - render `overwrite_groups` as four sections, each with its label and description and the rows' date, line, shift, field and old → new;
-   - show "set by" for plans and the floor total for floor and unverified actuals;
-   - show `message`, and a countdown from `confirm_expires_at`;
-   - on confirm, re-send with `confirm_overwrites`; on a new `confirmation_required`, show the `reason` message and the refreshed list.
-4. Result panel:
-   - counts and the per-kind breakdown, including floor values replaced and actuals recalculated from floor;
-   - warnings and withheld values;
-   - show success only when `status === "success"`.
-5. Remove the legacy client-side delete + upsert. Refetch after a sync. Add `protocol: 2` to the other `week` callers.
-6. Optional: an admin-only "SharePoint sync" toggle on the Lines screen (the database enforces admin-only regardless).
-
-## After release: live validation (genuine values only)
-
-1. Snapshot the database.
-2. Sync the current week.
-3. Compare the database against the `/week` response (expect `00:12:00` → 12 min).
-4. Re-sync: expect 0 inserted and 0 updated.
-5. Check for duplicates.
-6. Concurrent second click → "already in progress".
-7. Stale tab → 426, nothing deleted.
-8. Review the audit record, and the confirmation record if one was used.
+Implemented on branch `rag-sharepoint-sync-v28`: one code commit on `main@e771172`, plus a documentation commit. It is not pushed (GitHub write access isn't connected). It's available as a patch and a git bundle. See `FRONTEND-INTEGRATION.md` in the branch's `docs/rag-sharepoint-sync-v28/`.
