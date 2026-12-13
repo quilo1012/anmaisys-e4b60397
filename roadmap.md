@@ -1,3 +1,7 @@
+## RAG Weekly real SharePoint sync (13 Dec)
+- [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. Blocked: the preview is signed out and self sign-in reports no matching app account; no production sync was executed.
+- [ ] Confirm the Microsoft account that holds the RAG files. The linked SharePoint connection belongs to Jose Chillo and is a personal MSA: `/me` works, but SharePoint site root/search return the MSA-unsupported error and OneDrive RAG/Production searches return item-not-found. Owner confirmation and preview sign-in were requested; no RAG data was changed.
+
 ## Finance Close employee comments (9 Dec)
 - [x] Add one saved comment per employee and payroll period, editable only with `workforce.manage`, visible to authorised Finance Close viewers and carried to screen, PDF, print, Excel and appended CSV without changing payroll arithmetic.
 - [x] 361 focused tests plus the 278-test Workforce/Finance Close suite pass, including async save/removal/error handling, saved-column migration, PDF/print/Excel data flow and the consolidated SQL package; TypeScript check and preview build pass. A real one-page PDF was generated and visually inspected with a wrapped comment. Development table is empty with RLS and four policies; no real employee comment was written.
