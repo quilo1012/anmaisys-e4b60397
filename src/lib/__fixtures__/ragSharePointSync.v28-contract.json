@@ -1,0 +1,1166 @@
+{
+ "capabilities": {
+  "http": 200,
+  "body": {
+   "ok": true,
+   "protocol": 2,
+   "modes": [
+    "week",
+    "sync",
+    "health",
+    "weeks",
+    "capabilities"
+   ]
+  }
+ },
+ "week_read_only": {
+  "http": 200,
+  "body": {
+   "ok": true,
+   "status": "complete",
+   "week_start": "2026-12-07",
+   "count": 14,
+   "records": [
+    {
+     "date": "2026-12-07",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-07",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-08",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-08",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-09",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-09",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-10",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-10",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-11",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-11",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-12",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-12",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-13",
+     "line": "Line 1",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    },
+    {
+     "date": "2026-12-13",
+     "line": "Tablet Line",
+     "metrics": {
+      "plan": {
+       "day": 100,
+       "night": 200,
+       "total": 300
+      },
+      "actual": {
+       "day": 90,
+       "night": 210,
+       "total": 300
+      },
+      "upm_target": {
+       "day": null,
+       "night": null
+      },
+      "upm_actual": {
+       "day": null,
+       "night": null
+      },
+      "downtime": {
+       "day": null,
+       "night": "01:00:00"
+      },
+      "comments": "x"
+     }
+    }
+   ],
+   "errors": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 4
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "legacy_client_week": {
+  "http": 426,
+  "body": {
+   "ok": false,
+   "error": "client_outdated",
+   "protocol": 2,
+   "message": "This page is out of date. Reload the dashboard to use the updated SharePoint sync."
+  }
+ },
+ "sync_success": {
+  "http": 200,
+  "body": {
+   "ok": true,
+   "status": "success",
+   "week_start": "2026-12-07",
+   "sync": {
+    "received": 14,
+    "shift_entries": 28,
+    "inserted": 0,
+    "updated": 2,
+    "unchanged": 26,
+    "skipped": 0,
+    "failed": 0,
+    "fields_not_stored": 0
+   },
+   "fields": {
+    "sharepoint_values_updated": 1,
+    "manual_values_overwritten": 0,
+    "automatic_values_replaced": 0,
+    "ownership_adopted": 1,
+    "untracked_values_updated": 0
+   },
+   "manual_overwrite_confirmed": false,
+   "audit_id": "aud-1",
+   "skipped_records": [],
+   "failed_records": [],
+   "changes": [],
+   "warnings": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 2
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "sync_partial": {
+  "http": 200,
+  "body": {
+   "ok": false,
+   "status": "partial",
+   "error": "sync_incomplete",
+   "message": "Sync partial: 1 shift entry could not be saved.",
+   "week_start": "2026-12-07",
+   "sync": {
+    "received": 14,
+    "shift_entries": 28,
+    "inserted": 0,
+    "updated": 1,
+    "unchanged": 26,
+    "skipped": 0,
+    "failed": 1,
+    "fields_not_stored": 0
+   },
+   "fields": {
+    "sharepoint_values_updated": 1,
+    "manual_values_overwritten": 0,
+    "automatic_values_replaced": 0,
+    "ownership_adopted": 1,
+    "untracked_values_updated": 0
+   },
+   "manual_overwrite_confirmed": false,
+   "audit_id": "aud-1",
+   "skipped_records": [],
+   "failed_records": [
+    {
+     "entry_date": "2026-12-09",
+     "line": "Line 1",
+     "shift": "DAY",
+     "reason": "simulated failure"
+    }
+   ],
+   "changes": [],
+   "warnings": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 1
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "sync_confirmation_required": {
+  "http": 200,
+  "body": {
+   "ok": false,
+   "status": "confirmation_required",
+   "error": "confirmation_required",
+   "reason": "not_confirmed",
+   "message": "Confirmation needed. 1 manually entered value and 1 actual taken from floor data would be replaced by different SharePoint values. Nothing has been saved.",
+   "week_start": "2026-12-07",
+   "confirm_token": "6f1c2b8e-4a1d-4c3e-9b7a-2d5e8f0a1b3c",
+   "confirm_expires_at": "2026-12-13T07:20:00Z",
+   "overwrite_groups": {
+    "manual_plans": {
+     "label": "Manually entered plans",
+     "description": "Plan values typed in the app.",
+     "items": [
+      {
+       "shift": "NIGHT",
+       "old_source": "manual",
+       "entry_date": "2026-12-11",
+       "line": "Line 1",
+       "field": "plan_qty",
+       "old": 10000,
+       "new": 10500,
+       "kind": "manual_overwritten",
+       "provenance": "manual_entry",
+       "set_by": "Pat Planner at 2026-12-11 14:01"
+      }
+     ]
+    },
+    "manual_actuals": {
+     "label": "Manually entered actuals",
+     "description": "Actual values typed in the app; no floor data exists for these shifts.",
+     "items": []
+    },
+    "floor_actuals": {
+     "label": "Actuals from floor data",
+     "description": "Actual values calculated automatically from InTouch / floor production records (not typed by anyone).",
+     "items": [
+      {
+       "shift": "NIGHT",
+       "old_source": "manual",
+       "entry_date": "2026-12-11",
+       "line": "Tablet Line",
+       "field": "actual_qty",
+       "old": 4182,
+       "new": 4200,
+       "kind": "floor_replaced",
+       "provenance": "floor_derived",
+       "floor_total": 4182
+      }
+     ]
+    },
+    "unverified_actuals": {
+     "label": "Actuals of uncertain origin",
+     "description": "Actual values that differ from the current floor total; they may have been typed or the floor data changed later.",
+     "items": []
+    }
+   },
+   "manual_overwrites": [
+    {
+     "shift": "NIGHT",
+     "old_source": "manual",
+     "entry_date": "2026-12-11",
+     "line": "Line 1",
+     "field": "plan_qty",
+     "old": 10000,
+     "new": 10500,
+     "kind": "manual_overwritten",
+     "provenance": "manual_entry",
+     "set_by": "Pat Planner at 2026-12-11 14:01"
+    },
+    {
+     "shift": "NIGHT",
+     "old_source": "manual",
+     "entry_date": "2026-12-11",
+     "line": "Tablet Line",
+     "field": "actual_qty",
+     "old": 4182,
+     "new": 4200,
+     "kind": "floor_replaced",
+     "provenance": "floor_derived",
+     "floor_total": 4182
+    }
+   ],
+   "planned": {
+    "insert": 0,
+    "update": 3,
+    "unchanged": 25,
+    "skipped": 0,
+    "failed": 0
+   },
+   "warnings": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 1
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "sync_token_expired": {
+  "http": 200,
+  "body": {
+   "ok": false,
+   "status": "confirmation_required",
+   "error": "confirmation_required",
+   "reason": "token_expired",
+   "message": "Your confirmation expired (10 minutes). Please review again. 1 manually entered value and 1 actual taken from floor data would be replaced by different SharePoint values. Nothing has been saved.",
+   "week_start": "2026-12-07",
+   "confirm_token": "6f1c2b8e-4a1d-4c3e-9b7a-2d5e8f0a1b3c",
+   "confirm_expires_at": "2026-12-13T07:20:00Z",
+   "overwrite_groups": {
+    "manual_plans": {
+     "label": "Manually entered plans",
+     "description": "Plan values typed in the app.",
+     "items": [
+      {
+       "shift": "NIGHT",
+       "old_source": "manual",
+       "entry_date": "2026-12-11",
+       "line": "Line 1",
+       "field": "plan_qty",
+       "old": 10000,
+       "new": 10500,
+       "kind": "manual_overwritten",
+       "provenance": "manual_entry",
+       "set_by": "Pat Planner at 2026-12-11 14:01"
+      }
+     ]
+    },
+    "manual_actuals": {
+     "label": "Manually entered actuals",
+     "description": "Actual values typed in the app; no floor data exists for these shifts.",
+     "items": []
+    },
+    "floor_actuals": {
+     "label": "Actuals from floor data",
+     "description": "Actual values calculated automatically from InTouch / floor production records (not typed by anyone).",
+     "items": [
+      {
+       "shift": "NIGHT",
+       "old_source": "manual",
+       "entry_date": "2026-12-11",
+       "line": "Tablet Line",
+       "field": "actual_qty",
+       "old": 4182,
+       "new": 4200,
+       "kind": "floor_replaced",
+       "provenance": "floor_derived",
+       "floor_total": 4182
+      }
+     ]
+    },
+    "unverified_actuals": {
+     "label": "Actuals of uncertain origin",
+     "description": "Actual values that differ from the current floor total; they may have been typed or the floor data changed later.",
+     "items": []
+    }
+   },
+   "manual_overwrites": [
+    {
+     "shift": "NIGHT",
+     "old_source": "manual",
+     "entry_date": "2026-12-11",
+     "line": "Line 1",
+     "field": "plan_qty",
+     "old": 10000,
+     "new": 10500,
+     "kind": "manual_overwritten",
+     "provenance": "manual_entry",
+     "set_by": "Pat Planner at 2026-12-11 14:01"
+    },
+    {
+     "shift": "NIGHT",
+     "old_source": "manual",
+     "entry_date": "2026-12-11",
+     "line": "Tablet Line",
+     "field": "actual_qty",
+     "old": 4182,
+     "new": 4200,
+     "kind": "floor_replaced",
+     "provenance": "floor_derived",
+     "floor_total": 4182
+    }
+   ],
+   "planned": {
+    "insert": 0,
+    "update": 3,
+    "unchanged": 25,
+    "skipped": 0,
+    "failed": 0
+   },
+   "warnings": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 1
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "sync_confirmed": {
+  "http": 200,
+  "body": {
+   "ok": true,
+   "status": "success",
+   "week_start": "2026-12-07",
+   "sync": {
+    "received": 14,
+    "shift_entries": 28,
+    "inserted": 0,
+    "updated": 2,
+    "unchanged": 26,
+    "skipped": 0,
+    "failed": 0,
+    "fields_not_stored": 0
+   },
+   "fields": {
+    "sharepoint_values_updated": 1,
+    "manual_values_overwritten": 0,
+    "automatic_values_replaced": 0,
+    "ownership_adopted": 1,
+    "untracked_values_updated": 0
+   },
+   "manual_overwrite_confirmed": true,
+   "audit_id": "aud-1",
+   "skipped_records": [],
+   "failed_records": [],
+   "changes": [],
+   "warnings": [],
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 200,
+      "ms": 2
+     }
+    ],
+    "usable": true,
+    "days": {
+     "2026-12-07": "values",
+     "2026-12-08": "values",
+     "2026-12-09": "values",
+     "2026-12-10": "values",
+     "2026-12-11": "values",
+     "2026-12-12": "values",
+     "2026-12-13": "values"
+    },
+    "blocking": [],
+    "lines_expected": [
+     "Line 1",
+     "Tablet Line"
+    ],
+    "lines_ignored": [],
+    "lines_by_date": {
+     "2026-12-07": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-08": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-09": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-10": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-11": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-12": [
+      "Line 1",
+      "Tablet Line"
+     ],
+     "2026-12-13": [
+      "Line 1",
+      "Tablet Line"
+     ]
+    },
+    "lines_missing": {},
+    "duplicates": [],
+    "out_of_range": [],
+    "source_errors": [],
+    "source_keys": [
+     "records"
+    ]
+   }
+  }
+ },
+ "sync_in_progress": {
+  "http": 200,
+  "body": {
+   "ok": false,
+   "status": "in_progress",
+   "error": "sync_in_progress",
+   "message": "Synchronisation already in progress for this week. Wait for it to finish, then refresh.",
+   "week_start": "2026-12-07",
+   "in_progress_since": "x",
+   "lock_expires_at": "2026-12-13T07:43:12.484Z"
+  }
+ },
+ "sync_source_busy": {
+  "http": 200,
+  "body": {
+   "ok": false,
+   "status": "failed",
+   "error": "source_busy",
+   "message": "The SharePoint RAG service is busy processing the workbook. Nothing was saved. Try again in a minute.",
+   "week_start": "2026-12-07",
+   "retrieval": {
+    "attempts": [
+     {
+      "attempt": 1,
+      "status": 503,
+      "ms": 2,
+      "error": "{\"error\":\"busy\"}"
+     },
+     {
+      "attempt": 2,
+      "status": 503,
+      "ms": 3,
+      "error": "{\"error\":\"busy\"}"
+     },
+     {
+      "attempt": 3,
+      "status": 503,
+      "ms": 2,
+      "error": "{\"error\":\"busy\"}"
+     },
+     {
+      "attempt": 4,
+      "status": 503,
+      "ms": 2,
+      "error": "{\"error\":\"busy\"}"
+     }
+    ]
+   },
+   "sync": {
+    "received": 0,
+    "shift_entries": 0,
+    "inserted": 0,
+    "updated": 0,
+    "unchanged": 0,
+    "skipped": 0,
+    "failed": 0
+   }
+  }
+ }
+}

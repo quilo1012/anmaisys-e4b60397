@@ -53,8 +53,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Settings2 } from "lucide-react";
 import { downloadRagTemplate, exportRagFilledTemplate, type RagFill } from "@/lib/ragTemplateExport";
 import { parseRagTemplateFile, type ParsedTemplateRow } from "@/lib/ragTemplateImport";
-import { mapRagApiRecords, type RagApiRecord } from "@/lib/ragApiMapping";
-import { invokeFunction } from "@/lib/invokeFunction";
+import { canRunRagSync, fillEmptyRagComments, requestRagSync, type CommentCopyOutcome, type ConfirmationNeeded, type SyncError, type SyncResult } from "@/lib/ragSharePointSync";
+import { isOwnerSession } from "@/lib/permissions";
+import { RagSyncConfirmDialog } from "@/components/rag/RagSyncConfirmDialog";
+import { RagSyncResultDialog } from "@/components/rag/RagSyncResultDialog";
 import { CloudDownload } from "lucide-react";
 import { RagApiAddressDialog } from "@/components/rag/RagApiAddressDialog";
 import { SharePointWorkbookImportDialog } from "@/components/rag/SharePointWorkbookImportDialog";
@@ -246,7 +248,7 @@ function weekRangeLabel(weekStart: Date): string {
 
 export default function RAGWeeklyPage() {
   const qc = useQueryClient();
-  const { is: isRole, can } = useRole();
+  const { is: isRole, can, role } = useRole();
   const { user, profile } = useAuth();
   const isAdmin = isRole("admin");
   const isManager = isRole("manager");
@@ -290,12 +292,10 @@ export default function RAGWeeklyPage() {
     datesDetected: string[];
   };
   type ImportRequest = {
-    source: "file" | "sharepoint";
     payload: ImportPayload;
   };
   const [importPreview, setImportPreview] = useState<
     {
-      source: "file" | "sharepoint";
       payload: ImportPayload;
       fileName: string;
       rows: number;
@@ -307,7 +307,6 @@ export default function RAGWeeklyPage() {
       outOfWeek: string[];
     } | null
   >(null);
-  const [syncingSharePoint, setSyncingSharePoint] = useState(false);
   const [ragApiSettingsOpen, setRagApiSettingsOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -320,7 +319,6 @@ export default function RAGWeeklyPage() {
       }
       const inWeek = new Set(weekDates.map((d) => format(d, "yyyy-MM-dd")));
       setImportPreview({
-        source: "file",
         payload: {
           rows: parsed.rows,
           comments: parsed.comments,
@@ -341,63 +339,63 @@ export default function RAGWeeklyPage() {
   };
 
   /**
-   * Pulls the same week straight from the factory's RAG workbooks on SharePoint,
-   * through the reader service. Nothing is written until the preview is confirmed.
+   * "Sync from SharePoint" (protocol 2). The server reads SharePoint and writes the week
+   * itself, in one audited transaction; this screen never deletes or upserts RAG rows for
+   * a sync. When values typed in the app (or worked out from floor data) would be
+   * replaced, nothing is saved until the person confirms the exact list. Opening or
+   * refreshing the board never syncs.
    */
-  const handleSyncFromSharePoint = async () => {
-    setSyncingSharePoint(true);
+  const canSyncSharePoint = canRunRagSync(role, isOwnerSession());
+  const [ragSyncBusy, setRagSyncBusy] = useState(false);
+  const [ragSyncConfirm, setRagSyncConfirm] = useState<ConfirmationNeeded | null>(null);
+  const [ragSyncOutcome, setRagSyncOutcome] = useState<SyncResult | SyncError | null>(null);
+  const [ragSyncComments, setRagSyncComments] = useState<CommentCopyOutcome | null>(null);
+  const ragSyncWeekLabel = `w/c ${format(weekStart, "dd MMM yyyy")}`;
+
+  const runSharePointSync = async (confirmToken?: string) => {
+    if (ragSyncBusy) return;
+    const ws = format(weekStart, "yyyy-MM-dd");
+    const we = format(addDays(weekStart, 6), "yyyy-MM-dd");
+    setRagSyncBusy(true);
     try {
-      const { data, error } = await invokeFunction<any>("rag-sharepoint-sync", {
-        mode: "week",
-        week_start: format(weekStart, "yyyy-MM-dd"),
-      });
-      const payload = (error as any)?.details ?? data;
-      const kind = payload?.error;
-      if (kind === "unreachable" || kind === "not_configured") {
+      const outcome = await requestRagSync(ws, confirmToken);
+      if (outcome.kind === "confirm") {
+        setRagSyncConfirm(outcome);
+        return;
+      }
+      setRagSyncConfirm(null);
+      setRagSyncComments(null);
+      if (outcome.kind === "error" && (outcome.code === "unreachable" || outcome.code === "not_configured")) {
         toast.error("The SharePoint reader is offline", {
           description:
             "Its address changed or the reader is not running. Open the service address settings, paste the new address and test the connection.",
           action: { label: "Open settings", onClick: () => setRagApiSettingsOpen(true) },
           duration: 10000,
         });
+      }
+      if (outcome.kind === "result") {
+        // Whatever the server saved is on screen at once, even if the comments step fails.
+        qc.invalidateQueries({ queryKey: ["rag-week", ws] });
+        qc.invalidateQueries({ queryKey: ["rag-plan-history"] });
+        setRagSyncOutcome(outcome);
+        if (outcome.status !== "failed") {
+          const copied = canComment
+            ? await fillEmptyRagComments(ws, we, lines, user?.id ?? null).catch((e: Error) => ({ status: "failed" as const, reason: e.message }))
+            : { status: "skipped" as const, reason: "not copied — your role cannot add RAG comments." };
+          setRagSyncComments(copied);
+          qc.invalidateQueries({ queryKey: ["rag-comments", ws] });
+          qc.invalidateQueries({ queryKey: ["rag-comments"] });
+        }
         return;
       }
-      if (error) throw new Error(payload?.message || error.message || "Could not reach the SharePoint RAG service.");
-      if (data?.error) throw new Error(data.message || data.error);
-
-
-      const mapped = mapRagApiRecords((data?.records ?? []) as RagApiRecord[], lines);
-      if (!mapped.rows.length && !mapped.comments.length) {
-        toast.error("SharePoint has no RAG data for this week yet.");
-        return;
-      }
-      const inWeek = new Set(weekDates.map((d) => format(d, "yyyy-MM-dd")));
-      setImportPreview({
-        source: "sharepoint",
-        payload: {
-          rows: mapped.rows,
-          comments: mapped.comments,
-          datesDetected: mapped.datesDetected,
-        },
-        fileName: mapped.files[0] ?? "SharePoint RAG workbook",
-        rows: mapped.rows.length,
-        comments: mapped.comments.length,
-        lines: mapped.linesDetected,
-        linesIgnored: mapped.linesIgnored,
-        sheets: mapped.sheets,
-        dates: mapped.datesDetected,
-        outOfWeek: mapped.datesDetected.filter((d) => !inWeek.has(d)),
-      });
+      setRagSyncOutcome(outcome);
     } catch (e) {
-      toast.error((e as Error).message);
+      setRagSyncConfirm(null);
+      setRagSyncOutcome({ kind: "error", weekStart: ws, code: "client_error", message: (e as Error).message, nothingSaved: false });
     } finally {
-      setSyncingSharePoint(false);
+      setRagSyncBusy(false);
     }
   };
-
-  
-
-  
 
   const weekDates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
@@ -733,27 +731,19 @@ export default function RAGWeeklyPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Excel imports merge non-blank cells. SharePoint is authoritative for the
-  // selected week, so its sync first removes stale rows and rebuilds the week
-  // strictly from records whose API date falls between Monday and Sunday.
+  // Excel imports merge non-blank cells over what is stored. (SharePoint no longer goes
+  // through here: the server syncs it, see runSharePointSync.)
   const importTemplateMutation = useMutation({
-    mutationFn: async ({ payload: parsed, source }: ImportRequest) => {
+    mutationFn: async ({ payload: parsed }: ImportRequest) => {
       if (!parsed.rows.length && !parsed.comments.length) {
         throw new Error(
           "No RAG data found. Use a sheet from ‘Download Excel’, the blank template, or the factory RAG workbook.",
         );
       }
 
-      const isSharePoint = source === "sharepoint";
-      const rowsForImport = isSharePoint
-        ? parsed.rows.filter((row) => row.entry_date >= weekStartStr && row.entry_date <= weekEndStr)
-        : parsed.rows;
-      const dates = isSharePoint
-        ? [weekStartStr, weekEndStr]
-        : parsed.datesDetected;
-
+      const dates = parsed.datesDetected;
       const existing = new Map<string, Entry>(entryMap);
-      if (!isSharePoint && dates.length) {
+      if (dates.length) {
         const { data: cur } = await supabase
           .from("rag_weekly_entries")
           .select("*")
@@ -764,63 +754,24 @@ export default function RAGWeeklyPage() {
         }
       }
 
-      // 1) Entries — only Excel merges blanks over stored values. SharePoint rows
-      // are rebuilt after the selected week was cleared (hand-typed targets
-      // excepted), so stale Sunday/WTD values cannot survive a new sync.
-      const rows = rowsForImport.map((r) => {
+      // 1) Entries — a blank in the file keeps the stored value.
+      const rows = parsed.rows.map((r) => {
         const prev = existing.get(`${r.entry_date}|${r.line}|${r.shift}`);
-        const keep = (v: number | undefined, old: number | null | undefined) =>
-          v !== undefined ? v : (isSharePoint ? 0 : (old ?? 0));
-        // The last write wins (owner, 09/11/2026). A sync that brings a plan for this
-        // cell replaces a hand-typed one; a sync with no plan for it leaves the
-        // hand-typed target alone, because SharePoint did not say anything there.
-        const keepManualPlan =
-          isSharePoint &&
-          prev?.plan_source === "manual" &&
-          !(r.plan_qty !== undefined && r.plan_qty > 0);
+        const keep = (v: number | undefined, old: number | null | undefined) => (v !== undefined ? v : (old ?? 0));
         return {
           entry_date: r.entry_date,
           line: r.line,
           shift: r.shift,
-          plan_qty: keepManualPlan ? Number(prev?.plan_qty ?? 0) : keep(r.plan_qty, prev?.plan_qty),
+          plan_qty: keep(r.plan_qty, prev?.plan_qty),
           actual_qty: keep(r.actual_qty, prev?.actual_qty),
           upm_target: keep(r.upm_target, prev?.upm_target),
           upm_actual: keep(r.upm_actual, prev?.upm_actual),
           downtime_min: keep(r.downtime_min, prev?.downtime_min),
           notes: prev?.notes ?? null,
-          // Where the plan came from. A SharePoint row with no plan sends none, so the
-          // database can give a running line its Smart Target (BLOCO 155); a plan from
-          // SharePoint later replaces it.
-          plan_source: keepManualPlan
-            ? "manual"
-            : r.plan_qty !== undefined && r.plan_qty > 0
-              ? (isSharePoint ? "sharepoint" : "workbook")
-              : (isSharePoint ? null : (prev?.plan_source ?? null)),
-          // SharePoint is the master source: mark the row so the workbook's
-          // Actual is kept as-is instead of being overwritten by floor logging.
-          actual_source: isSharePoint ? "sharepoint" : "manual",
+          plan_source: r.plan_qty !== undefined && r.plan_qty > 0 ? "workbook" : (prev?.plan_source ?? null),
+          actual_source: "manual",
         };
-
       });
-
-      // SharePoint is authoritative only for the lines it actually returned for
-      // this week. Clearing is scoped to those lines (and only once we have
-      // replacement rows) so hand-typed data for other lines survives.
-      // A row whose target was typed by hand is never cleared: a day SharePoint does
-      // not return keeps it, and a day it does return is updated in place (the plan
-      // only if SharePoint has one), so the row keeps its id and its target history.
-      if (isSharePoint && rows.length) {
-        const syncedLines = Array.from(new Set(rows.map((r) => r.line)));
-        const { error: deleteError } = await supabase
-          .from("rag_weekly_entries")
-          .delete()
-          .gte("entry_date", weekStartStr)
-          .lte("entry_date", weekEndStr)
-          .in("line", syncedLines)
-          .or("plan_source.is.null,plan_source.neq.manual");
-        if (deleteError) throw deleteError;
-      }
-
 
       const BATCH = 500;
       let count = 0;
@@ -864,7 +815,7 @@ export default function RAGWeeklyPage() {
       qc.invalidateQueries({ queryKey: ["rag-comments", weekStartStr] });
       qc.invalidateQueries({ queryKey: ["rag-comments"] });
       toast.success(
-        `${importPreview?.source === "sharepoint" ? "Synced" : "Imported"} ${count} cell${count === 1 ? "" : "s"}` +
+        `Imported ${count} cell${count === 1 ? "" : "s"}` +
           (commentCount ? ` and ${commentCount} comment${commentCount === 1 ? "" : "s"}` : ""),
       );
       setImportPreview(null);
@@ -1262,7 +1213,8 @@ export default function RAGWeeklyPage() {
                     ragFetching > 0 ||
                     upsertMutation.isPending ||
                     importTemplateMutation.isPending ||
-                    syncMutation.isPending
+                    syncMutation.isPending ||
+                    ragSyncBusy
                   }
                   isAdmin={isAdmin}
                   onOpenSettings={() => setRagApiSettingsOpen(true)}
@@ -1270,10 +1222,19 @@ export default function RAGWeeklyPage() {
                 />
 
                 <Button size="sm" variant="outline" className="h-8" onClick={() => setWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }))}>This week</Button>
-                <Button size="sm" variant="default" className="h-8" onClick={() => void handleSyncFromSharePoint()} disabled={syncingSharePoint}>
-                  <CloudDownload className={`h-3.5 w-3.5 mr-1 ${syncingSharePoint ? "animate-pulse" : ""}`} />
-                  {syncingSharePoint ? "Reading SharePoint…" : "Sync from SharePoint"}
-                </Button>
+                {canSyncSharePoint && (
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-8"
+                    onClick={() => void runSharePointSync()}
+                    disabled={ragSyncBusy || !!ragSyncConfirm}
+                    aria-busy={ragSyncBusy}
+                  >
+                    <CloudDownload className={`h-3.5 w-3.5 mr-1 ${ragSyncBusy ? "animate-pulse" : ""}`} />
+                    {ragSyncBusy ? "Syncing from SharePoint…" : "Sync from SharePoint"}
+                  </Button>
+                )}
                 {canEditRagEntries && (
                   <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-md border bg-muted/30 px-1.5 py-0.5">
                     {/* `break-normal`: o `overflow-wrap: anywhere` global parte palavras a
@@ -1410,13 +1371,25 @@ export default function RAGWeeklyPage() {
         onImported={() => qc.invalidateQueries({ queryKey: ["rag-week", weekStartStr] })}
       />
 
+      <RagSyncConfirmDialog
+        confirmation={ragSyncConfirm}
+        weekLabel={ragSyncWeekLabel}
+        busy={ragSyncBusy}
+        onConfirm={(token) => void runSharePointSync(token)}
+        onCancel={() => setRagSyncConfirm(null)}
+      />
+      <RagSyncResultDialog
+        outcome={ragSyncOutcome}
+        comments={ragSyncComments}
+        weekLabel={ragSyncWeekLabel}
+        onClose={() => { setRagSyncOutcome(null); setRagSyncComments(null); }}
+      />
+
       <Dialog open={!!importPreview} onOpenChange={(o) => { if (!o) setImportPreview(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              {importPreview?.source === "sharepoint"
-                ? <><CloudDownload className="h-4 w-4" /> Sync RAG from SharePoint</>
-                : <><Upload className="h-4 w-4" /> Import RAG Excel</>}
+              <Upload className="h-4 w-4" /> Import RAG Excel
             </DialogTitle>
           </DialogHeader>
           {importPreview && (
@@ -1493,9 +1466,7 @@ export default function RAGWeeklyPage() {
               )}
 
               <p className="text-xs text-muted-foreground">
-                {importPreview.source === "sharepoint"
-                  ? "The selected week is replaced with records matched strictly by the API date. Missing values clear stale data."
-                  : "Existing values for those cells are overwritten; blank values are ignored."}
+                Existing values for those cells are overwritten; blank values are ignored.
                 Auto-calculated cells (Total, Variance %, Week Total) are not imported.
               </p>
             </div>
@@ -1506,14 +1477,11 @@ export default function RAGWeeklyPage() {
             </Button>
             <Button
               onClick={() => importPreview && importTemplateMutation.mutate({
-                source: importPreview.source,
                 payload: importPreview.payload,
               })}
               disabled={importTemplateMutation.isPending}
             >
-              {importTemplateMutation.isPending
-                ? "Importing…"
-                : importPreview?.source === "sharepoint" ? "Sync" : "Import"}
+              {importTemplateMutation.isPending ? "Importing…" : "Import"}
             </Button>
           </DialogFooter>
         </DialogContent>
