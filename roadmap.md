@@ -1,6 +1,6 @@
 ## RAG Weekly real SharePoint sync (13 Dec)
 - [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. The owner signed in to the preview, but `auth-session --self` still reports no matching app account, so the agent cannot drive that session; the owner was asked to click Sync and report the result. No agent-executed production sync or overwrite confirmation has occurred.
-- [ ] Confirm the Microsoft account that holds the RAG files. The linked SharePoint connection belongs to Jose Chillo and is a personal MSA: `/me` works, but SharePoint site root/search return the MSA-unsupported error and OneDrive RAG/Production searches return item-not-found. Owner confirmation and preview sign-in were requested; no RAG data was changed.
+- [ ] Locate the real RAG source. The owner confirmed the linked Jose Chillo account, but its personal OneDrive contains only the initial empty folders and getting-started PDF, with no shared items; SharePoint site root/search remain unsupported for this MSA. A direct SharePoint file/folder link was requested. No RAG data was changed.
 
 ## Finance Close employee comments (9 Dec)
 - [x] Add one saved comment per employee and payroll period, editable only with `workforce.manage`, visible to authorised Finance Close viewers and carried to screen, PDF, print, Excel and appended CSV without changing payroll arithmetic.
