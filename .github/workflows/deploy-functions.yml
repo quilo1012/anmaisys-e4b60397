@@ -104,7 +104,8 @@ jobs:
             exit 1
           fi
           echo "### Publicando apenas \`$FN\`" >> "$GITHUB_STEP_SUMMARY"
-          supabase functions deploy "$FN" --project-ref "$REF"
+          # The named workflow dispatch is the approval; CI cannot answer an interactive prompt.
+          supabase functions deploy "$FN" --project-ref "$REF" --yes
 
       - name: Confirmar
         run: supabase functions list --project-ref "${{ steps.target.outputs.ref }}"
