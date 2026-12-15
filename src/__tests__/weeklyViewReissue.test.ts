@@ -73,10 +73,11 @@ describe("the gate it adds", () => {
     expect(NEW).not.toMatch(/GREATEST\(sc\.score_final/);
   });
 
-  it("voids a rejected action and nothing else", () => {
+  it("the historical August gate voided rejected actions without checking attribution", () => {
     const lateral = NEW.slice(NEW.indexOf("count(*) > 0 AS gated"), NEW.indexOf(") g"));
     expect(lateral).toMatch(/validation_status IS DISTINCT FROM 'rejected'/);
-    // Not closure, and not attribution: the gate records that the event occurred.
+    // Historical baseline only. The December migration adds effective root-cause
+    // attribution without changing any other part of the installed view.
     expect(lateral).not.toMatch(/closed_at/);
     expect(lateral).not.toMatch(/counts_against_leader/);
   });

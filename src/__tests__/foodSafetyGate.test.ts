@@ -1,6 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { computeLeaderScore, GATE_CAP } from "@/lib/leaderScore";
-import { setSeverityPoints, setLabelPoints } from "@/lib/qualityConstants";
+import { setSeverityPoints, setLabelPoints, setRootCauseAttribution } from "@/lib/qualityConstants";
+
+beforeEach(() => setRootCauseAttribution({ Production: true, Maintenance: false, Warehouse: false, Engineering: false, Supplier: false, External: false }));
+afterEach(() => setRootCauseAttribution({}));
 
 /**
  * The acceptance criterion, in the form it was written: a leader with every other
@@ -80,14 +83,41 @@ describe("what does and does not fire it", () => {
     expect(r.cap?.applied).toBe(true);
   });
 
-  it("still gates when the label is not the leader's — a gate is occurrence, not blame", () => {
-    // Deliberate, and the most arguable line in the change. `actionPoints` asks whose
-    // fault it was because it decides who pays; a gate asks only whether it happened.
+  it("does not gate when Maintenance is the effective cause, regardless of gate label", () => {
     const r = computeLeaderScore({
       ...perfect([ccp({ labels: ["Fail CCP", "Maintenance"] })]),
       excludedLabels: new Set(["maintenance", "fail ccp"]),
     });
+    expect(r.cap).toBeNull();
+    expect(r.nonGatingQualityEvents?.[0]).toContain("Maintenance");
+  });
+
+  it.each(["Maintenance", "Warehouse", "Engineering", "Supplier", "External"])("Foreign Body with cause %s has no ceiling", (root_cause_area) => {
+    const r = computeLeaderScore(perfect([ccp({ labels: ["Foreign Body"], root_cause_area })]));
+    expect(r.cap).toBeNull();
+    expect(r.final).toBe(100);
+  });
+
+  it("Foreign Body with Production cause caps at 49, even with a Maintenance label", () => {
+    const r = computeLeaderScore(perfect([ccp({ labels: ["Foreign Body", "Maintenance"], root_cause_area: "Production" })]));
     expect(r.cap?.applied).toBe(true);
+    expect(r.final).toBe(49);
+    expect(r.nonGatingQualityEvents).toEqual([]);
+  });
+
+  it("Foreign Body without a defined cause caps at 49", () => {
+    expect(computeLeaderScore(perfect([ccp({ labels: ["Foreign Body"], root_cause_area: null })])).final).toBe(49);
+  });
+
+  it("changing the cause from Maintenance to Production restores the gate", () => {
+    const a = ccp({ labels: ["Foreign Body"], root_cause_area: "Maintenance" });
+    expect(computeLeaderScore(perfect([a])).cap).toBeNull();
+    expect(computeLeaderScore(perfect([{ ...a, root_cause_area: "Production" }])).final).toBe(49);
+  });
+
+  it("a Maintenance cause never waives a lost-time injury", () => {
+    const r = computeLeaderScore(perfect([{ ...ccp({ root_cause_area: "Maintenance" }), domain: "safety", safety_kind: "lost_time_injury" }]));
+    expect(r.final).toBe(49);
   });
 
   it("an ordinary action does not gate, however severe", () => {

@@ -1,3 +1,8 @@
+## Leader Scorecard quality gates (15 Dec)
+- [x] Quality ceilings follow effective root-cause attribution; other-area events have neutral audit notices, including print. Safety gates and action records are unchanged.
+- [x] Patch the installed SQL weekly score source without removing later columns; add migration and APLICAR/VERIFY-168 package. Applied only to the old Cloud environment. PostgreSQL fixture verifies 75 without the Maintenance gate, 49 for Production/undefined, label derivation, re-attribution, safety, idempotence and dependent ranking; browser fixture verifies screen and print.
+- [ ] Apply the migration to AN Maintenance and verify Nilton’s November score using real records; production access is unavailable here.
+
 ## RAG Weekly real SharePoint sync (13 Dec)
 - [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. At 15:14 the owner reported "Sincronização concluída" after clicking Sync, so that attempt completed without the previous 426. The agent still cannot drive the owner's session (`auth-session --self` reports no matching app account), and the current telemetry contains no RAG sync/read requests; a post-reload screenshot is needed to verify the displayed figures. No agent-executed production sync or overwrite confirmation has occurred.
 - [ ] Locate the real RAG source. The owner confirmed the linked Jose Chillo account, but its personal OneDrive contains only the initial empty folders and getting-started PDF, with no shared items; SharePoint site root/search remain unsupported for this MSA. A direct SharePoint file/folder link was requested. No RAG data was changed.

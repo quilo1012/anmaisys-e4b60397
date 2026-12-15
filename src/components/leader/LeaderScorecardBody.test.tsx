@@ -239,9 +239,8 @@ describe("the H&S ceiling on the card", () => {
     const banner = screen.getByRole("alert");
     expect(within(banner).getByText(/Score ceiling/i)).toBeInTheDocument();
     expect(within(banner).getByText(/A lost-time injury/i)).toBeInTheDocument();
-    // The sentence the leader will argue with: a ceiling records the event, it does not
-    // apportion blame, and production cannot buy it back.
-    expect(within(banner).getByText(/whoever was at fault/i)).toBeInTheDocument();
+    expect(within(banner).getByText(/effective root cause is attributable/i)).toBeInTheDocument();
+    expect(within(banner).getByText(/Health & Safety gates are unchanged/i)).toBeInTheDocument();
     // The subtraction stays beside the figure it produced, inside the panel.
     const panel = screen.getByRole("region", { name: /final score/i });
     expect(within(panel).getByText("97%")).toBeInTheDocument();
@@ -262,6 +261,20 @@ describe("the H&S ceiling on the card", () => {
     // No struck-through arithmetic: there was none to show.
     const panel = screen.getByRole("region", { name: /final score/i });
     expect(within(panel).queryByText("Gated")).not.toBeInTheDocument();
+  });
+
+  it("keeps another area's quality event visible without a ceiling or GATED state", () => {
+    renderBody(capped({
+      final: 75, cap: null,
+      nonGatingQualityEvents: ["Foreign Body on 22/11 recorded on this line — root cause: Maintenance, so it does not limit this leader's score."],
+    }));
+    const note = screen.getByRole("note", { name: "Quality events without a score ceiling" });
+    expect(within(note).getByText(/Foreign Body on 22\/11.*Maintenance.*does not limit/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const panel = screen.getByRole("region", { name: /final score/i });
+    expect(within(panel).getByText("75")).toBeInTheDocument();
+    expect(within(panel).queryByText("GATED")).not.toBeInTheDocument();
+    expect(note).not.toHaveClass("print:hidden");
   });
 });
 

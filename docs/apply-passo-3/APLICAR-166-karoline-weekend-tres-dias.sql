@@ -1,3 +1,4 @@
+-- BLOCO 166
 -- APLICAR NO SQL EDITOR DO PROJETO AN Maintenance.
 -- Karoline Goncalves (E081): Weekend de sexta a domingo, desde 04/12/2026.
 -- Não muda a escala Fri–Mon dos outros funcionários.

@@ -21,6 +21,7 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { computeLeaderScore } from "@/lib/leaderScore";
 import {
   actionPoints,
   effectiveRootCause,
@@ -136,14 +137,18 @@ describe("what the screen previews", () => {
     expect(actionPoints({ domain: "quality", severity: "low", labels: ["GMP"] }, new Set())).toBe(5);
   });
 
-  it("does not touch the labels, so a gate still fires", () => {
-    // A foreign body caps the period at CAP_Gate whoever was at fault — BRC, and the
-    // reason the gate is computed over `labels` and never over the points. This asserts
-    // the input that gate test reads is unchanged by the derivation.
+  it("keeps the Foreign Body record but does not gate a Maintenance failure", () => {
     const fb = { domain: "quality", severity: "low", labels: ["Foreign Body", "Maintenance"] };
     setLabelPoints({ "Foreign Body": 3, Maintenance: 0 });
     seed();
     expect(actionPoints(fb, new Set(["maintenance"]))).toBe(0);
     expect(fb.labels).toContain("Foreign Body");
+    const score = computeLeaderScore({
+      actual: 75, target: 100, avgOEE: null, actions: [fb],
+      excludedLabels: new Set(["maintenance"]), gateLabels: new Set(["foreign body"]),
+    });
+    expect(score.cap).toBeNull();
+    expect(score.final).toBeGreaterThan(49);
+    expect(score.nonGatingQualityEvents?.[0]).toContain("Maintenance");
   });
 });

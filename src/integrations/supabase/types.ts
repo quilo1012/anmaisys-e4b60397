@@ -9334,6 +9334,10 @@ export type Database = {
         }
         Returns: string
       }
+      scorecard_quality_gate_counts: {
+        Args: { _labels: string[]; _root_cause: string }
+        Returns: boolean
+      }
       scorecard_quality_rag: {
         Args: {
           _checks: Database["public"]["Enums"]["scorecard_check_status"][]

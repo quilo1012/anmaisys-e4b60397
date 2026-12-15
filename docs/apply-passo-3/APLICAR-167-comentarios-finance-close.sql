@@ -1,3 +1,4 @@
+-- BLOCO 167
 -- APLICAR NO SQL EDITOR DO PROJETO AN Maintenance.
 -- Um comentário por funcionário e período no Finance Close.
 -- Não altera horas, overtime, totais nem dados existentes.
