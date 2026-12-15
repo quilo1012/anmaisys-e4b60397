@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,10 @@ import { Loader2, RefreshCw, PlayCircle, Radio, AlertTriangle } from "lucide-rea
 import { freshnessOf, pollerBanner } from "@/lib/pollerFreshness";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogDescription, AlertDialogFooter,
+} from "@/components/ui/alert-dialog";
 
 interface MapRow {
   intouch_machine_id: string;
@@ -22,10 +26,12 @@ interface MapRow {
   last_downtime_code: string | null;
   last_seen_at: string | null;
 }
+type MapPatch = Partial<MapRow> & { intouch_machine_id: string };
 
 export default function IntouchMachineMapPage() {
   const qc = useQueryClient();
   const [polling, setPolling] = useState(false);
+  const [pendingPatch, setPendingPatch] = useState<MapPatch | null>(null);
 
   const { data: mapRows = [], isLoading } = useQuery({
     queryKey: ["intouch_machine_map"],
@@ -86,9 +92,7 @@ export default function IntouchMachineMapPage() {
       // pull the list of machines directly through a tiny edge proxy via fetch
       const { data, error } = await supabase.functions.invoke("intouch-list-machines", { body: {} });
       if (error) throw error;
-      return data as Array<{ MachineID: string; MachineName: string; Active: boolean }>;
-    },
-    onSuccess: async (raw: any) => {
+      const raw = data;
       const list: any[] = Array.isArray(raw)
         ? raw
         : Array.isArray(raw?.machines) ? raw.machines
@@ -104,18 +108,23 @@ export default function IntouchMachineMapPage() {
           active: true,
         }))
         .filter((r) => r.intouch_machine_id);
-      const { error } = await supabase
+      const { error: importError } = await supabase
         .from("intouch_machine_map")
         .upsert(rows, { onConflict: "intouch_machine_id", ignoreDuplicates: true });
-      if (error) throw error;
-      toast.success(`Imported ${rows.length} machines from iTouching`);
+      if (importError) throw importError;
+      // ON CONFLICT DO NOTHING: existing activation and mapping are never overwritten,
+      // even if another tab inserts a machine while this import is in flight.
+      return rows.length;
+    },
+    onSuccess: (count) => {
+      toast.success(`Imported ${count} machines from iTouching`);
       qc.invalidateQueries({ queryKey: ["intouch_machine_map"] });
     },
     onError: (e: any) => toast.error(e.message ?? "Sync failed"),
   });
 
   const updateRow = useMutation({
-    mutationFn: async (patch: Partial<MapRow> & { intouch_machine_id: string }) => {
+    mutationFn: async (patch: MapPatch) => {
       const { error } = await supabase
         .from("intouch_machine_map")
         .update({ ...patch, updated_at: new Date().toISOString() })
@@ -125,6 +134,23 @@ export default function IntouchMachineMapPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["intouch_machine_map"] }),
     onError: (e: any) => toast.error(e.message ?? "Update failed"),
   });
+
+  const requestUpdate = (row: MapRow, patch: MapPatch) => {
+    if (row.last_seen_at === null && (patch.active === true || !!patch.line_id)) {
+      setPendingPatch(patch);
+      return;
+    }
+    updateRow.mutate(patch);
+  };
+  const confirmUpdate = async () => {
+    if (!pendingPatch || updateRow.isPending) return;
+    try {
+      await updateRow.mutateAsync(pendingPatch);
+      setPendingPatch(null);
+    } catch {
+      // The mutation displays the error; keep the confirmation open for retry/cancel.
+    }
+  };
 
   const runPoll = async () => {
     setPolling(true);
@@ -202,11 +228,14 @@ export default function IntouchMachineMapPage() {
                       <td className="p-2">
                         <div className="font-medium">{r.intouch_machine_name ?? "—"}</div>
                         <div className="text-xs text-muted-foreground">{r.intouch_machine_id}</div>
+                        {r.last_seen_at === null && <Badge variant="outline" className="mt-1">Nunca reportou</Badge>}
                       </td>
                       <td className="p-2">
                         <select
                           className="w-44 rounded border bg-background px-2 py-1"
                           value={r.machine_name ?? ""}
+                          aria-label={`Our machine for ${r.intouch_machine_name ?? r.intouch_machine_id}`}
+                          disabled={updateRow.isPending || !!pendingPatch}
                           onChange={(e) =>
                             updateRow.mutate({ intouch_machine_id: r.intouch_machine_id, machine_name: e.target.value || null })
                           }
@@ -232,8 +261,10 @@ export default function IntouchMachineMapPage() {
                         <select
                           className="w-40 rounded border bg-background px-2 py-1"
                           value={r.line_id ?? ""}
+                          aria-label={`Line for ${r.intouch_machine_name ?? r.intouch_machine_id}`}
+                          disabled={updateRow.isPending || !!pendingPatch}
                           onChange={(e) =>
-                            updateRow.mutate({ intouch_machine_id: r.intouch_machine_id, line_id: e.target.value || null })
+                            requestUpdate(r, { intouch_machine_id: r.intouch_machine_id, line_id: e.target.value || null })
                           }
                         >
                           <option value="">— none —</option>
@@ -264,8 +295,10 @@ export default function IntouchMachineMapPage() {
                       <td className="p-2">
                         <Switch
                           checked={r.active}
+                          aria-label={`Active for ${r.intouch_machine_name ?? r.intouch_machine_id}`}
+                          disabled={updateRow.isPending || !!pendingPatch}
                           onCheckedChange={(v) =>
-                            updateRow.mutate({ intouch_machine_id: r.intouch_machine_id, active: v })
+                            requestUpdate(r, { intouch_machine_id: r.intouch_machine_id, active: v })
                           }
                         />
                       </td>
@@ -277,6 +310,24 @@ export default function IntouchMachineMapPage() {
           )}
         </CardContent>
       </Card>
+      <AlertDialog open={!!pendingPatch} onOpenChange={(open) => {
+        if (!open && !updateRow.isPending) setPendingPatch(null);
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar alteração</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta máquina iTouch nunca reportou estado. Ativá-la faz o sync juntar a fila dela à da linha. Tem a certeza?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" disabled={updateRow.isPending} onClick={() => setPendingPatch(null)}>Cancelar</Button>
+            <Button disabled={updateRow.isPending} onClick={confirmUpdate}>
+              {updateRow.isPending ? "A guardar…" : "Confirmar"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
     </DashboardLayout>
   );
