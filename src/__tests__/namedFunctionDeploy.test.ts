@@ -1,4 +1,4 @@
-import { readFileSync, mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -13,12 +13,13 @@ function run(fn: string) {
   const dir = mkdtempSync(join(tmpdir(), "named-deploy-"));
   try {
     const output = join(dir, "args");
-    writeFileSync(join(dir, "supabase"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$DEPLOY_TEST_ARGS"\n');
-    chmodSync(join(dir, "supabase"), 0o755);
-    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", env: {
-      ...process.env, PATH: `${dir}:${process.env.PATH}`, FN: fn, REF: "test-project",
+    // A shell function avoids PATH rewriting in the test runner and never calls a real service.
+    const fakeCli = 'supabase() { printf "%s\\n" "$@" > "$DEPLOY_TEST_ARGS"; }\n';
+    const result = spawnSync("bash", ["-c", fakeCli + script], { encoding: "utf8", env: {
+      ...process.env, FN: fn, REF: "test-project",
       GITHUB_STEP_SUMMARY: join(dir, "summary"), DEPLOY_TEST_ARGS: output,
     } });
+    if (result.status === 127) throw new Error(result.stderr);
     let args: string[] = [];
     try { args = readFileSync(output, "utf8").trim().split("\n"); } catch { /* CLI must not run for invalid names. */ }
     return { status: result.status, args };
