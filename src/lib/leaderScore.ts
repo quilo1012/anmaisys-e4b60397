@@ -1,4 +1,4 @@
-import { DOCUMENTATION_LABEL, countsAgainstLeaderRootCause, effectiveRootCause, documentationPenaltyPct, documentationScore, isValidatedPaperwork, sumActionPoints, standsAgainstLeader } from "@/lib/qualityConstants";
+import { DOCUMENTATION_LABEL, countsAgainstLeaderRootCause, documentationPenaltyPct, documentationScore, isValidatedPaperwork, sumActionPoints, standsAgainstLeader } from "@/lib/qualityConstants";
 
 /**
  * The leader's final score: production, quality and documentation, weighted.
@@ -50,7 +50,7 @@ export interface LeaderScoreInput {
     validation_status?: string | null;
     domain?: string | null;
     safety_kind?: string | null;
-    /** Whose failure it was. Quality charges and gates follow effective attribution. */
+    /** Whose failure it was. Quality points follow effective attribution, independently of gates. */
     root_cause_area?: string | null;
     /** The frozen charge, when the row carries one — see `actionPoints`. */
     points_at_creation?: number | null;
@@ -174,7 +174,7 @@ export interface LeaderScoreResult {
   final: number | null;
   /** The H&S ceiling, when the period had a gating occurrence. Null when it did not. */
   cap: LeaderScoreCap | null;
-  /** Quality gate events belonging to another area: retained for audit, without a ceiling. */
+  /** Foreign Body events retained for audit, without a ceiling. */
   nonGatingQualityEvents?: string[];
   /** Weights actually applied, after dropping any component with no data. */
   applied: LeaderScoreWeights;
@@ -495,25 +495,23 @@ export function computeLeaderScore(
   /**
    * The second trigger: an action carrying a food safety label.
    *
-   * Quality gates follow the same effective root-cause attribution as points. An
-   * undefined cause still gates; an explicit Production cause overrides Maintenance
-   * derived from a label. Other-area events remain visible without capping the leader.
-   * Safety gates retain their existing occurrence-based behaviour.
+   * Foreign Body is a recorded control finding, never a leader-score gate. All other
+   * configured gates retain their occurrence-based behaviour regardless of root cause.
+   * Point attribution and Health & Safety gates are unchanged.
    *
    * A completed CAPA does not appear here at all. The gate records that the event
    * occurred in the period; closing it out is tracked separately, and letting a closure
    * erase the record would make the period unable to say what happened in it.
    */
-  const gateEvents = input.actions.filter(
+  const leaderGateLabels = new Set([...input.gateLabels].filter((label) => label !== "foreign body"));
+  const gateHits = input.actions.filter(
     (a) => a.validation_status !== "rejected"
-      && (a.labels ?? []).some((l) => input.gateLabels.has(l.trim().toLowerCase())),
+      && (a.labels ?? []).some((l) => leaderGateLabels.has(l.trim().toLowerCase())),
   );
-  const gateHits = gateEvents.filter(
-    (a) => a.domain === "safety" || countsAgainstLeaderRootCause(a),
-  );
-  const nonGatingQualityEvents = gateEvents
-    .filter((a) => a.domain !== "safety" && !countsAgainstLeaderRootCause(a))
-    .map((a) => `${namedLabelGates([a], input.gateLabels).join("; ")} recorded on this line — root cause: ${effectiveRootCause(a)}, so it does not limit this leader's score.`);
+  const nonGatingQualityEvents = input.actions
+    .filter((a) => a.validation_status !== "rejected"
+      && (a.labels ?? []).some((l) => l.trim().toLowerCase() === "foreign body"))
+    .map((a) => `${namedLabelGates([a], new Set(["foreign body"])).join("; ")} recorded on this line — it does not limit this leader's score.`);
 
   const cap: LeaderScoreCap | null = gating.length || gateHits.length
     ? {
@@ -523,8 +521,8 @@ export function computeLeaderScore(
         // did not do.
         applied: weighted !== null && weighted > GATE_CAP,
         weighted,
-        reason: capReason(gating, gateHits, input.gateLabels),
-        named: namedGateList(gating, gateHits, input.gateLabels),
+        reason: capReason(gating, gateHits, leaderGateLabels),
+        named: namedGateList(gating, gateHits, leaderGateLabels),
       }
     : null;
   const final = weighted === null ? null : cap ? Math.min(weighted, cap.value) : weighted;

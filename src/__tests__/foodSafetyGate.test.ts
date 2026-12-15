@@ -83,36 +83,41 @@ describe("what does and does not fire it", () => {
     expect(r.cap?.applied).toBe(true);
   });
 
-  it("does not gate when Maintenance is the effective cause, regardless of gate label", () => {
-    const r = computeLeaderScore({
-      ...perfect([ccp({ labels: ["Fail CCP", "Maintenance"] })]),
-      excludedLabels: new Set(["maintenance", "fail ccp"]),
-    });
-    expect(r.cap).toBeNull();
-    expect(r.nonGatingQualityEvents?.[0]).toContain("Maintenance");
+  it.each(["Fail CCP", "Wrong weight volume check", "Bag inside blender"])("%s still gates regardless of Maintenance cause", (label) => {
+    const r = computeLeaderScore(perfect([ccp({ labels: [label, "Maintenance"], root_cause_area: "Maintenance" })]));
+    expect(r.final).toBe(49);
+    expect(r.cap?.applied).toBe(true);
   });
 
-  it.each(["Maintenance", "Warehouse", "Engineering", "Supplier", "External"])("Foreign Body with cause %s has no ceiling", (root_cause_area) => {
+  it.each(["Maintenance", "Warehouse", "Engineering", "Supplier", "External", "Production", null, ""])("Foreign Body with cause %s never applies a ceiling", (root_cause_area) => {
     const r = computeLeaderScore(perfect([ccp({ labels: ["Foreign Body"], root_cause_area })]));
     expect(r.cap).toBeNull();
-    expect(r.final).toBe(100);
+    expect(r.final).toBeGreaterThan(49);
+    expect(r.nonGatingQualityEvents?.[0]).toContain("does not limit");
   });
 
-  it("Foreign Body with Production cause caps at 49, even with a Maintenance label", () => {
-    const r = computeLeaderScore(perfect([ccp({ labels: ["Foreign Body", "Maintenance"], root_cause_area: "Production" })]));
-    expect(r.cap?.applied).toBe(true);
+  it("Foreign Body stays visible even when no longer configured as a gate", () => {
+    const r = computeLeaderScore({ ...perfect([ccp({ labels: [" foreign BODY "] })]), gateLabels: new Set(["fail ccp"]) });
+    expect(r.cap).toBeNull();
+    expect(r.nonGatingQualityEvents?.[0]).toContain("Foreign Body");
+  });
+
+  it("Foreign Body does not hide a separate Fail CCP on the same action", () => {
+    const r = computeLeaderScore(perfect([ccp({ labels: ["Foreign Body", "Fail CCP"], root_cause_area: "Maintenance" })]));
     expect(r.final).toBe(49);
-    expect(r.nonGatingQualityEvents).toEqual([]);
+    expect(r.cap?.named).toContain("Fail Ccp");
+    expect(r.cap?.named).not.toContain("Foreign Body");
+    expect(r.nonGatingQualityEvents).toHaveLength(1);
   });
 
-  it("Foreign Body without a defined cause caps at 49", () => {
-    expect(computeLeaderScore(perfect([ccp({ labels: ["Foreign Body"], root_cause_area: null })])).final).toBe(49);
-  });
-
-  it("changing the cause from Maintenance to Production restores the gate", () => {
-    const a = ccp({ labels: ["Foreign Body"], root_cause_area: "Maintenance" });
-    expect(computeLeaderScore(perfect([a])).cap).toBeNull();
-    expect(computeLeaderScore(perfect([{ ...a, root_cause_area: "Production" }])).final).toBe(49);
+  it("Foreign Body points still follow root cause", () => {
+    setLabelPoints({ "Foreign Body": 5 });
+    const action = ccp({ labels: ["Foreign Body"] });
+    expect(computeLeaderScore(perfect([{ ...action, root_cause_area: "Maintenance" }])).quality.value).toBe(100);
+    const production = computeLeaderScore(perfect([{ ...action, root_cause_area: "Production" }]));
+    expect(production.quality.value).toBe(95);
+    expect(production.cap).toBeNull();
+    setLabelPoints({});
   });
 
   it("a Maintenance cause never waives a lost-time injury", () => {

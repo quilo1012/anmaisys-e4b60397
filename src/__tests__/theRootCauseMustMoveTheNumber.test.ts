@@ -149,6 +149,6 @@ describe("what the screen previews", () => {
     });
     expect(score.cap).toBeNull();
     expect(score.final).toBeGreaterThan(49);
-    expect(score.nonGatingQualityEvents?.[0]).toContain("Maintenance");
+    expect(score.nonGatingQualityEvents?.[0]).toContain("Foreign Body");
   });
 });

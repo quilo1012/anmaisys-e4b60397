@@ -767,17 +767,16 @@ export function LeaderScorecardBody({ leaderName, period, result, actionHref, on
               <p className="text-xs leading-snug text-foreground print:text-black">
                 This score is limited to {score.cap.value}% because a gate fired in this period:{" "}
                 {score.cap.named}. A gate is a ceiling, never a weight — it records that the event
-                happened on this line, in this period. Quality gates apply only when the
-                effective root cause is attributable to this leader or is not yet defined;
-                Health &amp; Safety gates are unchanged. No production can buy it back.
+                happened on this line, in this period. Foreign Body is recorded but never limits the score. Fail CCP and Wrong weight volume
+                check remain gates regardless of fault; other quality and Health &amp; Safety gates are unchanged. No production can buy it back.
               </p>
             ) : (
               <p className="text-xs leading-snug text-foreground print:text-black">
                 A gate fired in this period — {score.cap.named} — which limits a score to{" "}
                 {score.cap.value}%. This period already scored below that, so the ceiling changed
                 nothing — the occurrence still stands on the record. A gate is a ceiling, never a
-                weight. Quality gates apply only when the effective root cause is attributable
-                to this leader or is not yet defined; Health &amp; Safety gates are unchanged.
+                weight. Foreign Body never limits the score. Fail CCP and Wrong weight volume check remain
+                gates regardless of fault; other quality and Health &amp; Safety gates are unchanged.
               </p>
             )}
           </div>

@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 
 // Execute the actual migration on an isolated PostgreSQL cluster, never the app DB.
 const root = resolve(__dirname, "../..");
-const sql = readFileSync(resolve(root, "supabase/migrations/20261215111800_quality_gates_follow_root_cause.sql"), "utf8");
+const sql = readFileSync(resolve(root, "drizzle/migrations/0011_foreign_body_never_caps_leader.sql"), "utf8");
 let dir: string;
 let started = false;
 const owner = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
@@ -63,38 +63,43 @@ afterAll(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("quality gates follow root cause in real PostgreSQL", () => {
+describe("Foreign Body never caps in real PostgreSQL", () => {
   it("AC-7219 Maintenance stops capping 75 at 49 without editing the action", () => {
     expect(query("SELECT score_final, gated, punctuality FROM v_leader_weekly_scorecard")).toBe("75|f|0.98");
     expect(query("SELECT id, root_cause_area, labels FROM quality_actions")).toBe("7219|Maintenance|{\"Foreign Body\"}");
     expect(query("SELECT score_final FROM ranking_fixture")).toBe("75");
   });
 
-  it.each(["Maintenance", "Warehouse", "Engineering", "Supplier", "External"])("%s is not attributable", (cause) => {
-    expect(query(`SELECT scorecard_quality_gate_counts('${cause}', ARRAY['Foreign Body'])`)).toBe("f");
-  });
-
-  it("a blank cause with a Maintenance label is effectively Maintenance", () => {
-    expect(query("SELECT scorecard_quality_gate_counts('  ', ARRAY['Foreign Body',' MAINTENANCE '])")).toBe("f");
-  });
-
-  it("an explicit Production cause wins over the derived Maintenance cause", () => {
-    expect(query("SELECT scorecard_quality_gate_counts(' Production ', ARRAY['Foreign Body','Maintenance'])")).toBe("t");
-  });
-
-  it("Production and undefined causes cap at 49, and later attribution changes take effect", () => {
-    for (const cause of ["'Production'", "NULL", "''"]) {
-      query(`UPDATE quality_actions SET root_cause_area=${cause}`);
-      expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("49");
-    }
-    query("UPDATE quality_actions SET root_cause_area='Maintenance'");
+  it.each(["Maintenance", "Production", null, ""])("Foreign Body never caps with cause %s", (cause) => {
+    query(`UPDATE quality_actions SET root_cause_area=${cause === null ? "NULL" : "'"+cause+"'"}, labels=ARRAY['Foreign Body']`);
     expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("75");
   });
 
-  it("normalizes gate labels, while rejected records still cannot gate", () => {
-    query("UPDATE quality_actions SET root_cause_area='Production', labels=ARRAY[' foreign BODY ']");
+  it.each(["Fail CCP", "Wrong weight volume check", "Bag inside blender"])("%s caps even when Maintenance is responsible", (label) => {
+    query(`INSERT INTO quality_options VALUES ('label','${label}',true,true)`);
+    query(`UPDATE quality_actions SET root_cause_area='Maintenance', labels=ARRAY['${label}']`);
     expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("49");
+  });
+
+  it("mixed Foreign Body and Fail CCP still caps, naming only CCP", () => {
+    query("UPDATE quality_actions SET labels=ARRAY['Foreign Body','Fail CCP']");
+    expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("49");
+    expect(query("SELECT reason FROM v_leader_weekly_scorecard")).not.toContain("Foreign Body");
+  });
+
+  it("rejected CCP cannot gate", () => {
     query("UPDATE quality_actions SET validation_status='rejected'");
+    expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("75");
+  });
+
+  it("also supersedes the previously installed root-cause-dependent version", () => {
+    query("UPDATE quality_actions SET validation_status='open', labels=ARRAY['Fail CCP'], root_cause_area='Maintenance'");
+    const prior = readFileSync(resolve(root, "supabase/migrations/20261215111800_quality_gates_follow_root_cause.sql"), "utf8");
+    query(prior);
+    expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("75");
+    query(sql);
+    expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("49");
+    query("UPDATE quality_actions SET labels=ARRAY['Foreign Body']");
     expect(query("SELECT score_final FROM v_leader_weekly_scorecard")).toBe("75");
   });
 
@@ -107,7 +112,7 @@ describe("quality gates follow root cause in real PostgreSQL", () => {
   });
 
   it("the manual apply package contains this exact migration", () => {
-    const paste = readFileSync(resolve(root, "docs/apply-passo-3/APLICAR-168-gates-qualidade-causa-raiz.sql"), "utf8");
+    const paste = readFileSync(resolve(root, "docs/apply-passo-3/APLICAR-169-foreign-body-sem-teto.sql"), "utf8");
     const all = readFileSync(resolve(root, "docs/apply-passo-3/APPLY-ALL-IN-ORDER.sql"), "utf8");
     expect(paste).toContain(sql);
     expect(all).toContain(sql);
