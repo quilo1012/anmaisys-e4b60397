@@ -11,6 +11,16 @@
 //   4. forecasts each line from the queue and saves it, first save per line wins.
 // A line with no jobs is saved as such only on the last run (Q36).
 //
+// Halfway through each shift (BLOCO 170, decided 30/11) pg_cron calls it again, at :00
+// and :20 of 00, 11, 12 and 23 UTC; only the runs 0–40 minutes after the midpoint act
+// (`midShift`), so 12:00 and 00:00 London in GMT and BST alike. That run reads iTouch's
+// queue again, puts back before it the start-of-shift orders closed since, and saves a
+// revised target for the whole shift in smart_target_revisions. The target made before
+// the shift is never changed, and it stays the one measured (Q40a).
+//
+// Both runs take off each queued order what the line has already logged of it
+// (`takeOffLogged`), because iTouch never reports what is made (15/12, Line 3).
+//
 // A dry run ({"dry_run": true}) reads and forecasts but saves nothing.
 //
 // Auth: the cron secret only. Deployed with --no-verify-jwt (supabase/config.toml).
@@ -18,14 +28,15 @@
 // the same first-wins functions the page uses.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { aheadShift, forecastAhead } from "../_shared/smartTarget/ahead.ts";
+import { aheadShift, forecastAhead, midShift, type MidShift } from "../_shared/smartTarget/ahead.ts";
 import { queueRowsFromSections, type QueueRow, type ScheduledJobItem } from "../_shared/smartTarget/queue.ts";
+import { midShiftQueue, takeOffLogged, type LoggedOutput, type SnapshotOrder } from "../_shared/smartTarget/logged.ts";
 import { cleanCycles, lineFactors, type CycleRecord } from "../_shared/smartTarget/rates.ts";
-import { FORECAST_LINES, canonicalQueue, factorWindow, familyWithQueue, skuIsSample, historyFromSessions, type HistoryItem } from "../_shared/smartTarget/history.ts";
+import { FORECAST_LINES, canonicalQueue, canonicalQueueCode, factorWindow, familyWithQueue, skuIsSample, historyFromSessions, type HistoryItem } from "../_shared/smartTarget/history.ts";
 import { buildShiftInputs, previousShiftOf, type SmartTargetItem, type SmartTargetSession } from "../_shared/smartTarget/input.ts";
 import { buildSkuCatalogue, identifyItemSku, type SkuCatalogue } from "../_shared/production/lineSku.ts";
 import { CLEAN_HISTORY_DAYS, cleanMinutesByLine, cleaningRule, type CleaningRule } from "../_shared/smartTarget/cleaning.ts";
-import type { LineNo } from "../_shared/smartTarget/engine.ts";
+import type { LineNo, ShiftType } from "../_shared/smartTarget/engine.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -35,6 +46,8 @@ const CRON_SECRETS = ["CRON_SECRET", "CRON_TRIGGER_TOKEN", "CRON_POLL_KEY"]
   .filter((v) => v.length > 0);
 
 const PAGE = 1000;
+/** How far back the saved queues and the logged output are read to take off what is made. */
+const TAKE_OFF_DAYS = 21;
 const IDS_PER_REQUEST = 150;
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
@@ -156,6 +169,91 @@ async function previousSkusFor(date: string, shift: "DAY" | "NIGHT", catalogue: 
   return Object.fromEntries(lines.map((l) => [l.line, l.input.previousSku ?? undefined]));
 }
 
+/**
+ * The saved start-of-shift queues and what each line logged, over the last three weeks,
+ * with codes as the product list knows them, for takeOffLogged().
+ */
+async function takeOffInputs(date: string, catalogue: SkuCatalogue): Promise<{ snapshots: SnapshotOrder[]; logged: LoggedOutput[] }> {
+  const d = new Date(`${date}T00:00:00Z`);
+  const from = new Date(d.getTime() - TAKE_OFF_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const canon = canonicalQueueCode(catalogue);
+  const snaps = await allRows<{ session_date: string; shift: ShiftType; line: string; sku: string }>(
+    (a, b) => admin.from("smart_target_queue_snapshots").select("session_date, shift, line, sku")
+      .gte("session_date", from).lte("session_date", date).order("id").range(a, b),
+  );
+  const sessions = await allRows<{ id: string; line: string; session_date: string; shift: ShiftType }>(
+    (a, b) => admin.from("production_sessions").select("id, line, session_date, shift")
+      .gte("session_date", from).lte("session_date", date).order("id").range(a, b),
+  );
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const ids = sessions.map((s) => s.id);
+  const logged: LoggedOutput[] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+    const items = await allRows<{ session_id: string; sku_id: string | null; sku_code_text: string | null; actual_qty: number | null }>(
+      (a, b) => admin.from("production_items").select("session_id, sku_id, sku_code_text, actual_qty")
+        .in("session_id", ids.slice(i, i + IDS_PER_REQUEST)).order("id").range(a, b),
+    );
+    for (const it of items) {
+      const s = byId.get(it.session_id);
+      const qty = Number(it.actual_qty ?? 0);
+      if (!s || !(qty > 0)) continue;
+      const sku = identifyItemSku({ sku_id: it.sku_id, sku_code_text: it.sku_code_text, actual: qty, started_at: null, finished_at: null }, catalogue);
+      if (!sku?.code) continue;
+      logged.push({ session_date: s.session_date, shift: s.shift, line: s.line, sku: canon(String(sku.code)), qty });
+    }
+  }
+  return { snapshots: snaps.map((r) => ({ ...r, sku: canon(r.sku) })), logged };
+}
+
+/**
+ * Halfway through the shift: iTouch's queue read again, the start-of-shift orders closed
+ * since put back first, what is already logged taken off, and the whole shift forecast
+ * again from that plan. Saved once per line in smart_target_revisions; never touches the
+ * target made before the shift. A line with nothing to plan gets no revision, so the tablet
+ * keeps the target from before the shift.
+ */
+async function runMidShift(mid: MidShift, dryRun: boolean, secret: string) {
+  const { date, shift, minutesSinceMid, final } = mid;
+  const { data: revised, error: revisedErr } = await admin
+    .from("smart_target_revisions").select("line").eq("session_date", date).eq("shift", shift);
+  if (revisedErr) throw new Error(revisedErr.message);
+  const done = new Set(((revised ?? []) as { line: number }[]).map((r) => r.line));
+  if (done.size >= 6) return json({ ok: true, date, shift, mode: "midshift", skipped: "Every line already has its revision." });
+
+  const live = await readQueue(date, shift, secret);
+  if ("error" in live) {
+    return json({ ok: false, date, shift, mode: "midshift", final, error: `iTouch queue not read: ${live.error}` }, 502);
+  }
+  const atStart = await allRows<QueueRow>(
+    (a, b) => admin.from("smart_target_queue_snapshots").select("line, seq, sku, order_qty, done_qty, status")
+      .eq("session_date", date).eq("shift", shift).order("seq").range(a, b),
+  );
+  const { cycles, factors, history, catalogue } = await factorsFor(date);
+  const previousSkus = await previousSkusFor(date, shift, catalogue);
+  const cleaning = await cleaningFor(catalogue);
+  const merged = canonicalQueue(midShiftQueue(live.rows, atStart.map((r) => ({ ...r, order_qty: r.order_qty === null ? null : Number(r.order_qty), done_qty: r.done_qty === null ? null : Number(r.done_qty) }))), catalogue);
+  const { snapshots, logged } = await takeOffInputs(date, catalogue);
+  const { queue, taken } = takeOffLogged(merged, snapshots, logged, { date, shift });
+  const { rows } = forecastAhead({ date, shift, minutesToStart: 0, final: false, queue, cycles, factors, history, shownLines: FORECAST_LINES, previousSkus, familyOf: familyWithQueue(catalogue, live.rows), isSample: skuIsSample(catalogue), cleaningFor: cleaning });
+  const readAt = new Date().toISOString();
+  const toSave = rows
+    .filter((r) => !done.has(r.line))
+    .map((r) => ({ ...r, queue_read_at: readAt, notes: [...taken.filter((t) => t.line === r.line).map((t) => t.notes), ...r.notes] }));
+
+  if (dryRun) return json({ ok: true, dry_run: true, mode: "midshift", date, shift, minutesSinceMid, final, rows: toSave });
+  let savedCount = 0;
+  if (toSave.length) {
+    const { data, error } = await admin.rpc("save_smart_target_revisions", { p_date: date, p_shift: shift, p_rows: toSave });
+    if (error) throw new Error(`Revisions not saved: ${error.message}`);
+    savedCount = (data as { saved?: number } | null)?.saved ?? 0;
+  }
+  return json({
+    ok: true, mode: "midshift", date, shift, minutesSinceMid, final,
+    queued: live.rows.length, saved: savedCount,
+    lines: toSave.map((r) => ({ line: r.line, status: r.status, expected_total: r.expected_total })),
+  });
+}
+
 Deno.serve(async (req) => {
   const presented = (req.headers.get("x-cron-secret") ?? "").trim();
   if (!CRON_SECRETS.length) return json({ ok: false, error: "server_misconfigured" }, 503);
@@ -168,7 +266,16 @@ Deno.serve(async (req) => {
   const at = dryRun && typeof body?.at === "string" ? new Date(body.at) : new Date();
   if (Number.isNaN(at.getTime())) return json({ ok: false, error: "at is not a date" }, 400);
   const ahead = aheadShift(at);
-  if (!ahead) return json({ ok: true, skipped: "No shift starts in the next 40 minutes." });
+  if (!ahead) {
+    const mid = midShift(at);
+    if (!mid) return json({ ok: true, skipped: "No shift starts in the next 40 minutes, and none is halfway through." });
+    try {
+      return await runMidShift(mid, dryRun, presented);
+    } catch (e) {
+      console.error("[smart-target-ahead midshift]", e);
+      return json({ ok: false, date: mid.date, shift: mid.shift, mode: "midshift", error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
   const { date, shift, minutesToStart, final } = ahead;
 
   try {
@@ -195,8 +302,11 @@ Deno.serve(async (req) => {
     const previousSkus = await previousSkusFor(date, shift, catalogue);
     const cleaning = await cleaningFor(catalogue);
     // Codes as the product list knows them, and iTouch's descriptions for the rest (Q85).
-    const queued = canonicalQueue(queue.rows, catalogue);
-    const { rows } = forecastAhead({ date, shift, minutesToStart, final, queue: queued, cycles, factors, history, shownLines: FORECAST_LINES, previousSkus, familyOf: familyWithQueue(catalogue, queued), isSample: skuIsSample(catalogue), cleaningFor: cleaning });
+    // What the line has logged comes off iTouch's orders, which never say what is made.
+    const { snapshots, logged } = await takeOffInputs(date, catalogue);
+    const { queue: queued, taken } = takeOffLogged(canonicalQueue(queue.rows, catalogue), snapshots, logged, { date, shift });
+    const { rows: forecastRows } = forecastAhead({ date, shift, minutesToStart, final, queue: queued, cycles, factors, history, shownLines: FORECAST_LINES, previousSkus, familyOf: familyWithQueue(catalogue, queued), isSample: skuIsSample(catalogue), cleaningFor: cleaning });
+    const rows = forecastRows.map((r) => ({ ...r, notes: [...taken.filter((t) => t.line === r.line).map((t) => t.notes), ...r.notes] }));
     const toSave = rows
       .filter((r) => !done.has(r.line) && (r.expected_total !== null || !saidNothing.has(r.line)))
       .map((r) => ({ ...r, source: "ahead", queue_read_at: new Date().toISOString() }));

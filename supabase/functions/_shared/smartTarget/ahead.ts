@@ -72,6 +72,41 @@ export function aheadShift(now: Date): AheadShift | null {
   return null;
 }
 
+// ── Halfway through the shift (decided 30/11, BLOCO 170) ─────────────────────
+
+/** A run this long after the shift's midpoint or later does nothing. */
+export const MIDSHIFT_LAST_TRY_MINUTES = 40;
+/** From this long after the midpoint, a run is the last one. */
+export const MIDSHIFT_FINAL_MINUTES = 20;
+
+export interface MidShift {
+  date: string;
+  shift: ShiftType;
+  /** Minutes since the shift's midpoint. */
+  minutesSinceMid: number;
+  final: boolean;
+}
+
+/**
+ * The shift whose midpoint passed less than 40 minutes ago, or null. The midpoint is
+ * halfway between the shift's start and end in London, so 12:00 and 00:00, and on the
+ * night the clocks change it is halfway through the longer or shorter night.
+ */
+export function midShift(now: Date): MidShift | null {
+  const t = now.getTime();
+  for (const date of [ymd(t - 86_400_000), ymd(t)]) {
+    for (const shift of ["DAY", "NIGHT"] as ShiftType[]) {
+      const w = shiftWindow(date, shift);
+      if (!w) continue;
+      const since = (t - (w.startMs + w.endMs) / 2) / MS_PER_MIN;
+      if (since >= 0 && since < MIDSHIFT_LAST_TRY_MINUTES) {
+        return { date, shift, minutesSinceMid: Math.round(since * 10) / 10, final: since >= MIDSHIFT_FINAL_MINUTES };
+      }
+    }
+  }
+  return null;
+}
+
 const ratePerMinute = (rates: RateRecord[], sku: string | null): number | null => {
   if (!sku) return null;
   const r = rates.find((x) => normaliseSku(x.sku) === sku);
@@ -95,9 +130,9 @@ export function planFromQueue(line: LineNo, queue: QueueRow[], minutesToStart: n
   const rows = queue
     .filter((q) => parseLineNo(q.line) === line)
     .sort((a, b) => {
-      const ra = a.status === "Running" ? 0 : 1;
-      const rb = b.status === "Running" ? 0 : 1;
-      return ra !== rb ? ra - rb : a.seq - b.seq;
+      // Orders closed since the start of the shift were made in it, so they come first (midShiftQueue).
+      const rank = (q: QueueRow) => (q.status === "Closed" ? 0 : q.status === "Running" ? 1 : 2);
+      return rank(a) !== rank(b) ? rank(a) - rank(b) : a.seq - b.seq;
     });
   const notes: string[] = [];
   const left = (q: QueueRow) =>
