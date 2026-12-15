@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeFunction } from "@/lib/invokeFunction";
+import { isManualOnlyIntouchLine } from "@/lib/intouchLinePolicy";
 import type { ShiftType } from "@/lib/smartTargetEngine";
 import { isCurrentShift, queueRowsFromSections, type QueueRow, type ScheduledJobItem } from "@/lib/smartTargetQueue";
 
@@ -45,7 +46,9 @@ export function useSmartTargetQueue(date: string, shift: ShiftType) {
         if (error.code === "PGRST205" || error.code === "42P01") return { installed: false, rows: [] as (QueueRow & { fetched_at: string })[] };
         throw error;
       }
-      return { installed: true, rows: (data ?? []) as (QueueRow & { fetched_at: string })[] };
+      // Historical snapshots are display-only: hide packing without rewriting them.
+      return { installed: true, rows: ((data ?? []) as (QueueRow & { fetched_at: string })[])
+        .filter(row => !isManualOnlyIntouchLine(row.line)) };
     },
   });
 

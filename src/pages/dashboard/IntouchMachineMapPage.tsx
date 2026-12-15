@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, PlayCircle, Radio, AlertTriangle } from "lucide-react";
 import { freshnessOf, pollerBanner } from "@/lib/pollerFreshness";
+import { isManualOnlyIntouchLine } from "@/lib/intouchLinePolicy";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import {
@@ -136,6 +137,11 @@ export default function IntouchMachineMapPage() {
   });
 
   const requestUpdate = (row: MapRow, patch: MapPatch) => {
+    const assigningLine = patch.line_id || (patch.active === true ? row.line_id : null);
+    if (assigningLine && isManualOnlyIntouchLine(lineNameById.get(assigningLine))) {
+      toast.error("Gel Packing: sem iTouch — só WOs manuais e produção do tablet");
+      return;
+    }
     if (row.last_seen_at === null && (patch.active === true || !!patch.line_id)) {
       setPendingPatch(patch);
       return;
@@ -269,7 +275,9 @@ export default function IntouchMachineMapPage() {
                         >
                           <option value="">— none —</option>
                           {lines.map((l: any) => (
-                            <option key={l.id} value={l.id}>{l.name}</option>
+                            <option key={l.id} value={l.id} disabled={isManualOnlyIntouchLine(l.name)}>
+                              {l.name}{isManualOnlyIntouchLine(l.name) ? " · sem iTouch — só WOs manuais e produção do tablet" : ""}
+                            </option>
                           ))}
                         </select>
                       </td>

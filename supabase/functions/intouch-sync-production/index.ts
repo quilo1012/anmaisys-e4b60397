@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
 import { plannedProductionItems } from "../_shared/production/planItems.ts";
+import { intouchMappingsForLines, isManualOnlyIntouchLine } from "../_shared/intouchLinePolicy.ts";
 
 const BodySchema = z.object({
   session_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -1090,6 +1091,11 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (isManualOnlyIntouchLine(body.line)) {
+      return new Response(JSON.stringify({ success: false, skipped: true, reason: "manual_only_line" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     // Egress backoff: refuse early if the iTouching daily quota window is still open.
     const blockedUntil = await intouchQuotaBlockedUntil();
     if (blockedUntil) {
@@ -1165,12 +1171,13 @@ Deno.serve(async (req) => {
       .eq("active", true)
       .not("line_id", "is", null);
 
-    const { data: lines } = await admin.from("lines").select("id, name");
+    const { data: lines, error: lineError } = await admin.from("lines").select("id, name");
+    if (lineError) throw lineError;
     const lineName = new Map((lines ?? []).map((l: any) => [l.id, l.name]));
     const requestedLine = body.line ? String(body.line).trim() : "";
 
     const byLine = new Map<string, MachineRef[]>();
-    for (const m of maps ?? []) {
+    for (const m of intouchMappingsForLines(maps ?? [], lines ?? [])) {
       const arr = byLine.get(m.line_id!) ?? [];
       arr.push({ id: m.intouch_machine_id, name: m.intouch_machine_name ?? "" });
       byLine.set(m.line_id!, arr);

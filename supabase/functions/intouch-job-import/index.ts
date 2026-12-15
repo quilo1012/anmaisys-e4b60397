@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { isManualOnlyIntouchLine } from "../_shared/intouchLinePolicy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -66,6 +67,7 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
     const { session_date, shift, line, items } = parsed.data;
+    if (isManualOnlyIntouchLine(line)) return json({ error: "Gel Packing has no iTouch; use manual WOs and tablet production" }, 400);
 
     // Quota gate
     const { data: q } = await admin.from("intouch_quota_status")

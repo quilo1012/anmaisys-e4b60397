@@ -9,6 +9,7 @@ import { checkMachineLine } from "./mappingIntegrity.ts";
 import { decideWarehouseStop, warehouseStopMinutes } from "./warehouseStop.ts";
 import { tryStartPoll, finishPoll, type Rpc } from "./pollLease.ts";
 import { readingChanged } from "./machineSnapshot.ts";
+import { intouchMappingsForLines } from "../_shared/intouchLinePolicy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -453,11 +454,14 @@ async function pollAfterAuth(req: Request): Promise<Response> {
 
 
     // 1. Active machines mapped to our system
-    const { data: mapped, error: mErr } = await admin
+    const { data: rawMapped, error: mErr } = await admin
       .from("intouch_machine_map")
       .select("intouch_machine_id, intouch_machine_name, machine_name, line_id, last_status, last_downtime_code, last_seen_at, stop_since_at, prod_dt_started_at, prod_dt_code, live_job_checked_at")
       .eq("active", true);
     if (mErr) throw mErr;
+    const { data: policyLines, error: policyError } = await admin.from("lines").select("id, name");
+    if (policyError) throw policyError;
+    const mapped = intouchMappingsForLines(rawMapped ?? [], policyLines ?? []);
     if (!mapped?.length) {
       return new Response(JSON.stringify({ ok: true, message: "no mapped machines", ...results }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

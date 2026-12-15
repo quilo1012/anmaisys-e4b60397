@@ -18,6 +18,7 @@
 
 import { normaliseSku, parseLineNo, type LineNo, type PlannedJob, type ShiftType } from "./engine.ts";
 import { getCurrentFactoryShift } from "../production/shifts.ts";
+import { isManualOnlyIntouchLine } from "../intouchLinePolicy.ts";
 
 /** One queued job as the scheduled-jobs function returns it, inside `sections[].items`. */
 export interface ScheduledJobItem {
@@ -54,6 +55,7 @@ export function queuedProduct(sku: string | null | undefined): string | null {
 export function queueRowsFromSections(sections: { line: string; items: ScheduledJobItem[] }[]): QueueRow[] {
   const out: QueueRow[] = [];
   for (const s of sections ?? []) {
+    if (isManualOnlyIntouchLine(s.line)) continue;
     (s.items ?? []).forEach((it, i) => {
       const sku = String(it.sku_code ?? "").trim();
       if (!sku || !String(s.line ?? "").trim()) return;

@@ -4,6 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { intouchMappingsForLines } from "../_shared/intouchLinePolicy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -321,10 +322,16 @@ Deno.serve(async (req) => {
       .select("intouch_machine_id, intouch_machine_name, line_id")
       .eq("active", true)
       .not("line_id", "is", null);
-    const { data: lineRows } = await admin.from("lines").select("id, name");
+    const { data: lineRows, error: lineError } = await admin.from("lines").select("id, name");
+    if (lineError) throw lineError;
+    const eligibleMaps = intouchMappingsForLines(maps ?? [], lineRows ?? []);
+    if (!eligibleMaps.length) {
+      return new Response(JSON.stringify({ sections: [], debug: [], mapped_machines: 0 }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const lineName = new Map((lineRows ?? []).map((l: any) => [l.id, l.name]));
     const byLine = new Map<string, { id: string; name: string }[]>();
-    for (const m of maps ?? []) {
+    for (const m of eligibleMaps) {
       const arr = byLine.get(m.line_id!) ?? [];
       arr.push({ id: m.intouch_machine_id, name: m.intouch_machine_name ?? "" });
       byLine.set(m.line_id!, arr);
@@ -333,7 +340,7 @@ Deno.serve(async (req) => {
     // Build list of mapped machine GUIDs — iTouching period endpoints expect
     // mapped machines in the request, and deployments vary between array body,
     // object body, query string, and per-machine report endpoints.
-    const ids = (maps ?? []).map((m: any) => m.intouch_machine_id).filter(Boolean);
+    const ids = eligibleMaps.map((m: any) => m.intouch_machine_id).filter(Boolean);
     const idsBody = JSON.stringify(ids);
     const objectBodies = [
       { Idents: ids },
@@ -462,7 +469,7 @@ Deno.serve(async (req) => {
 
     const debugBlock = {
       endpoints: debug,
-      mapped_machines: (maps ?? []).length,
+      mapped_machines: eligibleMaps.length,
       mapped_machine_ids: ids,
       machine_keys_seen: Array.from(machineKeysSeen).slice(0, 200),
     };
@@ -471,7 +478,7 @@ Deno.serve(async (req) => {
       sections, count: sections.length,
       total_skus: sections.reduce((a, s) => a + s.items.length, 0),
       window: { start: startISO, end: endISO },
-      mapped_machines: (maps ?? []).length,
+      mapped_machines: eligibleMaps.length,
       endpoints: debug,
       debug: debugBlock,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

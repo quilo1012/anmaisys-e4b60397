@@ -18,6 +18,7 @@ import { identifyItemSku, type SkuCatalogue } from "../production/lineSku.ts";
 import { familyFromName, isSampleProduct } from "./rates.ts";
 import { setupMinutes, type SmartTargetSession } from "./input.ts";
 import type { HistoryShift } from "./rates.ts";
+import { isManualOnlyIntouchLine } from "../intouchLinePolicy.ts";
 
 /** Whether a SKU is a sample, from its code and its name in the product list. */
 export function skuIsSample(catalogue: SkuCatalogue): (sku: string) => boolean {
@@ -146,9 +147,9 @@ export function canonicalQueueCode(catalogue: SkuCatalogue): (code: string) => s
 }
 
 /** Queue rows with their codes as the product list knows them. */
-export function canonicalQueue<T extends { sku: string }>(rows: T[], catalogue: SkuCatalogue): T[] {
+export function canonicalQueue<T extends { sku: string; line?: string }>(rows: T[], catalogue: SkuCatalogue): T[] {
   const canon = canonicalQueueCode(catalogue);
-  return rows.map((r) => ({ ...r, sku: canon(r.sku) }));
+  return rows.filter(r => !isManualOnlyIntouchLine(r.line)).map((r) => ({ ...r, sku: canon(r.sku) }));
 }
 
 /**
@@ -158,11 +159,12 @@ export function canonicalQueue<T extends { sku: string }>(rows: T[], catalogue: 
  */
 export function familyWithQueue(
   catalogue: SkuCatalogue,
-  queue: { sku: string; description?: string | null }[],
+  queue: { sku: string; line?: string; description?: string | null }[],
 ): (sku: string) => string | null {
   const fromCatalogue = skuFamily(catalogue);
   const described = new Map<string, string>();
   for (const q of queue) {
+    if (isManualOnlyIntouchLine(q.line)) continue;
     const code = String(q.sku ?? "").replace(/\s*-\s*B\d+\s*$/i, "").trim().toUpperCase();
     if (q.description && !described.has(code)) described.set(code, q.description);
   }
@@ -178,6 +180,7 @@ export function unknownQueueCodes(
   const canon = canonicalQueueCode(catalogue);
   const out = new Map<string, { line: string; code: string; description: string | null }>();
   for (const r of rows) {
+    if (isManualOnlyIntouchLine(r.line)) continue;
     const code = canon(r.sku).replace(/\s*-\s*B\d+\s*$/i, "").trim().toUpperCase();
     if (!code || catalogue.byCode.has(code.toLowerCase()) || isSample(code)) continue;
     if (familyFromName(r.description ?? null)) continue;

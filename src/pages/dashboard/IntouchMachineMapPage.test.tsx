@@ -16,7 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     functions: { invoke: state.invoke },
     from: (table: string) => ({
       select: () => ({ order: async () => ({ error: null, data: table === "intouch_machine_map" ? state.rows.map(r => ({ ...r }))
-        : table === "lines" ? [{ id: "gel", name: "Gel Packing" }] : [{ name: "Gel Machine", line_id: "gel" }] }) }),
+        : table === "lines" ? [{ id: "line-4", name: "Line 4" }, { id: "gel", name: "Gel Packing" }] : [{ name: "Gel Machine", line_id: "line-4" }] }) }),
       update: (patch: any) => {
         state.update(patch);
         return { eq: async (_key: string, id: string) => {
@@ -75,15 +75,15 @@ describe("never-reported iTouch machines", () => {
   it("confirms a line assignment and preserves the old selection on cancel", async () => {
     await openPage();
     const line = screen.getByRole("combobox", { name: "Line for Gel Packing" });
-    fireEvent.change(line, { target: { value: "gel" } });
+    fireEvent.change(line, { target: { value: "line-4" } });
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(state.update).not.toHaveBeenCalled();
     expect(line).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(state.rows[0].line_id).toBeNull();
-    fireEvent.change(line, { target: { value: "gel" } });
+    fireEvent.change(line, { target: { value: "line-4" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(state.rows[0].line_id).toBe("gel"));
+    await waitFor(() => expect(state.rows[0].line_id).toBe("line-4"));
     expect(state.update).toHaveBeenCalledTimes(1);
   });
   it("keeps confirmation open when saving fails", async () => {
@@ -111,10 +111,23 @@ describe("never-reported iTouch machines", () => {
     await openPage();
     fireEvent.click(screen.getByRole("switch", { name: "Active for Gel Packing" }));
     await waitFor(() => expect(state.rows[0].active).toBe(true));
-    fireEvent.change(screen.getByRole("combobox", { name: "Line for Gel Packing" }), { target: { value: "gel" } });
-    await waitFor(() => expect(state.rows[0].line_id).toBe("gel"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Line for Gel Packing" }), { target: { value: "line-4" } });
+    await waitFor(() => expect(state.rows[0].line_id).toBe("line-4"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
+});
+
+it("disables Gel Packing and refuses even a programmatic assignment or activation of a bad mapping", async () => {
+  state.rows[0].last_seen_at = "2026-12-15T11:00:00Z";
+  state.rows[0].line_id = "gel";
+  await openPage();
+  expect(screen.getByRole("option", { name: "Gel Packing · sem iTouch — só WOs manuais e produção do tablet" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "Line 4" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("switch", { name: "Active for Gel Packing" }));
+  expect(state.update).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("combobox", { name: "Line for Gel Packing" }), { target: { value: "gel" } });
+  expect(state.update).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });
 
 it("import inserts new machines but never reactivates or changes existing mappings, including concurrent inserts", async () => {
