@@ -1,6 +1,6 @@
 ## iTouch never-reported mapping protection (15 Dec)
-- [ ] Add confirmation before activation/line assignment, a never-reported badge, and regression tests for confirmation and insert-only discovery imports; preserve production mappings.
-- [ ] Check the guarded page and publish the app.
+- [x] Added async-safe confirmation before activation/line assignment and a never-reported badge. 13 tests pass, including cancellation, failed-save retry, safe disabling/unmapping and conflict-ignore imports preserving existing/concurrent mappings. No production data was changed.
+- [x] Browser fixtures confirm cancellation/confirmation and insert-only imports on the actual page, with a readable 390px dialog; build OK. Publication requested on 15 Dec for anpmsystem.co.uk; deployment completion is not yet confirmed.
 
 ## Leader Scorecard corrected quality gates (15 Dec)
 - [x] Replaced root-cause-dependent gates: Foreign Body never caps and retains a neutral BRC notice; Fail CCP, Wrong weight and other gates retain original occurrence-based behaviour, safety unchanged. Points attribution unchanged.
