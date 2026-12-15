@@ -1,7 +1,8 @@
 ## Leader Scorecard corrected quality gates (15 Dec)
 - [x] Replaced root-cause-dependent gates: Foreign Body never caps and retains a neutral BRC notice; Fail CCP, Wrong weight and other gates retain original occurrence-based behaviour, safety unchanged. Points attribution unchanged.
 - [x] Added superseding migration 0011 and APLICAR/VERIFY-169; applied only to the old Cloud environment. PostgreSQL tests exercise original and previously patched views, mixed FB/CCP, attribution-independent CCP/weight, safety, ranking and preserved columns. Browser fixtures confirm Foreign Body with Maintenance/Production/undefined never caps, CCP/weight with Maintenance cap at 49, and the neutral notice prints.
-- [ ] Apply the corrected migration to AN Maintenance and verify Nilton’s real November score; production access is unavailable here.
+- [x] Requested app publication on 15 Dec at the owner's request; deployment completion is not yet confirmed.
+- [ ] Apply APLICAR-169 to AN Maintenance (supersedes 168 and works without it) and verify Nilton’s real November score. On 15 Dec no production connection or access token was available; auth-session --self refused because no matching account exists. No production migration was executed and the expected ~82% remains unverified.
 
 ## RAG Weekly real SharePoint sync (13 Dec)
 - [ ] Run the 7 Dec week sync as an authorised user, review any overwrite confirmation with the owner, and verify the saved RAG figures on the page. At 15:14 the owner reported "Sincronização concluída" after clicking Sync, so that attempt completed without the previous 426. The agent still cannot drive the owner's session (`auth-session --self` reports no matching app account), and the current telemetry contains no RAG sync/read requests; a post-reload screenshot is needed to verify the displayed figures. No agent-executed production sync or overwrite confirmation has occurred.
