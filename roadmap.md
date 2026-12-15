@@ -1,7 +1,8 @@
 ## Gel Packing manual-only integration (15 Dec)
 - [x] Disabled Gel Packing with the manual-only note and refused programmatic mapping/activation. Shared policy excludes its mapped machines before poll/scheduled/sync API calls and blocks job import; Smart Target hides stored queue entries and ignores its codes/family hints without changing records.
 - [x] 82 regression tests pass, including the real handlers against an isolated client with accidentally active mappings; browser fixtures confirm the disabled option and unchanged confirmation behaviour. Build OK; no production data changed.
-- [ ] Publish the app and deploy intouch-poll, intouch-list-scheduled-jobs, intouch-sync-production, intouch-job-import and smart-target-ahead to production through the existing GitHub workflow. Earlier app publication failed; current saved site is still e0ac3ac9.
+- [x] Requested publication of b7e67226 for anpmsystem.co.uk; completion remains unconfirmed (latest publish settings still name e0ac3ac9).
+- [ ] Deploy intouch-poll, intouch-list-scheduled-jobs, intouch-sync-production, intouch-job-import and smart-target-ahead to production through the existing GitHub workflow. The GitHub connection can read the active workflow, but main still names 9745029e, so do not dispatch the older version. A bounded background check is waiting for b7e67226 to reach main; on MAIN_READY, dispatch only those five functions with the AN Maintenance project override and inspect each result. No production functions have been deployed for this correction yet.
 
 ## iTouch never-reported mapping protection (15 Dec)
 - [x] Added async-safe confirmation before activation/line assignment and a never-reported badge. 13 tests pass, including cancellation, failed-save retry, safe disabling/unmapping and conflict-ignore imports preserving existing/concurrent mappings. No production data was changed.
