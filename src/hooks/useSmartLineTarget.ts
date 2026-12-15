@@ -8,9 +8,10 @@ export { productsOffPlan } from "@/lib/smartTargetAhead";
  *
  * Read through smart_target_line_targets() (BLOCO 149), which needs
  * smarttarget.line_target and never returns the numbers of a line still held back.
- * The number is frozen: it is the one made before the shift, and it is the one measured
- * (Q40a). When the operator logs a product the plan did not have, the tablet says the
- * plan changed and keeps the number.
+ * The number made before the shift is frozen and is the one measured (Q40a). Halfway
+ * through the shift a revised number may follow, from iTouch's queue read again (BLOCO
+ * 170); the tablet then shows it first, with the earlier one beside it. When the operator
+ * logs a product the plan in force did not have, the tablet says the plan changed.
  */
 
 export interface SmartLineTarget {
@@ -23,6 +24,17 @@ export interface SmartLineTarget {
   notes: string[];
   source: "page" | "ahead";
   frozen_at: string;
+  /**
+   * The revision made halfway through the shift (BLOCO 170), from iTouch's queue as it
+   * stood then. Absent before BLOCO 170 and before the midpoint. The frozen number above
+   * stays the one measured (Q40a).
+   */
+  revised_total?: number | null;
+  revised_per_hour?: number | null;
+  revised_status?: string | null;
+  revised_jobs?: { sku: string | null; order: number | null; expected: number | null }[];
+  revised_notes?: string[];
+  revised_at?: string | null;
 }
 
 export type SmartLineTargetState =

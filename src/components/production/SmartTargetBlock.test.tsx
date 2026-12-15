@@ -44,4 +44,29 @@ describe("the Smart Target on the line tablet", () => {
     const { container } = render(<SmartTargetView state={{ kind: "not_installed" }} loggedCodes={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("halfway through, shows the revised number first and the one from before the shift beside it (BLOCO 170)", () => {
+    show(target({
+      line: 3, expected_total: 6094, jobs: [{ sku: "GREENS150AB", order: 8333, expected: 6094 }],
+      revised_total: 3550, revised_per_hour: 295.8, revised_status: "ok",
+      revised_jobs: [{ sku: "GREENS150AB", order: 398, expected: 398 }, { sku: "COLMAR", order: 22200, expected: 3152 }],
+      revised_notes: [], revised_at: "2026-12-14T12:00:40Z",
+    }), ["COLMAR"]);
+    expect(screen.getByText("3,550")).toBeInTheDocument();
+    expect(screen.getByText(/Smart Target · revised 12:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Before the shift \(05:30\): 6,094/)).toBeInTheDocument();
+    // Marine Collagen is in the revised plan, so the plan has not changed since 12:00.
+    expect(screen.queryByText(/Plan changed/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the number from before the shift when there is no revision, or one without a number", () => {
+    show(target({ revised_total: null, revised_at: "2026-12-14T12:00:40Z", revised_status: "insufficient_data" }));
+    expect(screen.getByText("5,400")).toBeInTheDocument();
+    expect(screen.queryByText(/revised/)).not.toBeInTheDocument();
+  });
+
+  it("never shows a revised number for a held-back line", () => {
+    show(target({ held_back: true, expected_total: null, jobs: [], revised_total: null, revised_at: "2026-12-14T12:00:40Z" }));
+    expect(screen.getByText(/still being measured/)).toBeInTheDocument();
+  });
 });
