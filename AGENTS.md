@@ -72,6 +72,12 @@ other.** Nothing syncs, repairs or overrides; screens show what each source hold
 disagreements included, and stop there. Decided 02/10 — see
 `claude/melhorias-workforce-2026-10-02.md`.
 
+**One exception (owner's decision, 16/12/2026): early finishes.** After a TimeMoto import,
+a plain rota day (`assigned`, no overtime ask, no half day, no `left_early_at` yet) whose
+clock-out is more than 15 minutes before the board shift's end gets `left_early_at` = the
+clock-out, with `left_early_reason` "From the TimeMoto clock" (`clockToBoard.ts`). A time a
+supervisor already typed is never overwritten, and nothing else is copied either way.
+
 ## Database objects the app reads must exist in a migration
 
 Applying a view or function straight to production through MCP, without writing the
