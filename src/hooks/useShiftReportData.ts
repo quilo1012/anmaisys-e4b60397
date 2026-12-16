@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { shiftWindow, type ShiftType } from "@/lib/smartTargetEngine";
 import { reportRefreshMs, type DowntimeRow, type StatusRow } from "@/lib/shiftReport";
+import type { ShiftReviewRow } from "@/lib/shiftReview";
 
 /** Everything the shift report reads beyond the forecast: stops, the machine's log, the RAG plan. */
 export function useShiftReportData(date: string, shift: ShiftType) {
@@ -14,7 +15,7 @@ export function useShiftReportData(date: string, shift: ShiftType) {
     // Coming back to the tab is no reason to read eighteen hours of log for a closed shift.
     refetchOnWindowFocus: refreshMs !== false,
     queryFn: async () => {
-      const [downtimes, status, rag, comments, leaders] = await Promise.all([
+      const [downtimes, status, rag, comments, leaders, review] = await Promise.all([
         fetchAllRows<DowntimeRow & { id: string }>(
           supabase.from("production_downtimes").select("id, line, shift, reason, category, duration_minutes")
             .or(`downtime_date.eq.${date},and(downtime_date.is.null,occurred_date.eq.${date})`)
@@ -33,6 +34,9 @@ export function useShiftReportData(date: string, shift: ShiftType) {
         supabase.from("rag_weekly_entries").select("line, plan_qty").eq("entry_date", date).eq("shift", shift),
         supabase.from("rag_weekly_comments").select("line, comment").eq("entry_date", date),
         supabase.from("production_sessions").select("line, leader_name").eq("session_date", date).eq("shift", shift),
+        // The adjusted target (BLOCO 173). Before it is applied the call fails: no review then.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any).rpc("smart_target_shift_review", { p_date: date, p_shift: shift }),
       ]);
       return {
         downtimes,
@@ -40,6 +44,7 @@ export function useShiftReportData(date: string, shift: ShiftType) {
         rag: rag.data ?? [],
         comments: comments.data ?? [],
         leaders: leaders.data ?? [],
+        review: (review?.error ? [] : (review?.data ?? [])) as ShiftReviewRow[],
       };
     },
   });

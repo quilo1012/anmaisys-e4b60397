@@ -7,6 +7,7 @@
  * logged a whole shift's 7,811 against 15:35 to 17:30.
  */
 
+import type { ShiftReviewSummary } from "@/lib/shiftReview";
 import { ENGINE_VERSION } from "@/lib/smartTargetEngine";
 import { productsOffPlan } from "@/lib/smartTargetAhead";
 import { queuedProduct } from "@/lib/smartTargetQueue";
@@ -210,6 +211,8 @@ export interface LineReportInput {
   grossMinutes: number;
   leader: string | null;
   comment: string | null;
+  /** The adjusted target, once the shift is over (BLOCO 173). */
+  review?: ShiftReviewSummary | null;
 }
 
 export interface LineReport extends LineReportInput {
