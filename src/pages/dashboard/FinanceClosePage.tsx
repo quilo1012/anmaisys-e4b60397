@@ -24,7 +24,7 @@ import {
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/exportCsv";
 import { exportClosePdf, exportCloseExcel, buildCloseWorkbook, downloadCloseExcel, type CloseExportInput } from "@/lib/financeCloseExports";
-import { CLOSE_COLUMNS, closeBandSpans, closeTotalValues, pickPrintColumns, printOrientation } from "@/lib/financeCloseColumns";
+import { CLOSE_COLUMNS, carryColumnChoice, closeBandSpans, closeTotalValues, pickPrintColumns, printOrientation } from "@/lib/financeCloseColumns";
 import { ClosePrintSettings, ClosePrintTable, usePrintColumnKeys } from "@/components/workforce/FinanceClosePrint";
 import { OvertimePanel } from "@/components/workforce/OvertimePanel";
 import { useEmployees, useOvertimeEntries } from "@/hooks/useWorkforce";
@@ -33,7 +33,7 @@ import {
   buildClose, closeTotals, closeToCsvRows, CLOSE_HEADERS, round2,
   closeCrews, filterByCrew, crewLabel, NO_CREW,
   closeDepartments, departmentLabel, filterClose, inDepartments, NO_DEPARTMENT, countDaysAway, pickClosePeriod,
-  searchClose, closeLineOptions, NO_LINE, inClosePeriod, ukDate,
+  searchClose, closeLineOptions, NO_LINE, inClosePeriod, ukDate, negativeHoursByPerson,
   type ClosePerson, type ClosePersonInput,
 } from "@/lib/financeClose";
 import { plannedBoardDates, periodElapsedTo } from "@/lib/shiftBalance";
@@ -294,6 +294,13 @@ export default function FinanceClosePage() {
       // twice as an absence, over eighty-two people. `countDaysAway` keys on the day, so
       // the clocks answer for a day they recorded and the mark answers for a day they
       // did not.
+      // What the short hours were, per person: all of them, and those of sick and
+      // unpaid days. Read from the same clock rows as the balance.
+      for (const [id, h] of negativeHoursByPerson((clocked.data ?? []) as any[])) {
+        const p = byId.get(id); if (!p) continue;
+        p.sickHours = h.sickHours; p.unpaidHours = h.unpaidHours; p.negativeHours = h.negativeHours;
+      }
+
       for (const [id, c] of countDaysAway(
         (clocked.data ?? []) as any[], (manual.data ?? []) as any[],
       )) {
@@ -530,19 +537,21 @@ export default function FinanceClosePage() {
   // print settings, so hiding a column on screen never changes what gets printed or exported.
   const [screenKeys, setScreenKeys] = useState<string[]>(() => {
     try {
-      const current = window.localStorage.getItem("finance-close.screen-columns.v2");
-      const raw = current ?? window.localStorage.getItem("finance-close.screen-columns.v1");
+      const current = window.localStorage.getItem("finance-close.screen-columns.v3");
+      const raw = current
+        ?? window.localStorage.getItem("finance-close.screen-columns.v2")
+        ?? window.localStorage.getItem("finance-close.screen-columns.v1");
       const saved = raw ? JSON.parse(raw) : null;
       if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) {
-        // An older saved choice predates Comments: include the new column once, then
-        // respect whatever this browser chooses under the v2 key from then on.
-        return !current && !saved.includes("comment") ? [...saved, "comment"] : saved;
+        // An older saved choice predates the newer columns: include them once, then
+        // respect whatever this browser chooses under the v3 key from then on.
+        return current ? saved : carryColumnChoice(saved);
       }
     } catch { /* storage blocked: show everything */ }
     return CLOSE_COLUMNS.map((c) => c.key);
   });
   useEffect(() => {
-    try { window.localStorage.setItem("finance-close.screen-columns.v2", JSON.stringify(screenKeys)); } catch { /* ignore */ }
+    try { window.localStorage.setItem("finance-close.screen-columns.v3", JSON.stringify(screenKeys)); } catch { /* ignore */ }
   }, [screenKeys]);
   const screenSet = useMemo(() => new Set(screenKeys), [screenKeys]);
   const show = (key: string) => screenSet.has(key);
@@ -1093,6 +1102,11 @@ export default function FinanceClosePage() {
                         {show("overtimeHours") && (<TableCell className="text-right font-figure font-semibold tabular-nums">
                           {num(r.overtimeHours)}
                         </TableCell>)}
+                        {show("negativeHours") && (<TableCell className={`text-right font-figure tabular-nums ${
+                          (r.negativeHours ?? 0) > 0 ? "text-destructive-strong" : "text-muted-foreground"}`}
+                          title="Every short hour of the period, day by day — sickness, unpaid and short days — before the days over are set against them">
+                          {r.negativeHours ? `-${r.negativeHours.toFixed(2)}` : "—"}
+                        </TableCell>)}
                         {show("owedHours") && (<TableCell className={`text-right font-figure tabular-nums ${
                           (r.owedHours ?? 0) > 0 ? "text-destructive-strong" : "text-muted-foreground"}`}>
                           {r.owedHours ? `-${r.owedHours.toFixed(2)}` : "—"}
@@ -1108,6 +1122,14 @@ export default function FinanceClosePage() {
                         {show("holiday") && (<TableCell className="text-right font-figure tabular-nums">{r.holiday || "—"}</TableCell>)}
                         {show("unpaid") && (<TableCell className="text-right font-figure tabular-nums">{r.unpaid || "—"}</TableCell>)}
                         {show("otherAbsence") && (<TableCell className="text-right font-figure tabular-nums">{r.otherAbsence || "—"}</TableCell>)}
+                        {show("sickHours") && (<TableCell className="border-l text-right font-figure tabular-nums"
+                          title="Hours the clocks took off for sickness days (TimeMoto credits 1 h of each)">
+                          {r.sickHours ? r.sickHours.toFixed(2) : "—"}
+                        </TableCell>)}
+                        {show("unpaidHours") && (<TableCell className="text-right font-figure tabular-nums"
+                          title="Hours of unpaid leave (11 of a 12 h shift, 7 of an 8 h one)">
+                          {r.unpaidHours ? r.unpaidHours.toFixed(2) : "—"}
+                        </TableCell>)}
                         {/* Hours, where every column beside it is days — a day cut
                             short is not a day off, and rounding it to one would say
                             Elias Soares had a whole day away when he worked two hours

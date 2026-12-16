@@ -21,7 +21,7 @@
 
 import { ukDate, type ClosePerson } from "@/lib/financeClose";
 
-export type CloseBand = "who" | "shifts" | "clockedHours" | "daysAway" | "boardHours";
+export type CloseBand = "who" | "shifts" | "clockedHours" | "daysAway" | "absenceHours" | "boardHours";
 
 /** What each band is called above the column names. `null` for the naming columns. */
 export const BAND_LABELS: Record<CloseBand, string | null> = {
@@ -29,6 +29,7 @@ export const BAND_LABELS: Record<CloseBand, string | null> = {
   shifts: "Shifts · from the board",
   clockedHours: "Hours · from the clocks",
   daysAway: "Days away",
+  absenceHours: "Hours away · from the clocks",
   boardHours: "Hours · from the board",
 };
 
@@ -104,6 +105,9 @@ export const CLOSE_COLUMNS: CloseColumn[] = [
   { key: "clockedOtHours", header: "Period", band: "clockedHours", align: "right", value: (r) => r.clockedOtHours, mm: 13, wch: 10 },
   { key: "closingHours", header: "Closing bank", band: "clockedHours", align: "right", value: (r) => r.closingHours, mm: 15, wch: 13 },
   { key: "overtimeHours", header: "Overtime", band: "clockedHours", align: "right", value: (r) => r.overtimeHours, mm: 14, wch: 11 },
+  // Every short hour of the period, day by day, before the days over are set against
+  // them. Beside "Deducted", which is the net, so the two can be read together.
+  { key: "negativeHours", header: "Negative", band: "clockedHours", align: "right", value: (r) => r.negativeHours ?? 0, mm: 14, wch: 11, dashWhenZero: true, showNegative: true },
   { key: "owedHours", header: "Deducted", band: "clockedHours", align: "right", value: (r) => r.owedHours, mm: 14, wch: 11, dashWhenZero: true, showNegative: true },
   { key: "payrollOtHours", header: "Payroll OT", band: "clockedHours", align: "right", value: (r) => r.payrollOtHours, mm: 14, wch: 11 },
   { key: "deltaHours", header: "Δ", band: "clockedHours", align: "right", value: (r) => r.deltaHours, mm: 11, wch: 9 },
@@ -117,8 +121,16 @@ export const CLOSE_COLUMNS: CloseColumn[] = [
   // so a day away of that kind was on no printed page at all.
   { key: "otherAbsence", header: "Other", band: "daysAway", align: "right", value: (r) => r.otherAbsence, mm: 11, wch: 8, dashWhenZero: true },
 
+  // What the sick and unpaid days above cost in hours: TimeMoto credits one hour of the
+  // day and leaves the rest short (11 of 12, 7 of 8).
+  { key: "sickHours", header: "Sick (h)", band: "absenceHours", align: "right", value: (r) => r.sickHours ?? 0, mm: 12, wch: 10, dashWhenZero: true },
+  { key: "unpaidHours", header: "Unpaid (h)", band: "absenceHours", align: "right", value: (r) => r.unpaidHours ?? 0, mm: 13, wch: 11, dashWhenZero: true },
+
   { key: "partDayHours", header: "Part day (h)", band: "boardHours", align: "right", value: (r) => r.partDayHours, mm: 14, wch: 12, dashWhenZero: true },
 ];
+
+/** The bands whose figures are hours, printed with two decimals. */
+export const HOUR_BANDS: ReadonlySet<CloseBand> = new Set(["clockedHours", "boardHours", "absenceHours"]);
 
 export interface CloseBandSpan {
   band: CloseBand;
@@ -183,7 +195,7 @@ export function closeDisplayValues(
     // The shift balance is the one figure whose sign is the answer: "+2" and "2" read
     // differently to somebody deciding whether to pay.
     if (c.key === "shiftBalance") return v > 0 ? `+${v}` : String(v);
-    return Number.isInteger(v) && c.band !== "clockedHours" && c.band !== "boardHours"
+    return Number.isInteger(v) && !HOUR_BANDS.has(c.band)
       ? String(v)
       : v.toFixed(2);
   });
@@ -215,13 +227,25 @@ export function closeTotalValues(
     if (c.key === "shiftBalance") return sum > 0 ? `+${sum}` : String(sum);
     if (sum === 0 && c.dashWhenZero) return "—";
     if (c.showNegative && sum > 0) return `-${sum.toFixed(2)}`;
-    return Number.isInteger(sum) && c.band !== "clockedHours" && c.band !== "boardHours"
+    return Number.isInteger(sum) && !HOUR_BANDS.has(c.band)
       ? String(sum)
       : sum.toFixed(2);
   });
 }
 
 /* ─── What goes on paper ──────────────────────────────────────────────────── */
+
+/**
+ * Columns added after a browser may have saved its own choice. A choice read from an
+ * older storage key gets these once; anything removed after that stays removed, because
+ * the new key then holds the choice as it was made.
+ */
+export const COLUMNS_ADDED_SINCE_SAVED_CHOICE = ["comment", "startedOn", "leftOn", "negativeHours", "sickHours", "unpaidHours"];
+
+/** An older saved column choice, with the columns added since then included once. */
+export function carryColumnChoice(saved: string[]): string[] {
+  return [...saved, ...COLUMNS_ADDED_SINCE_SAVED_CHOICE.filter((k) => !saved.includes(k))];
+}
 
 /** The columns printed when nobody has chosen. */
 export const DEFAULT_PRINT_KEYS: string[] = CLOSE_COLUMNS.filter((c) => !c.printOff).map((c) => c.key);

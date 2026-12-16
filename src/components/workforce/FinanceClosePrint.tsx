@@ -19,14 +19,14 @@ import { Label } from "@/components/ui/label";
 import type { ClosePerson } from "@/lib/financeClose";
 import {
   ALL_PRINT_KEYS, BAND_LABELS, CLOSE_COLUMNS, DEFAULT_PRINT_KEYS, MIN_PRINT_KEYS,
-  closeBandSpans, closeDisplayValues, closeTotalValues, pickPrintColumns, printOrientation,
+  carryColumnChoice, closeBandSpans, closeDisplayValues, closeTotalValues, pickPrintColumns, printOrientation,
   type CloseBand, type CloseColumn,
 } from "@/lib/financeCloseColumns";
 
 /* ─── The choice, remembered per browser ─────────────────────────────────── */
 
-const STORAGE_KEY = "finance-close.print-columns.v2";
-const LEGACY_STORAGE_KEY = "finance-close.print-columns.v1";
+const STORAGE_KEY = "finance-close.print-columns.v3";
+const LEGACY_STORAGE_KEYS = ["finance-close.print-columns.v2", "finance-close.print-columns.v1"];
 
 /**
  * Which columns go on paper, kept in this browser between visits.
@@ -38,12 +38,12 @@ export function usePrintColumnKeys() {
   const [keys, setKeys] = useState<string[]>(() => {
     try {
       const current = window.localStorage.getItem(STORAGE_KEY);
-      const raw = current ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      const raw = current ?? LEGACY_STORAGE_KEYS.map((k) => window.localStorage.getItem(k)).find((v) => v != null) ?? null;
       const saved = raw ? JSON.parse(raw) : null;
       if (Array.isArray(saved) && saved.every((k) => typeof k === "string")) {
-        // Carry an older choice forward and add Comments once. A later deliberate
-        // removal is stored under v2 and must stay removed on the next visit.
-        return !current && !saved.includes("comment") ? [...saved, "comment"] : saved;
+        // Carry an older choice forward and add the newer columns once. A later
+        // deliberate removal is stored under v3 and must stay removed on the next visit.
+        return current ? saved : carryColumnChoice(saved);
       }
     } catch { /* storage blocked: fall through to the defaults */ }
     return DEFAULT_PRINT_KEYS;

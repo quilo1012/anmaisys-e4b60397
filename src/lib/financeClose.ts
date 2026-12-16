@@ -46,7 +46,7 @@
  */
 
 import { expectedShifts } from "@/lib/shiftBalance";
-import { splitAbsences } from "@/lib/absenceKind";
+import { absenceKind, splitAbsences } from "@/lib/absenceKind";
 
 export interface ClosePersonInput {
   employeeId: string;
@@ -122,6 +122,20 @@ export interface ClosePersonInput {
    * as unpaid hours, which is what they are.
    */
   partDayHours: number;
+  /**
+   * Hours the clocks took off for sickness days in the period, as a positive number.
+   * TimeMoto credits one hour of a sick day and leaves the rest short — a 12-hour shift
+   * reads −11 — so this is what the days in the "Sick" column cost in hours.
+   */
+  sickHours?: number;
+  /** The same for unpaid leave: 11 of a 12-hour shift, 7 of an 8-hour one. */
+  unpaidHours?: number;
+  /**
+   * Every short hour in the period, added up day by day: sickness, unpaid leave and
+   * days somebody worked less than the rota. Not netted against the days over, which is
+   * the difference from "Deducted".
+   */
+  negativeHours?: number;
 
   /* ---- The board's answer, carried in the same row as the clocks' answer ----
    *
@@ -608,6 +622,9 @@ export function closeToCsvRows(rows: ClosePerson[]): (string | number)[][] {
     r.comment ?? "",
     r.leftOn ? ukDate(r.leftOn) : "",
     r.startedOn ? ukDate(r.startedOn) : "",
+    r.sickHours ?? 0,
+    r.unpaidHours ?? 0,
+    r.negativeHours ?? 0,
   ]);
 }
 
@@ -619,6 +636,7 @@ export const CLOSE_HEADERS = [
   "Payroll OT (h)", "Delta (h)",
   "Days present", "Sick", "Holiday", "Unpaid", "Other absence", "Part day (h)",
   "Employee no.", "Line", "Comments", "Left on", "Started on",
+  "Sick (h)", "Unpaid (h)", "Negative (h)",
 ];
 
 /** Days present and days away, per employee. */
@@ -647,6 +665,39 @@ export interface DaysCounted {
  * counted, which is exactly what adding them did; one of them has to be the answer, and
  * it is not the recollection.
  */
+/**
+ * The short hours in a period, per person: all of them, and those of sickness and
+ * unpaid leave days on their own.
+ *
+ * Read off each day's clocked balance. Positive days are left out, so this is the gross
+ * shortfall and not the net balance — a person 11 hours down on a sick day and 4 up on
+ * Saturday is 11 negative hours here and 7 deducted in the close.
+ */
+export function negativeHoursByPerson(
+  clocked: ReadonlyArray<{ employee_id: string; balance_minutes: number | null; absence_name: string | null }>,
+): Map<string, { sickHours: number; unpaidHours: number; negativeHours: number }> {
+  const out = new Map<string, { sickHours: number; unpaidHours: number; negativeHours: number }>();
+  for (const d of clocked) {
+    const b = d.balance_minutes ?? 0;
+    if (b >= 0) continue;
+    const h = -b / 60;
+    const c = out.get(d.employee_id) ?? { sickHours: 0, unpaidHours: 0, negativeHours: 0 };
+    c.negativeHours += h;
+    if (d.absence_name) {
+      const kind = absenceKind(d.absence_name);
+      if (kind === "sick") c.sickHours += h;
+      else if (kind === "unpaid") c.unpaidHours += h;
+    }
+    out.set(d.employee_id, c);
+  }
+  for (const c of out.values()) {
+    c.sickHours = round2(c.sickHours);
+    c.unpaidHours = round2(c.unpaidHours);
+    c.negativeHours = round2(c.negativeHours);
+  }
+  return out;
+}
+
 export function countDaysAway(
   clocked: ReadonlyArray<{
     employee_id: string; on_date: string;
