@@ -1,27 +1,63 @@
 /**
- * The Production dashboard: production only — output against plan per line and per
- * day, lost time and quality — and no staffing or overtime (owner's decision, 16/12/2026).
+ * The Production dashboard: the board's own figures, each section behind the action of
+ * the screen it comes from, and every card opening the records it counted.
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 vi.mock("@/components/DashboardLayout", () => ({
   DashboardLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("@/lib/operationalShift", () => ({
+  currentShift: () => ({ operationalDate: "2026-10-14", shift: "Day" }),
+}));
 
 const state = vi.hoisted(() => ({
   role: "admin" as string,
-  error: null as Error | null,
-  calls: 0,
+  allocError: null as Error | null,
+  calls: { allocations: 0, overtime: 0, report: 0 },
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, user: { id: "u" } }) }));
+
+const areas = [
+  { id: "l1", name: "Line 1", kind: "production", section: "", department: null, sort_order: 1, active: true },
+  { id: "wh", name: "Warehouse", kind: "support", section: "", department: null, sort_order: 2, active: true },
+];
+const alloc = (employee_id: string, status: string, area_id: string | null = null) =>
+  ({ id: employee_id, on_date: "2026-10-14", shift: "Day", employee_id, area_id, status });
+
+vi.mock("@/hooks/useHeadcount", () => ({
+  useHeadcountAreas: () => ({ data: areas, isLoading: false }),
+  useShiftRoster: (shift: string) => ({
+    data: shift === "Day" ? ["a", "b", "c", "d", "e"].map((id) => ({ id })) : [{ id: "n1" }],
+    boardById: new Map(["a", "b", "c", "d", "e", "f", "n1"].map((id) => [id, { id }])),
+    isLoading: false,
+  }),
+  useAllocations: (_d: string, shift: string) => {
+    state.calls.allocations += 1;
+    return {
+      data: shift === "Day" ? [alloc("a", "assigned", "l1"), alloc("b", "assigned", "wh"), alloc("c", "sick"), alloc("f", "overtime", "l1")] : [alloc("n1", "assigned", "l1")],
+      isLoading: false,
+      error: state.allocError,
+    };
+  },
+  useBoardTrend: () => ({ data: { rows: [], drawableOn: () => true }, isLoading: false, error: null, refetch: vi.fn() }),
+}));
+vi.mock("@/hooks/useOvertimeRequests", () => ({
+  useOvertimeRequestsBetween: () => {
+    state.calls.overtime += 1;
+    return { data: [], isLoading: false, error: null, refetch: vi.fn() };
+  },
+  useOvertimeResponsesFor: () => ({ data: [], isLoading: false, error: null }),
+  useOvertimeOutcomesFor: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/useReportSummary", () => ({
   useReportSummary: () => {
-    state.calls += 1;
+    state.calls.report += 1;
     return {
       data: {
         production: {
@@ -30,77 +66,105 @@ vi.mock("@/hooks/useReportSummary", () => ({
             { line: "Line 1", plan: 600, actual: 600, downtimeMin: 0 },
             { line: "Line 2", plan: 400, actual: 300, downtimeMin: 95 },
           ],
-          byDay: [{ date: "2026-12-14", plan: 500, actual: 450 }, { date: "2026-12-15", plan: 500, actual: 450 }],
+          byDay: [{ date: "2026-10-13", plan: 500, actual: 450 }, { date: "2026-10-14", plan: 500, actual: 450 }],
         },
         downtime: { minutes: 95, stops: 3, worstLine: "Line 2", worstMinutes: 95 },
         maintenance: { raised: 0, closed: 0, avgResponseMin: null, avgRepairMin: null },
         quality: { total: 2, open: 1, critical: 0 },
       },
-      isLoading: false, error: state.error, refetch: vi.fn(),
+      isLoading: false, error: null, refetch: vi.fn(),
     };
   },
 }));
 
 import ProductionDashboardPage from "@/pages/dashboard/ProductionDashboardPage";
 
+function Where() {
+  const l = useLocation();
+  return <div data-testid="where">{l.pathname + l.search}</div>;
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><ProductionDashboardPage /></MemoryRouter>
+      <MemoryRouter initialEntries={["/dashboard/departments/production"]}>
+        <Routes>
+          <Route path="/dashboard/departments/production" element={<ProductionDashboardPage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-beforeEach(() => { state.role = "admin"; state.error = null; state.calls = 0; });
+beforeEach(() => {
+  state.role = "admin";
+  state.allocError = null;
+  state.calls = { allocations: 0, overtime: 0, report: 0 };
+});
 
 describe("Production dashboard", () => {
-  it("opens on made against plan for the period", () => {
+  it("adds the board up by the board's rules, both shifts", () => {
     renderPage();
-    expect(screen.getByRole("heading", { name: /Made 900 units of 1,000 planned/ })).toBeInTheDocument();
-    const hero = screen.getByRole("region", { name: /Made 900 units/ });
+    const staffing = screen.getByRole("region", { name: /Staffing/ });
+    // Day: a, b working; f on overtime on Line 1; c sick; d, e due in with no row.
+    // Night: n1 working. Overtime on a line is in production, as on the board.
+    expect(staffing).toHaveTextContent(/of 6 due in are working/);
+    expect(staffing).toHaveTextContent("in production: 3 on lines, 1 support");
+    expect(staffing).toHaveTextContent("Away 1: 1 sick, 0 holiday, 0 unpaid");
+    expect(staffing).toHaveTextContent("Not placed 2");
+  });
+
+  it("opens the board on the day it counted", () => {
+    renderPage();
+    fireEvent.click(within(screen.getByRole("region", { name: /Staffing/ })).getByRole("link", { name: "Place the 2 on the board" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/dashboard/headcount?date=2026-10-14&shift=Split");
+  });
+
+  it("keeps staffing and output, and has no overtime section", () => {
+    renderPage();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Staffing/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /In the period/ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Overtime/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Output/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Go to" })).toBeInTheDocument();
+    expect(state.calls.overtime).toBe(0);
+  });
+
+  it("shows output against plan from RAG Weekly, per line", () => {
+    renderPage();
+    const hero = screen.getByRole("region", { name: /Made 900 units of 1,000 planned/ });
     expect(within(hero).getByText("90%")).toBeInTheDocument();
     expect(hero).toHaveTextContent("100 short of plan");
-  });
-
-  it("draws every line against its plan with the time it lost", () => {
-    renderPage();
-    const lines = screen.getByRole("region", { name: "Lines against plan" });
-    const row2 = within(lines).getByRole("row", { name: /Line 2/ });
-    expect(row2).toHaveTextContent("300");
+    const row2 = within(screen.getByRole("region", { name: "Lines against plan" })).getByRole("row", { name: /Line 2/ });
     expect(row2).toHaveTextContent("75%");
     expect(row2).toHaveTextContent("1 h 35 min");
-    expect(within(lines).getByRole("row", { name: /Line 1/ })).toHaveTextContent("100%");
   });
 
-  it("shows lost time and quality, and the days", () => {
+  it("does not read the board for a role that cannot open it", () => {
+    state.role = "manager"; // rag.view, not headcount.view
     renderPage();
-    expect(screen.getByRole("link", { name: /Downtime 1 h 35 min 3 stops/ })).toHaveAttribute("href", "/dashboard/downtime");
-    expect(screen.getByText("1 open")).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Units made against plan per day" }).children).toHaveLength(2);
+    expect(screen.getByText(/Staffing is not shown/)).toBeInTheDocument();
+    expect(state.calls.allocations).toBe(0);
+    expect(state.calls.report).toBeGreaterThan(0);
+    const shortcuts = screen.getByRole("navigation", { name: "Quick actions" });
+    expect(within(shortcuts).queryByRole("link", { name: "Board" })).not.toBeInTheDocument();
+    expect(within(shortcuts).getByRole("link", { name: "RAG Weekly" })).toHaveAttribute("href", "/dashboard/rag-weekly");
   });
 
-  it("carries no staffing or overtime", () => {
+  it("reads nothing it may not show", () => {
+    state.role = "employee";
     renderPage();
-    expect(screen.queryByText(/Staffing/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Overtime/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/due in are working/)).not.toBeInTheDocument();
-    const go = screen.getByRole("region", { name: "Go to" });
-    expect(within(go).queryByRole("link", { name: "Board" })).not.toBeInTheDocument();
-    expect(within(go).getByRole("link", { name: "RAG Weekly" })).toHaveAttribute("href", "/dashboard/rag-weekly");
-  });
-
-  it("reads nothing for a role that may not see output", () => {
-    state.role = "operator";
-    renderPage();
-    expect(state.calls).toBe(0);
+    expect(state.calls).toEqual({ allocations: 0, overtime: 0, report: 0 });
     expect(screen.getByText(/Output against plan is not shown/)).toBeInTheDocument();
   });
 
   it("says a failed read failed, instead of drawing zeros", () => {
-    state.error = new Error("boom");
+    state.allocError = new Error("network");
     renderPage();
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByText(/Made 900/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: /Staffing/ })).getByRole("alert"))
+      .toHaveTextContent(/not zero — they are missing/);
   });
 });
