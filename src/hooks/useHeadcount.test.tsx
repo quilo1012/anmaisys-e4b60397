@@ -209,3 +209,14 @@ describe("useUpdateEmployee", () => {
     expect(history()).toHaveLength(0);
   });
 });
+
+describe("notStartedOn", () => {
+  it("keeps a starter off the board before their first day, and on it from that day", async () => {
+    const { notStartedOn } = await import("./useHeadcount");
+    expect(notStartedOn({ started_on: "2026-12-17" }, "2026-12-14")).toBe(true);
+    expect(notStartedOn({ started_on: "2026-12-17" }, "2026-12-17")).toBe(false);
+    expect(notStartedOn({ started_on: "2026-12-17" }, "2026-12-18")).toBe(false);
+    expect(notStartedOn({ started_on: null }, "2026-12-14")).toBe(false);
+    expect(notStartedOn({}, "2026-12-14")).toBe(false);
+  });
+});
