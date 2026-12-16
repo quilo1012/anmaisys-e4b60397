@@ -14,6 +14,20 @@
  * - only with both clock times, the clock-out after the clock-in inside the shift.
  */
 
+/**
+ * Who the board is corrected for: the Weekend crew in Production, Lab and Office
+ * (owner's decision, 16/12/2026). Everybody else's board stays exactly as typed.
+ */
+export const SYNC_CREW = "Weekend";
+export const SYNC_DEPARTMENTS = ["Production", "Lab", "Office"];
+
+/** Whether an employee's board follows the clock. */
+export function followsClock(e: { shift_group?: string | null; department?: string | null }): boolean {
+  const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
+  return norm(e.shift_group) === SYNC_CREW.toLowerCase()
+    && SYNC_DEPARTMENTS.some((d) => d.toLowerCase() === norm(e.department));
+}
+
 /** Minutes before the booked end that still count as a full day. */
 export const TOLERANCE_MIN = 15;
 

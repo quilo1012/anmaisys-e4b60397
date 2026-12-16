@@ -27,7 +27,7 @@ import { currentShift } from "@/lib/operationalShift";
 import { ReadFailed } from "@/components/workforce/ReadFailed";
 import { ClockCoverageNote } from "@/components/workforce/ClockCoverageNote";
 import { ClockReconciliation } from "@/components/workforce/ClockReconciliation";
-import { earlyFinishesFromClock, type BoardDay } from "@/lib/clockToBoard";
+import { earlyFinishesFromClock, followsClock, type BoardDay } from "@/lib/clockToBoard";
 import { parseTimeMotoWorkbook, dropDaysNotWorkedYet, matchNames, mergeClockRowsPerDay, settlementsFor, type TimeMotoParse } from "@/lib/timeMotoSheet";
 import { saveSettlement } from "@/lib/saveSettlement";
 import { splitAbsences } from "@/lib/absenceKind";
@@ -86,9 +86,19 @@ async function markEarlyFinishesOnBoard(
 ): Promise<number> {
   if (rows.length === 0) return 0;
   const dates = rows.map((r) => r.on_date).sort();
-  const ids = [...new Set(rows.map((r) => r.employee_id))];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same untyped client as the rest of this page
   const db = supabase as any;
+  // Only the Weekend crew in Production, Lab and Office (owner's decision, 16/12/2026).
+  const allIds = [...new Set(rows.map((r) => r.employee_id))];
+  const ids: string[] = [];
+  for (let i = 0; i < allIds.length; i += 200) {
+    const { data, error } = await db.from("employees").select("id, shift_group, department").in("id", allIds.slice(i, i + 200));
+    if (error) throw error;
+    for (const e of (data ?? []) as { id: string; shift_group: string | null; department: string | null }[]) {
+      if (followsClock(e)) ids.push(e.id);
+    }
+  }
+  if (ids.length === 0) return 0;
   const board: BoardDay[] = [];
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await db.from("daily_allocations")

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { earlyFinishesFromClock, type BoardDay, type ClockDay } from "@/lib/clockToBoard";
+import { earlyFinishesFromClock, followsClock, type BoardDay, type ClockDay } from "@/lib/clockToBoard";
 
 const board = (over: Partial<BoardDay> = {}): BoardDay => ({
   id: "b1", employee_id: "e1", on_date: "2026-12-05", shift: "Day", status: "assigned", left_early_at: null, ...over,
@@ -32,6 +32,15 @@ describe("the board follows the clock on early finishes", () => {
     expect(earlyFinishesFromClock(c, [board({ overtime_request_id: "ask" })])).toEqual([]);
     expect(earlyFinishesFromClock(c, [board({ half_day: true })])).toEqual([]);
     expect(earlyFinishesFromClock(c, [board({ status: "holiday" })])).toEqual([]);
+  });
+
+  it("applies only to the Weekend crew in Production, Lab and Office", () => {
+    expect(followsClock({ shift_group: "Weekend", department: "Production" })).toBe(true);
+    expect(followsClock({ shift_group: "Weekend", department: "lab" })).toBe(true);
+    expect(followsClock({ shift_group: "Weekend", department: "Office" })).toBe(true);
+    expect(followsClock({ shift_group: "Weekend", department: "Hygiene" })).toBe(false);
+    expect(followsClock({ shift_group: "Day", department: "Production" })).toBe(false);
+    expect(followsClock({ shift_group: "Warehouse Weekend", department: "Warehouse" })).toBe(false);
   });
 
   it("needs both clock times", () => {
