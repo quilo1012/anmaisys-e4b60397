@@ -86,6 +86,9 @@ export const CLOSE_COLUMNS: CloseColumn[] = [
   // board appears here without a code change.
   // The day they left the company. Empty for current staff; a leaver stays in the close
   // for the days they worked, and this is what tells the accountant why the row is short.
+  // The first day of somebody who started during the period. Empty for everybody who
+  // was already here; tells the accountant why a new starter's row is short.
+  { key: "startedOn", header: "Started on", band: "who", align: "left", value: (r) => (r.startedOn ? ukDate(r.startedOn) : null), mm: 16, wch: 12 },
   { key: "leftOn", header: "Left on", band: "who", align: "left", value: (r) => (r.leftOn ? ukDate(r.leftOn) : null), mm: 16, wch: 12 },
   { key: "line", header: "Line", band: "who", align: "left", value: (r) => r.lineName ?? null, mm: 19, wch: 16 },
   // The CSV always carried the rota and the screen never did. Off the paper by default
@@ -169,7 +172,10 @@ export function closeDisplayValues(
   return columns.map((c) => {
     const v = c.value(r);
     // On paper the leaver is flagged beside the name, whether or not "Left on" is ticked.
-    if (c.key === "name" && r.leftOn) return `${r.name} (left ${ukDate(r.leftOn)})`;
+    if (c.key === "name" && (r.leftOn || r.startedOn)) {
+      const tags = [r.startedOn && `started ${ukDate(r.startedOn)}`, r.leftOn && `left ${ukDate(r.leftOn)}`].filter(Boolean);
+      return `${r.name} (${tags.join(", ")})`;
+    }
     if (v == null) return "—";
     if (typeof v === "string") return v || "—";
     if (v === 0 && c.dashWhenZero) return "—";

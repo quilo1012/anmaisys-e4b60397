@@ -768,8 +768,8 @@ describe("the line filter and the lines on offer", () => {
     const [row] = closeToCsvRows(buildClose(
       [person({ employeeRef: "1001", lineName: "Line 1", comment: "Checked with payroll" })], PERIOD.from, PERIOD.to,
     ));
-    expect(CLOSE_HEADERS.slice(-4)).toEqual(["Employee no.", "Line", "Comments", "Left on"]);
-    expect(row.slice(-4)).toEqual(["1001", "Line 1", "Checked with payroll", ""]);
+    expect(CLOSE_HEADERS.slice(-5)).toEqual(["Employee no.", "Line", "Comments", "Left on", "Started on"]);
+    expect(row.slice(-5)).toEqual(["1001", "Line 1", "Checked with payroll", "", ""]);
     expect(CLOSE_HEADERS[0]).toBe("Employee");
     expect(CLOSE_HEADERS[19]).toBe("Part day (h)");
   });

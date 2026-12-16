@@ -32,7 +32,7 @@ import {
   printOrientation, type CloseColumn,
 } from "@/lib/financeCloseColumns";
 import type { ClosePerson, CloseTotals } from "@/lib/financeClose";
-import { closeCrews, closeDepartments, filterByCrew, crewLabel, departmentLabel, NO_DEPARTMENT, closeLeavers, ukDate } from "@/lib/financeClose";
+import { closeCrews, closeDepartments, filterByCrew, crewLabel, departmentLabel, NO_DEPARTMENT, closeLeavers, closeStarters, ukDate } from "@/lib/financeClose";
 import { loadFinanceReportFont } from "@/lib/financeReportFont";
 
 /**
@@ -57,6 +57,31 @@ export const LEAVER_COLUMNS: { header: string; align: "left" | "right"; fmt?: st
 
 /** The leavers' tab. Present only when somebody in the close left the company. */
 export const LEAVERS_SHEET = "Leavers";
+
+/** The new starters' table: the leavers' columns, with the first day in place of the last. */
+export const STARTER_COLUMNS: typeof LEAVER_COLUMNS = LEAVER_COLUMNS.map((c) =>
+  c.header === "Left on"
+    ? { ...c, header: "Started on", value: (r: ClosePerson) => (r.startedOn ? ukDate(r.startedOn) : null) }
+    : c);
+
+/** The new starters' tab. Present only when somebody started during the period. */
+export const STARTERS_SHEET = "Starters";
+
+/** The starters' and leavers' sections, in that order, each only when it has people. */
+export function movementSections(rows: ClosePerson[]) {
+  return [
+    {
+      title: "Starters this period", sheet: STARTERS_SHEET, tab: "FF10B981", cols: STARTER_COLUMNS,
+      note: "Started during this period. Due shifts only from their first day.",
+      rows: closeStarters(rows),
+    },
+    {
+      title: "Leavers this period", sheet: LEAVERS_SHEET, tab: "FFF59E0B", cols: LEAVER_COLUMNS,
+      note: "Left the company during this period. Paid for the days worked up to the day they left.",
+      rows: closeLeavers(rows),
+    },
+  ].filter((s) => s.rows.length > 0);
+}
 
 export interface CloseExportInput {
   /** The pay period's name, e.g. "August 2026". */
@@ -230,15 +255,16 @@ export async function buildClosePdf(input: CloseExportInput): Promise<jsPDF> {
     didDrawPage: () => header(),
   });
 
-  const leavers = closeLeavers(input.rows);
-  if (leavers.length) {
+  // Who joined and who left inside the period, each in a table of their own after the
+  // register, so the accountant does not have to find them among everybody else.
+  for (const section of movementSections(input.rows)) {
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 5,
       head: [
-        [{ content: `Leavers this period (${leavers.length}) · paid for the days worked up to the day they left`, colSpan: LEAVER_COLUMNS.length }],
-        LEAVER_COLUMNS.map((c) => c.header),
+        [{ content: `${section.title} (${section.rows.length}) · ${section.note}`, colSpan: section.cols.length }],
+        section.cols.map((c) => c.header),
       ],
-      body: leavers.map((r) => LEAVER_COLUMNS.map((c) => {
+      body: section.rows.map((r) => section.cols.map((c) => {
         const v = c.value(r);
         if (v == null || v === "") return "—";
         return typeof v === "number" && c.fmt === "#,##0.00" ? v.toFixed(2) : String(v);
@@ -246,7 +272,7 @@ export async function buildClosePdf(input: CloseExportInput): Promise<jsPDF> {
       theme: "grid",
       styles: { font: "FinanceReport", fontSize: 7, cellPadding: 1.2, lineColor: CARD_BORDER, lineWidth: 0.1, overflow: "linebreak" },
       headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold" },
-      columnStyles: Object.fromEntries(LEAVER_COLUMNS.map((c, i) => [i, { halign: c.align }])),
+      columnStyles: Object.fromEntries(section.cols.map((c, i) => [i, { halign: c.align }])),
       margin: { left: M, right: M, top: HEADER_H + 4, bottom: 14 },
       rowPageBreak: "avoid", didDrawPage: header,
     });
@@ -577,6 +603,7 @@ export async function buildCloseWorkbook(
       ["Shifts over rota", t.overtimeShifts, "shifts", "0"],
       ["Shifts short", t.deficitShifts, "shifts", "0"],
       ["People", t.people, "", "0"],
+      ["Starters this period", closeStarters(input.rows).length, "people", "0"],
       ["Leavers this period", closeLeavers(input.rows).length, "people", "0"],
     ];
     figures.forEach(([label, value, unit, fmt], i) => {
@@ -616,6 +643,9 @@ export async function buildCloseWorkbook(
       ...(closeLeavers(input.rows).length
         ? ["People who left the company during the period are in the register and listed again, with the day they left, on the Leavers sheet."]
         : []),
+      ...(closeStarters(input.rows).length
+        ? ["People who started during the period are in the register and listed again, with their first day, on the Starters sheet."]
+        : []),
     ];
     for (const n of notes) {
       ws.mergeCells(r, 1, r, 4);
@@ -645,7 +675,7 @@ export async function buildCloseWorkbook(
     // Keep the exported slice exactly as shown. Never fetch another employee list.
     const groupColumns = CLOSE_COLUMNS.filter((c) =>
       ["name", "employeeRef", "shift", "department"].includes(c.key) || cols.some((chosen) => chosen.key === c.key));
-    const usedNames = new Set(["summary", REGISTER_SHEET.toLowerCase(), "by crew", BALANCES_SHEET.toLowerCase(), LEAVERS_SHEET.toLowerCase()]);
+    const usedNames = new Set(["summary", REGISTER_SHEET.toLowerCase(), "by crew", BALANCES_SHEET.toLowerCase(), LEAVERS_SHEET.toLowerCase(), STARTERS_SHEET.toLowerCase()]);
     for (const shift of closeCrews(input.rows)) {
       const crewRows = filterByCrew(input.rows, shift);
       for (const department of closeDepartments(crewRows)) {
@@ -786,42 +816,36 @@ export async function buildCloseWorkbook(
     pageSetup(ws, "portrait", footerTitle, `${headRow}:${headRow}`);
   }
 
-  // ── Leavers: who left, and what they are owed ──────────────────────────
-  // Only when somebody left: an always-empty tab reads as a broken export.
-  {
-    const leavers = closeLeavers(input.rows);
-    if (leavers.length) {
-      const ws = wb.addWorksheet(LEAVERS_SHEET, { properties: { tabColor: { argb: "FFF59E0B" } } });
-      const heads = LEAVER_COLUMNS;
-      const headRow = titleBlock(ws, heads.length, "Finance Close · Leavers", [
-        "Left the company during this period. Paid for the days worked up to the day they left.",
-        subtitle,
-      ], logoId);
-      heads.forEach((h, i) => headerCell(ws.getCell(headRow, i + 1), h.header, h.align));
-      ws.getRow(headRow).height = 22;
-      const first = headRow + 1;
-      const last = headRow + leavers.length;
-      const values = leavers.map((r) => heads.map((h) => h.value(r)));
-      values.forEach((row, ri) => row.forEach((v, ci) => {
-        const cell = ws.getCell(first + ri, ci + 1);
-        if (v !== null && v !== "") cell.value = v;
-        bodyCell(cell, ri % 2 === 1, heads[ci].align, heads[ci].fmt);
-      }));
-      const totalRow = last + 1;
-      heads.forEach((h, ci) => {
-        const cell = ws.getCell(totalRow, ci + 1);
-        if (ci === 0) cell.value = `Total · ${leavers.length} ${leavers.length === 1 ? "person" : "people"}`;
-        else if (h.align === "right") {
-          const st = subtotal(ci + 1, first, last, values.map((row) => (typeof row[ci] === "number" ? (row[ci] as number) : null)));
-          if (st) cell.value = st;
-        }
-        totalCell(cell, h.align, h.fmt);
-      });
-      ws.columns = heads.map((h) => ({ width: h.w }));
-      ws.views = [{ state: "frozen", ySplit: headRow, showGridLines: false }];
-      ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: last, column: heads.length } };
-      pageSetup(ws, "landscape", footerTitle, `${headRow}:${headRow}`);
-    }
+  // ── Starters and leavers: who joined or left, and what they are owed ───
+  // Each only when somebody is in it: an always-empty tab reads as a broken export.
+  for (const section of movementSections(input.rows)) {
+    const { rows: people, cols: heads } = section;
+    const ws = wb.addWorksheet(section.sheet, { properties: { tabColor: { argb: section.tab } } });
+    const headRow = titleBlock(ws, heads.length, `Finance Close · ${section.sheet}`, [section.note, subtitle], logoId);
+    heads.forEach((h, i) => headerCell(ws.getCell(headRow, i + 1), h.header, h.align));
+    ws.getRow(headRow).height = 22;
+    const first = headRow + 1;
+    const last = headRow + people.length;
+    const values = people.map((r) => heads.map((h) => h.value(r)));
+    values.forEach((row, ri) => row.forEach((v, ci) => {
+      const cell = ws.getCell(first + ri, ci + 1);
+      if (v !== null && v !== "") cell.value = v;
+      bodyCell(cell, ri % 2 === 1, heads[ci].align, heads[ci].fmt);
+    }));
+    const totalRow = last + 1;
+    heads.forEach((h, ci) => {
+      const cell = ws.getCell(totalRow, ci + 1);
+      if (ci === 0) cell.value = `Total · ${people.length} ${people.length === 1 ? "person" : "people"}`;
+      else if (h.align === "right") {
+        const st = subtotal(ci + 1, first, last, values.map((row) => (typeof row[ci] === "number" ? (row[ci] as number) : null)));
+        if (st) cell.value = st;
+      }
+      totalCell(cell, h.align, h.fmt);
+    });
+    ws.columns = heads.map((h) => ({ width: h.w }));
+    ws.views = [{ state: "frozen", ySplit: headRow, showGridLines: false }];
+    ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: last, column: heads.length } };
+    pageSetup(ws, "landscape", footerTitle, `${headRow}:${headRow}`);
   }
 
   // ── Payroll balances: what the office keyed ────────────────────────────

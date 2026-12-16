@@ -9,12 +9,12 @@
 import { describe, it, expect, vi } from "vitest";
 import ExcelJS from "exceljs";
 import {
-  buildClose, closeTotals, closeLeavers, closeToCsvRows, CLOSE_HEADERS, inClosePeriod,
+  buildClose, closeTotals, closeLeavers, closeStarters, closeToCsvRows, CLOSE_HEADERS, inClosePeriod,
   type ClosePersonInput,
 } from "@/lib/financeClose";
 import { CLOSE_COLUMNS, closeDisplayValues } from "@/lib/financeCloseColumns";
 import {
-  buildClosePdf, buildCloseWorkbook, LEAVERS_SHEET, REGISTER_SHEET, type CloseExportInput,
+  buildClosePdf, buildCloseWorkbook, LEAVERS_SHEET, STARTERS_SHEET, REGISTER_SHEET, type CloseExportInput,
 } from "@/lib/financeCloseExports";
 
 vi.mock("@/lib/financeReportFont", () => ({ loadFinanceReportFont: async () => undefined }));
@@ -116,5 +116,53 @@ describe("the exports", () => {
     await buildClosePdf(input());
     const heads = autoTable.mock.calls.slice(before).map((c) => JSON.stringify((c[1] as { head?: unknown }).head ?? ""));
     expect(heads.some((h) => h.includes("Leavers this period (1)"))).toBe(true);
+  });
+});
+
+describe("new starters", () => {
+  const karol = person({
+    employeeId: "ks", name: "Karol Novo", startedOn: "2026-12-11",
+    shiftsWorked: 6, daysPresent: 6,
+  });
+
+  it("are left out when they start after the period ends", () => {
+    expect(inClosePeriod({ active: true, started_on: "2026-12-28" }, FROM, TO)).toBe(false);
+    expect(inClosePeriod({ active: true, started_on: "2026-12-11" }, FROM, TO)).toBe(true);
+  });
+
+  it("are due shifts only from their first day", () => {
+    const [k] = buildClose([karol], FROM, TO);
+    // Fri–Mon from Fri 11/12 to Sun 27/12: three Fri–Sun weekends plus Mon 14/12 and 21/12.
+    expect(k.shiftsDue).toBe(11);
+    const [always] = buildClose([{ ...karol, startedOn: null }], FROM, TO);
+    expect(always.shiftsDue!).toBeGreaterThan(k.shiftsDue!);
+  });
+
+  it("carry their first day to the CSV, the name tag and the Started on column", () => {
+    const [k] = buildClose([karol], FROM, TO);
+    expect(closeToCsvRows([k])[0][CLOSE_HEADERS.indexOf("Started on")]).toBe("11/12/2026");
+    const shown = closeDisplayValues(k, CLOSE_COLUMNS);
+    expect(shown[0]).toBe("Karol Novo (started 11/12/2026)");
+    expect(shown[CLOSE_COLUMNS.findIndex((c) => c.key === "startedOn")]).toBe("11/12/2026");
+    expect(closeStarters(buildClose([person(), karol, nelson], FROM, TO)).map((r) => r.name)).toEqual(["Karol Novo"]);
+  });
+
+  it("get a Starters sheet beside the Leavers sheet", async () => {
+    const rows = buildClose([person(), karol, nelson], FROM, TO);
+    const totals = closeTotals(rows);
+    const built = await buildCloseWorkbook({
+      periodName: "December 2026", from: FROM, to: TO, scope: "",
+      rows, totals, byCrew: [{ crew: "Weekend", totals }], fileBase: "close",
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await built.xlsx.writeBuffer());
+    const firstCol = (name: string) => {
+      const out: string[] = [];
+      wb.getWorksheet(name)!.eachRow((row) => { const v = row.getCell(1).value; if (typeof v === "string") out.push(v); });
+      return out;
+    };
+    expect(firstCol(STARTERS_SHEET)).toContain("Karol Novo");
+    expect(firstCol(STARTERS_SHEET)).not.toContain("Nelson Junior");
+    expect(firstCol(LEAVERS_SHEET)).toContain("Nelson Junior");
   });
 });
