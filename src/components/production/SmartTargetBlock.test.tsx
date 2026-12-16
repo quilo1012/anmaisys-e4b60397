@@ -69,4 +69,9 @@ describe("the Smart Target on the line tablet", () => {
     show(target({ held_back: true, expected_total: null, jobs: [], revised_total: null, revised_at: "2026-12-14T12:00:40Z" }));
     expect(screen.getByText(/still being measured/)).toBeInTheDocument();
   });
+
+  it("before 07:15 says when the target comes, not that it was never made (16/12)", () => {
+    render(<SmartTargetView state={{ kind: "none" }} loggedCodes={[]} beforeTarget="07:15" />);
+    expect(screen.getByText("Made at 07:15, once iTouch is up to date.")).toBeInTheDocument();
+  });
 });

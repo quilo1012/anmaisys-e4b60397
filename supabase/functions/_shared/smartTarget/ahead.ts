@@ -1,5 +1,11 @@
 /**
- * The shift's target, made before the shift starts (decided 05/11, Q32–Q40).
+ * The shift's target, made 1 h 15 after the shift starts (decided 16/12/2026; it was
+ * 30 minutes before the start from 05/11, Q32–Q40). At 05:30 iTouch's queue was often
+ * not yet what the shift would run: the office corrects it in the first hour. So the
+ * target is made at 07:15 and 19:15 London, with a last try at 07:35 and 19:35, for the
+ * whole shift from its start. Until then the tablet says when the target comes.
+ *
+ * What follows is the original design; "before the shift" now reads "at 07:15".
  *
  * The operator should find the target on the line tablet when the shift begins. The
  * plan Smart Target reads during a shift (production_items) only exists once the shift
@@ -35,10 +41,12 @@ import {
 import { queuedProduct, type QueueRow } from "./queue.ts";
 import { isEstimateRate, isSampleProduct, LINE_RATES_CONFIG, planRates, type CleanCycle, type HistoryShift, type LineFactor } from "./rates.ts";
 
-/** A run more than this before a shift starts does nothing. */
-export const AHEAD_FIRST_TRY_MINUTES = 40;
-/** A run this close to the start is the last one: lines still without jobs are saved as such. */
-export const AHEAD_FINAL_MINUTES = 20;
+/** The shift's target is made this long after the shift starts: 07:15 and 19:15 (16/12). */
+export const TARGET_AFTER_START_MINUTES = 75;
+/** From this long after the start a run is the last one: lines still without jobs are saved as such (07:35, 19:35). */
+export const TARGET_FINAL_MINUTES = 95;
+/** A run this long after the start or later does nothing (07:55, 19:55). The office page may freeze from here. */
+export const TARGET_LAST_TRY_MINUTES = 115;
 
 /** Saved for a line whose iTouch queue was empty on the last run before the shift. */
 export const NO_ITOUCH_JOBS = "no_itouch_jobs";
@@ -49,27 +57,38 @@ const MS_PER_MIN = 60_000;
 export interface AheadShift {
   date: string;
   shift: ShiftType;
-  minutesToStart: number;
+  /** Minutes since the shift started. */
+  minutesSinceStart: number;
   final: boolean;
 }
 
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** The shift starting within the next 40 minutes, or null when none does. */
+/** The shift that started 75–115 minutes ago (07:15–07:55, 19:15–19:55 London), or null. */
 export function aheadShift(now: Date): AheadShift | null {
   const t = now.getTime();
-  // London's date is within a day of UTC's, so these two dates cover every next start.
-  for (const date of [ymd(t - 86_400_000), ymd(t), ymd(t + 86_400_000)]) {
+  for (const date of [ymd(t - 86_400_000), ymd(t)]) {
     for (const shift of ["DAY", "NIGHT"] as ShiftType[]) {
       const w = shiftWindow(date, shift);
       if (!w) continue;
-      const minutesToStart = (w.startMs - t) / MS_PER_MIN;
-      if (minutesToStart > 0 && minutesToStart <= AHEAD_FIRST_TRY_MINUTES) {
-        return { date, shift, minutesToStart: Math.round(minutesToStart * 10) / 10, final: minutesToStart <= AHEAD_FINAL_MINUTES };
+      const since = (t - w.startMs) / MS_PER_MIN;
+      if (since >= TARGET_AFTER_START_MINUTES && since < TARGET_LAST_TRY_MINUTES) {
+        return { date, shift, minutesSinceStart: Math.round(since * 10) / 10, final: since >= TARGET_FINAL_MINUTES };
       }
     }
   }
   return null;
+}
+
+/**
+ * Whether the office page may freeze its own target for this shift: only once the
+ * server's runs for the shift are over, so the page never takes the place of the target
+ * made at 07:15 from the corrected queue.
+ */
+export function pageMayFreeze(date: string, shift: ShiftType, now: Date = new Date()): boolean {
+  const w = shiftWindow(date, shift);
+  if (!w) return false;
+  return (now.getTime() - w.startMs) / MS_PER_MIN >= TARGET_LAST_TRY_MINUTES;
 }
 
 // ── Halfway through the shift (decided 30/11, BLOCO 170) ─────────────────────
@@ -194,6 +213,7 @@ export interface AheadRow {
 export interface AheadInput {
   date: string;
   shift: ShiftType;
+  /** Minutes before the shift starts for the running job to keep filling; 0 forecasts the whole shift from its start. */
   minutesToStart: number;
   final: boolean;
   queue: QueueRow[];
@@ -242,7 +262,7 @@ export function forecastAhead(input: AheadInput): { rows: AheadRow[]; forecasts:
           line, shown, expected_total: null, expected_per_hour: null, status: NO_ITOUCH_JOBS, confidence: "none",
           factor: factor?.factor ?? null, factor_shifts: factor?.shiftsUsed ?? null,
           jobs: [], engine_version: ENGINE_VERSION,
-          notes: [`No jobs in iTouch's queue for Line ${line} ${Math.round(input.minutesToStart)} minutes before the shift.`],
+          notes: [`No jobs in iTouch's queue for Line ${line} when it was read for the shift's target.`],
         });
       }
       continue;

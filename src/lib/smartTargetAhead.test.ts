@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   aheadShift,
+  pageMayFreeze,
   forecastAhead,
   planFromQueue,
   NO_ITOUCH_JOBS,
@@ -18,20 +19,31 @@ const rate = (sku: string, perHour: number): RateRecord => ({
   line: 2, sku, value: perHour, unit: "containers/hour", status: "provisional", sampleShifts: 20, source: "fixture",
 });
 
-describe("aheadShift", () => {
-  it("picks the shift starting within 40 minutes, and says when it is the last run", () => {
-    expect(aheadShift(new Date("2026-11-05T05:30:00Z"))).toEqual({ date: "2026-11-05", shift: "DAY", minutesToStart: 30, final: false });
-    expect(aheadShift(new Date("2026-11-05T05:50:00Z"))).toEqual({ date: "2026-11-05", shift: "DAY", minutesToStart: 10, final: true });
-    expect(aheadShift(new Date("2026-11-05T17:30:00Z"))).toMatchObject({ date: "2026-11-05", shift: "NIGHT", final: false });
+describe("aheadShift: the shift's target at 07:15 and 19:15 (16/12)", () => {
+  it("acts 75–115 minutes after the start, and the 07:35 run is the last", () => {
+    expect(aheadShift(new Date("2026-12-16T07:15:00Z"))).toEqual({ date: "2026-12-16", shift: "DAY", minutesSinceStart: 75, final: false });
+    expect(aheadShift(new Date("2026-12-16T07:35:00Z"))).toEqual({ date: "2026-12-16", shift: "DAY", minutesSinceStart: 95, final: true });
+    expect(aheadShift(new Date("2026-12-16T19:15:00Z"))).toMatchObject({ date: "2026-12-16", shift: "NIGHT", final: false });
+    expect(aheadShift(new Date("2026-12-16T19:35:00Z"))).toMatchObject({ date: "2026-12-16", shift: "NIGHT", final: true });
   });
 
-  it("does nothing at any other time, so the cron can run on both UTC offsets", () => {
-    // 04:30 UTC in GMT is 04:30 in London: 90 minutes early.
-    expect(aheadShift(new Date("2026-11-05T04:30:00Z"))).toBeNull();
-    expect(aheadShift(new Date("2026-11-05T06:10:00Z"))).toBeNull();
-    // In BST the day shift starts at 05:00 UTC, so the 04:30 UTC run is the one that counts.
-    expect(aheadShift(new Date("2026-07-01T04:30:00Z"))).toMatchObject({ date: "2026-07-01", shift: "DAY", minutesToStart: 30 });
-    expect(aheadShift(new Date("2026-07-01T05:30:00Z"))).toBeNull();
+  it("does nothing at the old hours, nor outside the window, so one cron serves GMT and BST", () => {
+    expect(aheadShift(new Date("2026-12-16T05:30:00Z"))).toBeNull();
+    expect(aheadShift(new Date("2026-12-16T17:30:00Z"))).toBeNull();
+    expect(aheadShift(new Date("2026-12-16T06:15:00Z"))).toBeNull();
+    expect(aheadShift(new Date("2026-12-16T07:55:00Z"))).toBeNull();
+    // In BST the day shift starts at 05:00 UTC: 06:15 UTC is 07:15 London.
+    expect(aheadShift(new Date("2026-07-01T06:15:00Z"))).toMatchObject({ date: "2026-07-01", shift: "DAY", minutesSinceStart: 75 });
+    expect(aheadShift(new Date("2026-07-01T18:35:00Z"))).toMatchObject({ date: "2026-07-01", shift: "NIGHT", final: true });
+    expect(aheadShift(new Date("2026-07-01T07:15:00Z"))).toBeNull();
+  });
+
+  it("lets the office page freeze its own target only after the server's last try", () => {
+    expect(pageMayFreeze("2026-12-16", "DAY", new Date("2026-12-16T06:30:00Z"))).toBe(false);
+    expect(pageMayFreeze("2026-12-16", "DAY", new Date("2026-12-16T07:40:00Z"))).toBe(false);
+    expect(pageMayFreeze("2026-12-16", "DAY", new Date("2026-12-16T07:55:00Z"))).toBe(true);
+    expect(pageMayFreeze("2026-12-16", "NIGHT", new Date("2026-12-16T19:00:00Z"))).toBe(false);
+    expect(pageMayFreeze("2026-12-16", "NIGHT", new Date("2026-12-16T20:00:00Z"))).toBe(true);
   });
 });
 
