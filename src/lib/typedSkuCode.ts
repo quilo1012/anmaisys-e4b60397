@@ -55,3 +55,24 @@ export function pickSkuForTypedCode<T extends CatalogueSkuCandidate>(rows: reado
   const verbatim = pool.filter((r) => String(r.code ?? "").trim() === typed.trim());
   return verbatim.length === 1 ? verbatim[0] : null;
 }
+
+/**
+ * The words of a catalogue search, each to be found somewhere in the code or the
+ * name, in any order.
+ *
+ * The search looked for the whole typed text as one run of characters. Leaders
+ * type the product the way they say it — "Eaa amino fuel blue raz" — and the
+ * catalogue spells it "AMINO FUEL EAA 390G ICY BLUE RAZ", so the list came back
+ * empty, the leader saved what they had typed, and Production Control showed it
+ * with a ⚠ (Line 2 night, 27/11, twice, two spellings). Word by word, it is found.
+ */
+export function skuSearchWords(q: string): string[] {
+  return [...new Set(q.toLowerCase().split(/[\s,()"]+/).filter(Boolean))].slice(0, 6);
+}
+
+/** Whether every word of the search is somewhere in the code or the name. */
+export function matchesSkuWords(words: readonly string[], code: string | null | undefined, name: string | null | undefined): boolean {
+  if (words.length === 0) return true;
+  const hay = `${code ?? ""} ${name ?? ""}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}

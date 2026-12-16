@@ -174,9 +174,22 @@ function InlineSkuCell({ itemId, skuId, codeText, displayCode, skus, editable, o
 
     const { error } = await supabase.from("production_items")
       .update({ sku_id: id, sku_code_text: null }).eq("id", itemId);
+    if (error) { setSaving(false); toast.error(error.message); return; }
+    // The same typed text on other rows is the same product typed the same way —
+    // "Solutions Berberine" sat on two days of the Tablet Line. Correct them all at
+    // once, only where the text is identical and no product was ever linked.
+    let others = 0;
+    if (codeText && !skuId) {
+      const { data: same, error: sameErr } = await supabase.from("production_items")
+        .update({ sku_id: id, sku_code_text: null })
+        .is("sku_id", null).eq("sku_code_text", codeText)
+        .select("id");
+      if (!sameErr) others = (same ?? []).length;
+    }
     setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("SKU corrected");
+    toast.success(others > 0
+      ? `SKU corrected here and on ${others} other row${others === 1 ? "" : "s"} typed "${codeText}"`
+      : "SKU corrected");
     onSaved();
   };
   return (

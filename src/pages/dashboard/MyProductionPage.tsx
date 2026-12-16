@@ -20,7 +20,7 @@ import { can, canUseLineChat } from "@/lib/permissions";
 import { londonHM } from "@/lib/shifts";
 import { parseWholeQuantity } from "@/lib/wholeQuantity";
 import { parseBlenderLabel } from "@/lib/blenderLabel";
-import { literalIlikePattern, pickSkuForTypedCode, skuCodeKey, type CatalogueSkuCandidate } from "@/lib/typedSkuCode";
+import { literalIlikePattern, matchesSkuWords, pickSkuForTypedCode, skuCodeKey, skuSearchWords, type CatalogueSkuCandidate } from "@/lib/typedSkuCode";
 import { LoggingShiftProvider, useLoggingShift } from "@/contexts/LoggingShiftContext";
 import { ShiftHandoverGate, CarriedOverShiftBanner } from "@/components/production/ShiftHandoverGate";
 import { shiftTimeToIso, runMinutes } from "@/lib/productionTime";
@@ -680,15 +680,20 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
       // "… 60 CAPS, 30 SERVS" would break the filter ("failed to parse logic
       // tree"). Double-quote each value (escaping embedded quotes/backslashes) so
       // the whole pattern is treated as one term.
-      const safe = q.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      const esc = (w: string) => literalIlikePattern(w).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
       // Fetch wide, then collapse batch duplicates below — the same product
       // exists as CRE1KG, CRE1KG - B1 … B42, which would otherwise bury the
       // market variants (Peru, Morocco, KSA) the operator is looking for.
-      const { data, error } = await (supabase as any)
+      // Every word, in any order, in the code or the name (`skuSearchWords`): one
+      // or() per word, and PostgREST ANDs them.
+      let query = (supabase as any)
         .from("sku_products")
         .select("id, code, name")
-        .eq("active", true)
-        .or(`code.ilike."%${safe}%",name.ilike."%${safe}%"`)
+        .eq("active", true);
+      for (const w of skuSearchWords(q)) {
+        query = query.or(`code.ilike."%${esc(w)}%",name.ilike."%${esc(w)}%"`);
+      }
+      const { data, error } = await query
         .order("code", { ascending: true })
         .limit(200);
       if (error) throw error;
@@ -698,9 +703,7 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
 
   /** Case-insensitive match of the typed text against a code and a name. */
   const matchesQuery = (code: string | null | undefined, name: string | null | undefined) => {
-    const q = skuDebounced.trim().toLowerCase();
-    if (!q) return true;
-    return `${code ?? ""} ${name ?? ""}`.toLowerCase().includes(q);
+    return matchesSkuWords(skuSearchWords(skuDebounced.trim()), code, name);
   };
 
   /**
@@ -939,6 +942,14 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
         if (lookupErr) throw lookupErr;
         const hit = pickSkuForTypedCode((candidates ?? []) as CatalogueSkuCandidate[], rawCode);
         if (hit) product = { id: hit.id, code: String(hit.code ?? ""), name: String(hit.name ?? "") };
+      }
+      // Searching the catalogue, a product has to come from it. Text typed there and
+      // saved without a tap was stored as free text and turned up in Production
+      // Control with a ⚠ — 11 rows in the 30 days to 16/12, most of them products
+      // the catalogue holds. Typing by hand stays possible, but only on purpose,
+      // through "Can't find it? Type the SKU by hand".
+      if (!product && skuChoice !== MANUAL_SKU) {
+        throw new Error("Pick the product from the list. If it really is not there, tap \"Can't find it? Type the SKU by hand\".");
       }
       const skuId: string | null = product?.id ?? null;
       const skuText: string | null = product ? null : rawCode;
@@ -1290,7 +1301,9 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
 
           {!selectedSku && skuQuery.trim() && (
             <div className="text-2xs text-warning-strong">
-              Not picked from the list. A catalog part code is linked on save (any case); anything else is logged as typed for admin to reconcile.
+              {skuChoice === MANUAL_SKU
+                ? "Typed by hand: it is logged as written and an admin has to match it to the catalog. Use only for a product that is not in the list."
+                : "Pick the product from the list to save. A full part code (any case) is linked on save."}
             </div>
           )}
         </div>
