@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { hasLiveSession } from "@/lib/liveSession";
 
 export type TelemetryErrorType =
   | "REACT_CRASH"
@@ -35,6 +36,46 @@ const recent = new Map<string, number>(); // throttle identical errors
 export function setTelemetryContext(userId: string | null, role: string | null) {
   ctxUserId = userId;
   ctxRole = role;
+  // Someone is signed in again: send what was written while nobody was.
+  if (userId) flushHeldTelemetry();
+}
+
+/** Rows written while there was no token, oldest first. Sent with the next row that can go. */
+const pending: Record<string, unknown>[] = [];
+/** Enough for a session gap; a tab that never signs back in should not grow without end. */
+const PENDING_MAX = 20;
+
+function holdUntilSignedIn(row: Record<string, unknown>) {
+  pending.push(row);
+  if (pending.length > PENDING_MAX) pending.splice(0, pending.length - PENDING_MAX);
+}
+
+function insertTelemetry(rows: unknown): Promise<unknown> {
+  return (supabase as unknown as {
+    from: (t: string) => { insert: (r: unknown) => Promise<unknown> };
+  })
+    .from("system_telemetry_logs")
+    .insert(rows);
+}
+
+/**
+ * Send what was held while signed out, once a token is back. Called from the auth
+ * listener in `installTelemetryHandlers`; safe to call at any time.
+ */
+export function flushHeldTelemetry(): void {
+  if (pending.length === 0 || inFlight) return;
+  inFlight = true;
+  void hasLiveSession().then(
+    (live) => {
+      if (!live || pending.length === 0) { inFlight = false; return; }
+      const rows = pending.splice(0);
+      return insertTelemetry(rows).then(
+        () => { inFlight = false; },
+        () => { inFlight = false; },
+      );
+    },
+    () => { inFlight = false; },
+  );
 }
 
 /**
@@ -61,29 +102,41 @@ export function logSystemError(
     recent.set(key, now);
     if (recent.size > 200) recent.clear();
 
+    const row = {
+      user_id: ctxUserId,
+      user_role: ctxRole,
+      error_type: errorType,
+      message: msg,
+      stack_trace: opts?.stack ? compactStack(String(opts.stack)) : null,
+      route_path: route,
+      // The host, every time. `route_path` records the path and drops the origin,
+      // and the origin is what mattered when the app moved to its own domain: a
+      // device still arriving through the old address holds none of its own
+      // localStorage, and nothing in this table could say so. Goes in `metadata`
+      // (jsonb) rather than a new column, so this needs no migration.
+      metadata: { ...(opts?.metadata ?? {}), host },
+    };
     inFlight = true;
-    void (supabase as unknown as {
-      from: (t: string) => { insert: (r: unknown) => Promise<unknown> };
-    })
-      .from("system_telemetry_logs")
-      .insert({
-        user_id: ctxUserId,
-        user_role: ctxRole,
-        error_type: errorType,
-        message: msg,
-        stack_trace: opts?.stack ? compactStack(String(opts.stack)) : null,
-        route_path: route,
-        // The host, every time. `route_path` records the path and drops the origin,
-        // and the origin is what mattered when the app moved to its own domain: a
-        // device still arriving through the old address holds none of its own
-        // localStorage, and nothing in this table could say so. Goes in `metadata`
-        // (jsonb) rather than a new column, so this needs no migration.
-        metadata: { ...(opts?.metadata ?? {}), host },
-      })
-      .then(
-        () => { inFlight = false; },
-        () => { inFlight = false; },
-      );
+    void hasLiveSession().then(
+      (live) => {
+        // `anon` cannot insert here (the table is `authenticated` only). A row sent with
+        // no token was refused with "permission denied for table system_telemetry_logs":
+        // an error in the server logs, and the row itself lost — including every
+        // NO_SESSION row, which by definition is written when there is no session.
+        // So it waits, and goes with the next row once a token is back.
+        if (!live) {
+          holdUntilSignedIn(row);
+          inFlight = false;
+          return;
+        }
+        const rows = [...pending.splice(0), row];
+        return insertTelemetry(rows.length === 1 ? rows[0] : rows).then(
+          () => { inFlight = false; },
+          () => { inFlight = false; },
+        );
+      },
+      () => { inFlight = false; },
+    );
   } catch {
     inFlight = false;
   }

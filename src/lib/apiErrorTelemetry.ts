@@ -59,11 +59,10 @@ export function installApiErrorTelemetry(): void {
       const isSupabaseData = /\/rest\/v1\/|\/functions\/v1\//.test(url);
       if (!isSupabaseData || url.includes("system_telemetry_logs")) return res;
 
-      // The offline-detection probe (useOfflineQueue) sends a bare HEAD to the
-      // REST root with only the publishable key. PostgREST answers 401 there —
-      // that is the probe working (any answer means "server is there"), not a
-      // fault. Its resource would be empty, which is exactly the "HEAD → 401"
-      // noise this skips.
+      // The offline-detection probe (useOfflineQueue) used to send a bare HEAD to
+      // the REST root with only the publishable key, and PostgREST answers 401
+      // there. It now asks `/auth/v1/health`, which this filter never sees; the
+      // skip stays for any tab still running the old build.
       const probePath = new URL(url, window.location.origin).pathname;
       if (probePath === "/rest/v1/" || probePath === "/rest/v1") return res;
 

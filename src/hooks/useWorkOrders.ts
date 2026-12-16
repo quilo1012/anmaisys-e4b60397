@@ -97,6 +97,30 @@ function retainWorkOrdersChannel(queryClient: QueryClient): () => void {
   };
 }
 
+/** Statuses of an order someone is still waiting on or working. */
+const LIVE_WO_STATUSES: readonly string[] = ["open", "received", "arrived", "in_progress"];
+
+/**
+ * How often a work-order list re-reads on its own.
+ *
+ * Every list already refetches the moment any order changes, through the realtime
+ * channel above (`work_orders` is in `supabase_realtime`). The poll is only the net
+ * under a dropped channel, so it is sized by what the list costs:
+ *
+ *  - a list of live orders only (`statusIn` all open/received/arrived/in_progress) is a
+ *    handful of rows and is what engineers act on, so it keeps 30 s;
+ *  - everything else — the 200 most recent, the completed list, a date range — is up to
+ *    hundreds of full rows (~400 KB a read). At 30 s those two lists alone were about
+ *    2,600 reads and ~1 GB a day from one open dashboard, most of the project's egress
+ *    (16/12/2026). They change only when an order does, and the channel already says
+ *    when, so five minutes.
+ */
+export function workOrdersPollMs(filter?: { statusIn?: readonly string[] | null }): number {
+  const statuses = filter?.statusIn;
+  if (statuses && statuses.length > 0 && statuses.every((s) => LIVE_WO_STATUSES.includes(s))) return 30_000;
+  return 5 * 60_000;
+}
+
 export type WOStatus = "open" | "received" | "arrived" | "in_progress" | "finished" | "closed" | "force_closed";
 
 export interface WorkOrder {
@@ -304,7 +328,7 @@ export function useWorkOrders(filter?: {
       }));
     },
     enabled: !!user,
-    refetchInterval: 30_000,
+    refetchInterval: workOrdersPollMs(filter),
     staleTime: 15_000,
   });
 

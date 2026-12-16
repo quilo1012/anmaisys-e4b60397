@@ -29,6 +29,12 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+// Whether the telemetry write finds a token (see `lib/telemetry`). Mocked apart from
+// `getSession` so the retry's own use of it is still what these tests count.
+const live = vi.hoisted(() => ({ now: true }));
+vi.mock("@/lib/liveSession", () => ({ hasLiveSession: () => Promise.resolve(live.now) }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 const REST = "https://x.supabase.co/rest/v1/profiles?select=id,name";
 const asAnon = { headers: new Headers({ apikey: ANON, Authorization: `Bearer ${ANON}` }) };
 const asUser = { headers: new Headers({ apikey: ANON, Authorization: `Bearer ${USER}` }) };
@@ -49,6 +55,7 @@ let underlying: ReturnType<typeof vi.fn>;
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
+  live.now = true;
   underlying = vi.fn();
   window.fetch = underlying as unknown as typeof fetch;
   const w = window as unknown as Record<string, unknown>;
@@ -70,19 +77,32 @@ describe("a request sent as anon while the session was a moment away", () => {
     expect(res.status).toBe(200);
     expect(underlying).toHaveBeenCalledTimes(2);
     expect(new Headers((underlying.mock.calls[1][1] as RequestInit).headers).get("Authorization")).toBe("Bearer live-token");
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
   it("is filed as NO_SESSION, not RLS_ERROR, when the browser still has no session", async () => {
     getSession.mockResolvedValue({ data: { session: null } });
+    live.now = false;
     underlying.mockResolvedValueOnce(anonDenied("headcount_area_hidden"));
 
     const res = await window.fetch("https://x.supabase.co/rest/v1/headcount_area_hidden?select=*", asAnon);
 
     expect(res.status).toBe(401);
     expect(underlying).toHaveBeenCalledTimes(1);
+
+    // Not sent yet: with no token the insert itself would be refused as `anon`
+    // ("permission denied for table system_telemetry_logs", 15/12/2026) and the row lost.
+    await settle();
+    expect(insert).not.toHaveBeenCalled();
+
+    // Signed in again: the held row goes.
+    live.now = true;
+    const { setTelemetryContext } = await import("@/lib/telemetry");
+    setTelemetryContext("u-1", null);
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
-    expect(insert.mock.calls[0][0]).toMatchObject({ error_type: "NO_SESSION" });
+    expect(insert.mock.calls[0][0]).toMatchObject([{ error_type: "NO_SESSION" }]);
   });
 
   it("does not retry with a session that is already expired", async () => {
@@ -104,6 +124,7 @@ describe("what stays a real refusal", () => {
     expect(res.status).toBe(401);
     expect(getSession).not.toHaveBeenCalled();
     expect(underlying).toHaveBeenCalledTimes(1);
+    await settle();
     expect(insert.mock.calls[0][0]).toMatchObject({ error_type: "RLS_ERROR" });
   });
 

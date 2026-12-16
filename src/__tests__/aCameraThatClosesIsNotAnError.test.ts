@@ -30,6 +30,12 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: { from: () => ({ insert: (r: unknown) => insert(r) }) },
 }));
 
+// `logSystemError` asks for a live session before it writes (and holds the row until
+// there is one). These tests are about which errors are recorded, so the session is live
+// and each test lets that one asynchronous step finish before it looks.
+vi.mock("@/lib/liveSession", () => ({ hasLiveSession: () => Promise.resolve(true) }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 const { installTelemetryHandlers } = await import("@/lib/telemetry");
 installTelemetryHandlers();
 
@@ -40,24 +46,28 @@ function raise(message: string) {
 describe("a camera that closes is not an error", () => {
   beforeEach(() => insert.mockClear());
 
-  it("does not record the teardown throw html5-qrcode makes on abort", () => {
+  it("does not record the teardown throw html5-qrcode makes on abort", async () => {
     raise("RenderedCameraImpl video surface onabort() called");
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("does not record its onerror twin either", () => {
+  it("does not record its onerror twin either", async () => {
     raise("RenderedCameraImpl video surface onerror() called");
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("still records a real uncaught error", () => {
+  it("still records a real uncaught error", async () => {
     raise("Cannot read properties of undefined (reading 'code')");
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
     expect(insert.mock.calls[0][0]).toMatchObject({ error_type: "JS_ERROR" });
   });
 
-  it("still records a genuine camera failure, which reads nothing like the noise", () => {
+  it("still records a genuine camera failure, which reads nothing like the noise", async () => {
     raise("NotAllowedError: Permission denied");
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 });

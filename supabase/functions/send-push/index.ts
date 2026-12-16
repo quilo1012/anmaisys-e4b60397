@@ -28,11 +28,19 @@ interface PushSubscriptionRow {
   p256dh: string;
   auth: string;
   user_id: string;
+  failure_count: number | null;
 }
 
 interface WebPushError extends Error {
   statusCode?: number;
+  body?: string;
 }
+
+// A subscription the push service keeps refusing with 400 while the other phones
+// on the same service accept the same message is that phone's row, not our keys.
+// After this many refusals in a row it is removed; the phone re-subscribes the next
+// time the app is opened.
+const MAX_REFUSALS = 3;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -119,9 +127,6 @@ Deno.serve(async (req) => {
       });
     }
 
-
-
-
     // Write the in-app notification (bell), even if push isn't configured — unless the
     // caller says the database has already written it.
     const { error: notifErr } = body.in_app === false ? { error: null } : await supabase.from("notifications").insert(
@@ -148,7 +153,7 @@ Deno.serve(async (req) => {
 
     const { data: subs, error } = await supabase
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, user_id")
+      .select("id, endpoint, p256dh, auth, user_id, failure_count")
       .in("user_id", userIds);
     if (error) throw error;
 
@@ -181,16 +186,35 @@ Deno.serve(async (req) => {
             // its next maintenance window; a day is long enough for a phone that was off.
             { urgency: "high", TTL: body.ttl ?? 24 * 60 * 60 }
           )
+          .then(async (res: unknown) => {
+            // A phone that answers again starts its count over.
+            if ((sub.failure_count ?? 0) > 0) {
+              await supabase.from("push_subscriptions").update({ failure_count: 0 }).eq("id", sub.id);
+            }
+            return res;
+          })
           .catch(async (err: WebPushError) => {
+            const host = new URL(sub.endpoint).host;
+            const reason = typeof err.body === "string" ? err.body.slice(0, 200) : "";
             // 404/410: the phone's push service says this subscription is gone (app removed,
             // notifications switched off in Settings). Keeping it only fails every later send.
             if (err.statusCode === 410 || err.statusCode === 404) {
               await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+            } else if (err.statusCode === 400) {
+              // Refused for this subscription (Apple: BadDeviceToken, VapidPkHashMismatch…).
+              // Counted; removed after MAX_REFUSALS in a row so it stops failing every send.
+              const count = (sub.failure_count ?? 0) + 1;
+              if (count >= MAX_REFUSALS) {
+                await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+                console.warn("send-push: subscription removed after", count, "refusals", err.statusCode, host, reason);
+              } else {
+                await supabase.from("push_subscriptions").update({ failure_count: count }).eq("id", sub.id);
+                console.warn("send-push: push service refused", err.statusCode, host, `(${count}/${MAX_REFUSALS})`, reason);
+              }
             } else {
-              // 400/401/403 from Apple or Google is usually the VAPID keys or subject, and
-              // 413/429/5xx are the service's own trouble: never the person's fault, never
-              // a reason to delete the row. The status is logged and returned, no secret.
-              console.error("send-push: push service answered", err.statusCode, new URL(sub.endpoint).host);
+              // 401/403 is usually the VAPID keys (it would hit every phone, so never counted), and 413/429/5xx are the service's own trouble:
+              // never the person's fault, never a reason to delete the row. Logged, no secret.
+              console.error("send-push: push service answered", err.statusCode, host, reason);
             }
             throw err;
           })
