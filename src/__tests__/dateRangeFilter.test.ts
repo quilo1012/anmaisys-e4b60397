@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getPresetRange } from "@/components/DateRangeFilter";
+import { getPresetRange, pickRangeDay } from "@/components/DateRangeFilter";
 
 /** The hour a Date falls on in London — how the factory defines every shift. */
 function londonHour(d: Date): number {
@@ -53,5 +53,38 @@ describe("getPresetRange('90d')", () => {
   it("starts further back than the thirty-day preset", () => {
     expect(getPresetRange("90d").from!.getTime())
       .toBeLessThan(getPresetRange("30d").from!.getTime());
+  });
+});
+
+describe("pickRangeDay — the custom range calendar", () => {
+  const d = (day: number) => new Date(2026, 11, day, 12);
+
+  it("starts a new range on the first click and applies nothing yet", () => {
+    const r = pickRangeDay(undefined, d(15));
+    expect(r.range).toBeUndefined();
+    expect(r.anchor?.getDate()).toBe(15);
+  });
+
+  it("ends the range on the second click, as whole days", () => {
+    const { anchor } = pickRangeDay(undefined, d(10));
+    const { range } = pickRangeDay(anchor, d(15));
+    expect(range?.from?.getDate()).toBe(10);
+    expect(range?.from?.getHours()).toBe(0);
+    expect(range?.to?.getDate()).toBe(15);
+    expect(range?.to?.getHours()).toBe(23);
+  });
+
+  it("orders the two days whichever is clicked first", () => {
+    const { anchor } = pickRangeDay(undefined, d(15));
+    const { range } = pickRangeDay(anchor, d(10));
+    expect(range?.from?.getDate()).toBe(10);
+    expect(range?.to?.getDate()).toBe(15);
+  });
+
+  it("gives one day when the same day is clicked twice", () => {
+    const { anchor } = pickRangeDay(undefined, d(14));
+    const { range } = pickRangeDay(anchor, d(14));
+    expect(range?.from?.getDate()).toBe(14);
+    expect(range?.to?.getDate()).toBe(14);
   });
 });

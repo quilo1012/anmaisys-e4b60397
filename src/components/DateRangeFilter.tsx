@@ -83,6 +83,22 @@ export function getPresetRange(preset: DateRangePreset): DateRange {
   }
 }
 
+/**
+ * One click on the custom-range calendar. The first click starts a new range (it
+ * returns only an `anchor`); the second click ends it, in whichever order the two days
+ * were picked, and returns the `range`. Clicking the same day twice is that one day.
+ *
+ * The calendar used to hand its clicks to react-day-picker's range mode, which edits
+ * the range already selected: with "Last 7 days" showing, a click on the 15th moved the
+ * end of 10–16 to the 15th and the popover closed at once. Picking a new period took
+ * three or four tries. Here a click never edits the old range.
+ */
+export function pickRangeDay(anchor: Date | undefined, clicked: Date): { anchor?: Date; range?: DateRange } {
+  if (!anchor) return { anchor: startOfDay(clicked) };
+  const [a, b] = clicked < anchor ? [clicked, anchor] : [anchor, clicked];
+  return { range: { from: startOfDay(a), to: endOfDay(b) } };
+}
+
 interface Props {
   value: DateRange;
   preset: DateRangePreset;
@@ -104,7 +120,10 @@ interface Props {
 }
 
 export function DateRangeFilter({ value, preset, onChange, className, storageKey, steppable }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  // The first day of a custom range being picked; nothing is applied until the second.
+  const [anchor, setAnchor] = useState<Date | undefined>();
+  const setOpen = (next: boolean) => { setOpenState(next); setAnchor(undefined); };
   const device = useDeviceType();
 
   // Restore from localStorage on mount
@@ -218,21 +237,26 @@ export function DateRangeFilter({ value, preset, onChange, className, storageKey
           </div>
 
           <div className="p-2">
-            <p className="px-1 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-              Custom range
+            <p className="px-1 pb-1 text-xs font-medium text-muted-foreground" aria-live="polite">
+              {anchor ? "Now pick the last day" : "Custom range: pick the first day"}
             </p>
             <Calendar
               mode="range"
               numberOfMonths={device === "desktop" ? 2 : 1}
               defaultMonth={value.from ?? new Date()}
-              selected={{ from: value.from, to: value.to }}
-              onSelect={(r) => {
-                const from = r?.from ? startOfDay(r.from) : undefined;
-                const to = r?.to ? endOfDay(r.to) : r?.from ? endOfDay(r.from) : undefined;
-                onChange({ from, to }, "custom");
-                // Only close once both ends are chosen — closing on the first click
-                // made picking a range impossible.
-                if (from && to) setOpen(false);
+              selected={anchor ? { from: anchor, to: undefined } : { from: value.from, to: value.to }}
+              // Clicks are read here, not through onSelect: range mode would edit the
+              // range already selected instead of starting a new one (pickRangeDay).
+              onSelect={() => {}}
+              onDayClick={(clicked, modifiers) => {
+                if (modifiers.disabled) return;
+                const next = pickRangeDay(anchor, clicked);
+                if (next.range) {
+                  onChange(next.range, "custom");
+                  setOpen(false);
+                } else {
+                  setAnchor(next.anchor);
+                }
               }}
               initialFocus
               className="pointer-events-auto p-0"

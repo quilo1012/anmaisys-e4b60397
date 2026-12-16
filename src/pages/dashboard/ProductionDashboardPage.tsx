@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import {
-  Users, UserCheck, PlaneTakeoff, UserX, Clock3, HandCoins, Hourglass, CheckCircle2, Ban, Gauge,
+  Users, HandCoins, Hourglass, CheckCircle2, Ban, Gauge,
   UsersRound, CalendarCheck, CalendarDays, FileBarChart, History, Factory, RefreshCw,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -11,6 +11,9 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { ControlPlate, ControlField } from "@/components/ui/ControlPlate";
 import { DateField } from "@/components/ui/DateField";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { KpiCard } from "@/components/reports/KpiCard";
 import { DateRangeFilter, getPresetRange, type DateRange, type DateRangePreset } from "@/components/DateRangeFilter";
 import { ShiftFilter, type ShiftValue } from "@/components/ShiftFilter";
@@ -118,12 +121,25 @@ export default function ProductionDashboardPage() {
       </ControlPlate>
 
       <div className="space-y-6">
+        {/* The page answers two questions, and each section says which one it is: the
+            board day on top, then everything that adds up the period. "Absence in the
+            period" sat beside the day's cards and was read as a daily figure. */}
         <section className="space-y-3" aria-labelledby="staffing-h">
-          <SectionHeading><span id="staffing-h">Staffing — {format(parseISO(day), "EEE dd/MM")}</span></SectionHeading>
+          <SectionHeading><span id="staffing-h">Staffing on the boards — {format(parseISO(day), "EEE dd/MM")}</span></SectionHeading>
           {mayStaff
-            ? <Staffing day={day} shifts={shifts} from={from} to={to} />
+            ? <Staffing day={day} shifts={shifts} />
             : <NotYours what="Staffing" />}
         </section>
+
+        {mayStaff && (
+          <section className="space-y-3" aria-labelledby="period-h">
+            <SectionHeading><span id="period-h">In the period — {fmtRange(from, to)}</span></SectionHeading>
+            <p className="-mt-1 text-xs text-muted-foreground">
+              Every figure from here down adds up all the days in the period, both shifts unless one is chosen above.
+            </p>
+            <StaffingPeriod from={from} to={to} />
+          </section>
+        )}
 
         <section className="space-y-3" aria-labelledby="ot-h">
           <SectionHeading><span id="ot-h">Overtime — {fmtRange(from, to)}</span></SectionHeading>
@@ -177,8 +193,7 @@ function sumTallies(ts: BoardTally[]) {
   return s;
 }
 
-function Staffing({ day, shifts, from, to }: { day: string; shifts: Shift[]; from: string; to: string }) {
-  const navigate = useNavigate();
+function Staffing({ day, shifts }: { day: string; shifts: Shift[] }) {
   const dayBoard = useBoardTally("Day", day);
   const nightBoard = useBoardTally("Night", day);
   const boards = { Day: dayBoard, Night: nightBoard };
@@ -188,80 +203,196 @@ function Staffing({ day, shifts, from, to }: { day: string; shifts: Shift[]; fro
   const t = sumTallies(shown.map((b) => b.tally));
   const boardLink = (s?: Shift) => `/dashboard/headcount?date=${day}&shift=${s ?? (shifts.length === 1 ? shifts[0] : "Split")}`;
 
-  const trend = useBoardTrend(from, to, true);
-  const trendDays = useMemo(
-    () => (trend.data ? boardTrend(trend.data.rows, from, to, trend.data.drawableOn) : []),
-    [trend.data, from, to],
-  );
-  const absences = useMemo(() => {
-    const sum = { sick: 0, holiday: 0, unpaid: 0, training: 0 };
-    for (const d of trendDays) { sum.sick += d.sick; sum.holiday += d.holiday; sum.unpaid += d.unpaid; sum.training += d.training; }
-    return [
-      { label: "Sick", count: sum.sick },
-      { label: "Holiday", count: sum.holiday },
-      { label: "Unpaid absence", count: sum.unpaid },
-      { label: "Training", count: sum.training, hint: "Here and paid — not counted as away" },
-    ].filter((x) => x.count > 0);
-  }, [trendDays]);
-
   if (failed) {
     return <Panel title="Staffing" error={failed}>{null}</Panel>;
   }
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Due in" value={t.onRota} loading={loading} icon={<Users className="h-4 w-4" />}
-          sublabel="On the rota for this day" accent="muted" onClick={() => navigate(boardLink())} />
-        {/* The board's "Total staff in Production": overtime on a line counts, so the
-            two lines below add up to it and the board and this card say one number. */}
-        <KpiCard label="In production" value={t.inProduction} loading={loading} icon={<UserCheck className="h-4 w-4" />}
-          sublabel={`${t.onLines} on lines · ${t.support} support`} accent="info" onClick={() => navigate(boardLink())} />
-        <KpiCard label="Away" value={t.away} loading={loading} icon={<PlaneTakeoff className="h-4 w-4" />}
-          sublabel={`${t.sick} sick · ${t.holiday} holiday · ${t.unpaid} unpaid`}
-          accent={t.away ? "warning" : "ok"} toneValue onClick={() => navigate(boardLink())} />
-        <KpiCard label="Not placed" value={t.notPlaced} loading={loading} icon={<UserX className="h-4 w-4" />}
-          sublabel="Due in, on no row of the board" accent={t.notPlaced ? "warning" : "ok"} toneValue
-          onClick={() => navigate(boardLink())} />
-        <KpiCard label="On overtime" value={t.overtime} loading={loading} icon={<Clock3 className="h-4 w-4" />}
-          sublabel="People on an overtime row" accent="purple" onClick={() => navigate(boardLink())} />
-        <KpiCard label="Training" value={t.training} loading={loading} icon={<CheckCircle2 className="h-4 w-4" />}
-          sublabel="Here, not on a line" accent="muted" onClick={() => navigate(boardLink())} />
-      </div>
+      <StaffingHero t={t} boards={boards} shifts={shifts} loading={loading} boardLink={boardLink} />
+      <AreaTable boards={boards} shifts={shifts} loading={loading} day={day} />
+    </div>
+  );
+}
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="Day against night" description="Working / due in, per board." loading={loading} to={boardLink("Day")} toLabel="Board">
-          <BarList
-            empty="Nobody is due in on either board."
-            items={shifts.map((s) => ({
-              label: `${s} shift`,
-              count: boards[s].tally.working,
-              hint: `${boards[s].tally.working} of ${boards[s].tally.onRota} due in working · ${boards[s].tally.away.total} away · ${boards[s].tally.notPlaced} not placed`,
-              to: boardLink(s),
-            }))}
-          />
-        </Panel>
-        <AreaTable boards={boards} shifts={shifts} loading={loading} day={day} />
-      </div>
+/** The share of `of` that `n` is, as a CSS width. */
+const pct = (n: number, of: number) => `${of > 0 ? (n / of) * 100 : 0}%`;
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="People working each day" description={`${fmtRange(from, to)}, both shifts`}
-          loading={trend.isLoading} error={trend.error} onRetry={() => void trend.refetch()}>
-          <TrendColumns
-            title="People working each day"
-            unit="working"
-            points={trendDays.map((d) => ({
-              on_date: d.on_date,
-              value: d.working,
-              detail: [`${d.overtime} on overtime`, `${d.sick + d.holiday + d.unpaid} away`],
-            }))}
-          />
-        </Panel>
-        <Panel title="Absence in the period" description="Person-days marked on the boards." loading={trend.isLoading}
-          error={trend.error} onRetry={() => void trend.refetch()} to="/dashboard/attendance" toLabel="Attendance">
-          <BarList items={absences} empty="No absence marked on the boards in this period." unit={(n) => `${n} day${n === 1 ? "" : "s"}`} />
-        </Panel>
-      </div>
+const SEGMENTS = {
+  working: "bg-primary",
+  away: "bg-warning",
+  training: "bg-muted-foreground/50",
+  // Striped, so "not placed" does not rest on colour alone.
+  notPlaced: "bg-[repeating-linear-gradient(135deg,hsl(var(--destructive))_0_3px,hsl(var(--destructive)/0.25)_3px_7px)]",
+} as const;
+
+/**
+ * The board day in one look: how many of the people due in are working, and, per
+ * shift, one bar of who is working, away, in training or on no row of the board.
+ * It replaces six cards of the same weight, where "Not placed" — the one figure
+ * that needs somebody — read like the rest. The numbers are the board's own
+ * (`tallyBoard`), unchanged.
+ */
+function StaffingHero({ t, boards, shifts, loading, boardLink }: {
+  t: ReturnType<typeof sumTallies>;
+  boards: Record<Shift, ReturnType<typeof useBoardTally>>;
+  shifts: Shift[];
+  loading: boolean;
+  boardLink: (s?: Shift) => string;
+}) {
+  if (loading) {
+    return (
+      <Card aria-busy="true" aria-label="Loading staffing">
+        <CardContent className="space-y-4 p-5 sm:p-6">
+          <Skeleton className="h-12 w-72" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-3/4" />
+        </CardContent>
+      </Card>
+    );
+  }
+  const widest = Math.max(1, ...shifts.map((s) => boards[s].tally.onRota));
+  return (
+    <Card>
+      <CardContent className="space-y-5 p-5 sm:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-5xl font-bold leading-none tracking-tight tabular-nums sm:text-6xl">{t.working}</span>
+            <span className="text-base font-medium sm:text-lg">of {t.onRota} due in are working</span>
+          </p>
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm text-muted-foreground">
+            <div>
+              <dd className="text-2xl font-semibold tabular-nums text-foreground">{t.inProduction}</dd>
+              <dt>in production: {t.onLines} on lines, {t.support} support</dt>
+            </div>
+            <div>
+              <dd className="text-2xl font-semibold tabular-nums text-foreground">{t.overtime}</dd>
+              <dt>on an overtime row</dt>
+            </div>
+          </dl>
+        </div>
+
+        <ul className="space-y-3">
+          {shifts.map((s) => {
+            const b = boards[s].tally;
+            return (
+              <li key={s}>
+                <Link
+                  to={boardLink(s)}
+                  className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-md p-1 hover:bg-muted/50 sm:grid-cols-[5rem_minmax(0,1fr)_9rem]"
+                  aria-label={`${s} shift: ${b.working} of ${b.onRota} due in working, ${b.away.total} away, ${b.training} in training, ${b.notPlaced} not placed. Open the board.`}
+                >
+                  <span className={cn(
+                    "justify-self-start rounded px-2 py-0.5 text-sm font-semibold",
+                    s === "Day" ? "bg-shift-day/15 text-shift-day-strong" : "bg-shift-night/15 text-shift-night-strong",
+                  )}>{s}</span>
+                  <span className="flex h-7 overflow-hidden rounded bg-muted" aria-hidden>
+                    <span className={SEGMENTS.working} style={{ width: pct(b.working, widest) }} />
+                    <span className={SEGMENTS.away} style={{ width: pct(b.away.total, widest) }} />
+                    <span className={SEGMENTS.training} style={{ width: pct(b.training, widest) }} />
+                    <span className={SEGMENTS.notPlaced} style={{ width: pct(b.notPlaced, widest) }} />
+                  </span>
+                  <span className="col-start-2 text-sm text-muted-foreground sm:col-start-auto">
+                    <b className="text-base font-semibold tabular-nums text-foreground">{b.working}</b> of {b.onRota} working
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4 text-sm">
+          <Key className={SEGMENTS.working}>Working {t.working}</Key>
+          <Key className={SEGMENTS.away}>Away {t.away}: {t.sick} sick, {t.holiday} holiday, {t.unpaid} unpaid</Key>
+          {t.training > 0 && <Key className={SEGMENTS.training}>Training {t.training}</Key>}
+          <Key className={SEGMENTS.notPlaced}>
+            <span className={t.notPlaced ? "font-semibold text-destructive-strong" : undefined}>Not placed {t.notPlaced}</span>
+            <span className="text-muted-foreground">, due in but on no row of the board</span>
+          </Key>
+          {t.notPlaced > 0 && (
+            <Link to={boardLink()} className="font-medium text-primary hover:underline sm:ml-auto">
+              Place {t.notPlaced === 1 ? "them" : `the ${t.notPlaced}`} on the board
+            </Link>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Key({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className={cn("h-3.5 w-3.5 shrink-0 rounded-sm", className)} aria-hidden />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/** Everything that adds up the period, from the boards: who worked each day, and the days away. */
+function StaffingPeriod({ from, to }: { from: string; to: string }) {
+  const trend = useBoardTrend(from, to, true);
+  const trendDays = useMemo(
+    () => (trend.data ? boardTrend(trend.data.rows, from, to, trend.data.drawableOn) : []),
+    [trend.data, from, to],
+  );
+  const sum = useMemo(() => {
+    const s = { sick: 0, holiday: 0, unpaid: 0, training: 0 };
+    for (const d of trendDays) { s.sick += d.sick; s.holiday += d.holiday; s.unpaid += d.unpaid; s.training += d.training; }
+    return s;
+  }, [trendDays]);
+  const away = sum.sick + sum.holiday + sum.unpaid;
+  const kinds = [
+    { label: "sick", n: sum.sick, bar: "bg-destructive", text: "text-destructive-strong" },
+    { label: "holiday", n: sum.holiday, bar: "bg-warning", text: "text-warning-strong" },
+    { label: "unpaid", n: sum.unpaid, bar: "bg-muted-foreground", text: "text-foreground" },
+  ];
+
+  return (
+    <div className="grid gap-3 lg:grid-cols-3">
+      <Panel className="lg:col-span-2" title="People working each day" description="Both shifts. Away days are stacked on top."
+        loading={trend.isLoading} error={trend.error} onRetry={() => void trend.refetch()}>
+        <TrendColumns
+          title="People working each day"
+          unit="working"
+          points={trendDays.map((d) => ({
+            on_date: d.on_date,
+            value: d.working,
+            stacked: d.sick + d.holiday + d.unpaid,
+            stackedLabel: "away",
+            detail: [`${d.overtime} on overtime`, `${d.sick + d.holiday + d.unpaid} away`],
+          }))}
+        />
+      </Panel>
+      <Panel title="Days away" description="One per person for each day marked away on a board."
+        loading={trend.isLoading} error={trend.error} onRetry={() => void trend.refetch()} to="/dashboard/attendance" toLabel="Attendance">
+        {away === 0 ? (
+          <p className="text-sm text-muted-foreground">No absence marked on the boards in this period.</p>
+        ) : (
+          <div className="space-y-4">
+            <p className="flex items-baseline gap-2">
+              <span className="text-4xl font-bold leading-none tabular-nums">{away}</span>
+              <span className="text-sm text-muted-foreground">day{away === 1 ? "" : "s"} away</span>
+            </p>
+            <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              {kinds.map((k) => <span key={k.label} className={k.bar} style={{ width: pct(k.n, away) }} />)}
+            </div>
+            <dl className="grid grid-cols-3 gap-2 text-sm text-muted-foreground">
+              {kinds.map((k) => (
+                <div key={k.label}>
+                  <dd className={cn("text-xl font-semibold tabular-nums", k.text)}>{k.n}</dd>
+                  <dt>{k.label}</dt>
+                </div>
+              ))}
+            </dl>
+            {sum.training > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Plus {sum.training} day{sum.training === 1 ? "" : "s"} of training, which count as here and paid.
+              </p>
+            )}
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }
@@ -276,36 +407,50 @@ function AreaTable({ boards, shifts, loading, day }: {
       cells: shifts.map((s) => boards[s].tally.byArea.get(a.id) ?? { working: 0, overtime: 0 }),
     }))
     .filter((r) => r.cells.some((c) => c.working + c.overtime > 0));
+  const groups = [
+    { title: "Lines", rows: rows.filter((r) => r.area.kind === "production") },
+    { title: "Support", rows: rows.filter((r) => r.area.kind !== "production") },
+  ].filter((g) => g.rows.length > 0);
+  const both = shifts.length > 1;
   return (
-    <Panel title="Headcount by line and area" description="Working (+ overtime) per board column." loading={loading}
+    <Panel title="Who is where" description="Working per board column; overtime shown beside it." loading={loading}
       to={`/dashboard/headcount?date=${day}&shift=Split`} toLabel="Board">
-      {rows.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nobody is placed on a line or area on this day.</p>
       ) : (
-        <div className="max-h-72 overflow-y-auto">
-          <table className="w-full text-sm tabular-nums">
-            <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
-              <tr>
-                <th className="py-1 text-left font-medium">Area</th>
-                {shifts.map((s) => <th key={s} className="py-1 text-right font-medium">{s}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ area, cells }) => (
-                <tr key={area.id} className="border-t">
-                  <td className="py-1 pr-2">
-                    {area.name}
-                    {area.kind !== "production" && <span className="ml-1 text-xs text-muted-foreground">support</span>}
-                  </td>
-                  {cells.map((c, i) => (
-                    <td key={shifts[i]} className="py-1 text-right">
-                      {c.working}{c.overtime > 0 && <span className="text-xs text-muted-foreground"> +{c.overtime} OT</span>}
-                    </td>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {groups.map((g) => (
+            <div key={g.title} className="overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
+                <caption className="sr-only">{g.title}</caption>
+                <thead className="text-xs text-muted-foreground">
+                  <tr className="border-b">
+                    <th scope="col" className="py-2 pr-2 text-left font-medium">{g.title}</th>
+                    {shifts.map((s) => <th key={s} scope="col" className="w-20 py-2 text-right font-medium">{s}</th>)}
+                    {both && <th scope="col" className="w-16 py-2 text-right font-medium">Total</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {g.rows.map(({ area, cells }) => (
+                    <tr key={area.id} className="border-b last:border-b-0">
+                      <th scope="row" className="py-2 pr-2 text-left font-medium">{area.name}</th>
+                      {cells.map((c, i) => (
+                        <td key={shifts[i]} className="py-2 text-right">
+                          {c.working}
+                          {c.overtime > 0 && <span className="ml-1 text-xs font-medium text-warning-strong">+{c.overtime} OT</span>}
+                        </td>
+                      ))}
+                      {both && (
+                        <td className="py-2 text-right font-semibold">
+                          {cells.reduce((n, c) => n + c.working + c.overtime, 0)}
+                        </td>
+                      )}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          ))}
         </div>
       )}
     </Panel>
