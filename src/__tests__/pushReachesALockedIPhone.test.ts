@@ -71,10 +71,16 @@ describe("send-push", () => {
     expect(fn).not.toContain("/icons/icon-192.png");
   });
 
-  it("only forgets a phone the push service says is gone", () => {
+  it("only forgets a phone the push service says is gone, or keeps refusing", () => {
     expect(fn).toMatch(/err\.statusCode === 410 \|\| err\.statusCode === 404/);
-    // exactly one delete of a subscription row, and it sits under that condition
-    expect(fn.match(/from\("push_subscriptions"\)\.delete\(\)/g)).toHaveLength(1);
+    // Two deletes of a subscription row: gone (404/410), and refused with 400 three
+    // times in a row (15/12/2026: one iPhone failed every send, forever, because only
+    // 404/410 removed a row). 401/403 — the VAPID keys, which would hit every phone —
+    // never count toward it.
+    expect(fn.match(/from\("push_subscriptions"\)\.delete\(\)/g)).toHaveLength(2);
+    expect(fn).toMatch(/else if \(err\.statusCode === 400\)/);
+    expect(fn).toMatch(/count >= MAX_REFUSALS/);
+    expect(fn).toMatch(/const MAX_REFUSALS = 3;/);
   });
 
   it("sends once per phone and says what the push service answered", () => {

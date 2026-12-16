@@ -25,10 +25,11 @@ const code = (sql: string) =>
   sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-170 is BLOCO 170 and nothing else", () => {
-  it("BLOCO 170 is the migration, and the last block", () => {
+  it("BLOCO 170 is the migration, and nothing comes after it in its block", () => {
     expect(block170).toBeTruthy();
     expect(block170).toContain(migration.trimEnd());
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+    // Was "the last block of the file", which stops being true the day BLOCO 171 is added.
+    expect(block170.trimEnd().endsWith(migration.trimEnd())).toBe(true);
   });
 
   it("carries the block byte for byte and adds only comments", () => {

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { NoLiveSessionError, hasLiveSession, useLiveSession } from "@/lib/liveSession";
 
 // Tracks how many REACT_CRASH events have been captured since the admin last
 // opened Root Diagnostics, so the sidebar can surface a badge instead of the
@@ -27,11 +28,15 @@ export function markDiagnosticsSeen(): void {
 
 /** Count of REACT_CRASH events newer than the last time the admin looked. */
 export function useTelemetryCrashCount(enabled: boolean) {
+  // `system_telemetry_logs` is not readable by `anon`: without a token this was a 401 a
+  // minute on every admin tab whose session had lapsed. See `lib/liveSession`.
+  const live = useLiveSession();
   return useQuery({
     queryKey: TELEMETRY_BADGE_KEY,
-    enabled,
+    enabled: enabled && live,
     refetchInterval: 60_000,
     queryFn: async () => {
+      if (!(await hasLiveSession())) throw new NoLiveSessionError();
       const { count, error } = await (supabase as unknown as {
         from: (t: string) => any;
       })

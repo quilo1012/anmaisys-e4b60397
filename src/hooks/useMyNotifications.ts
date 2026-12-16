@@ -26,7 +26,11 @@ export function useMyNotifications() {
     queryKey: key,
     enabled: !!user,
     meta: { schemaOptional: true },
-    refetchInterval: 60_000,
+    // A new row arrives through the realtime channel below, and marking read refetches
+    // through `markRead`. The poll is only the net under a dropped channel, so five
+    // minutes, not one: up to 50 rows a time, every minute, on every open tab, was a
+    // steady share of the project's egress (16/12/2026).
+    refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<StoredNotification[]> => {
       const since = new Date(Date.now() - FEED_DAYS * 86_400_000).toISOString();

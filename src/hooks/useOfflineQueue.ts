@@ -18,9 +18,14 @@ import { toast } from "@/hooks/use-toast";
  * across the line.
  *
  * The probe is deliberately small, deliberately not a table read, and deliberately
- * does not go through the supabase client: it asks the API root with the publishable
- * key, so it costs nothing, cannot be refused by RLS, and cannot be held up by a
- * stale session.
+ * does not go through the supabase client: it asks the auth server's health check with
+ * the publishable key, so it costs nothing, cannot be refused by RLS, and cannot be held
+ * up by a stale session.
+ *
+ * It used to ask the REST root (`HEAD /rest/v1/`). PostgREST refuses the publishable
+ * key there, so every probe was a 401: about 15,500 a day, a tenth of all the project's
+ * traffic, which put the dashboard's success rate at 89.9% (15/12/2026). `/auth/v1/health`
+ * answers 200 to the same key, and an answer is still all the probe needs.
  */
 
 /** How often to ask, while things look fine. */
@@ -41,8 +46,8 @@ async function serverReachable(): Promise<boolean> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
     try {
-      const res = await fetch(`${base}/rest/v1/`, {
-        method: "HEAD",
+      const res = await fetch(`${base}/auth/v1/health`, {
+        method: "GET",
         headers: { apikey: key },
         cache: "no-store",
         signal: controller.signal,

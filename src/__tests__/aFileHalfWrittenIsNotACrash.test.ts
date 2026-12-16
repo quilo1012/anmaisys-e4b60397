@@ -33,6 +33,12 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: { from: () => ({ insert: (r: unknown) => insert(r) }) },
 }));
 
+// `logSystemError` asks for a live session before it writes (and holds the row until
+// there is one). These tests are about which errors are recorded, so the session is live
+// and each test lets that one asynchronous step finish before it looks.
+vi.mock("@/lib/liveSession", () => ({ hasLiveSession: () => Promise.resolve(true) }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 const { installTelemetryHandlers, logSystemError } = await import("@/lib/telemetry");
 installTelemetryHandlers();
 
@@ -62,42 +68,48 @@ function raise(message: string, filename: string, stack: string) {
 describe("a file the dev server is halfway through writing is not a crash", () => {
   beforeEach(() => insert.mockClear());
 
-  it("drops the uncaught error from a module carrying Vite's cache-buster", () => {
+  it("drops the uncaught error from a module carrying Vite's cache-buster", async () => {
     raise("Uncaught ReferenceError: useRef is not defined", DEV_MODULE, devStack);
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("drops it on the ErrorBoundary path too, which is what badges Root Diagnostics", () => {
+  it("drops it on the ErrorBoundary path too, which is what badges Root Diagnostics", async () => {
     // componentDidCatch has no filename to offer — only error.stack.
     logSystemError("REACT_CRASH", "useRef is not defined", { stack: devStack });
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("drops the temporal-dead-zone twin, the same window seen from the other side", () => {
+  it("drops the temporal-dead-zone twin, the same window seen from the other side", async () => {
     logSystemError("REACT_CRASH", "Cannot access 'contentRef' before initialization", {
       stack: devStack.replace("useRef is not defined", "x"),
     });
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("RECORDS the same message from a published build, where no edit is in flight", () => {
+  it("RECORDS the same message from a published build, where no edit is in flight", async () => {
     raise("Uncaught ReferenceError: useRef is not defined", BUILT_BUNDLE, builtStack);
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
     expect(insert.mock.calls[0][0]).toMatchObject({ error_type: "JS_ERROR" });
   });
 
-  it("records a real fault that happens to be raised on the dev server", () => {
+  it("records a real fault that happens to be raised on the dev server", async () => {
     // The filter is about half-written modules, not about silencing the preview.
     raise(
       "Cannot read properties of undefined (reading 'blender_number')",
       DEV_MODULE,
       devStack.replace("useRef is not defined", "x"),
     );
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
-  it("records a missing name that is not attributed to any dev module", () => {
+  it("records a missing name that is not attributed to any dev module", async () => {
     logSystemError("JS_ERROR", "supabase is not defined", { stack: "    at <anonymous>:1:1" });
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { NoLiveSessionError, hasLiveSession, useLiveSession } from "@/lib/liveSession";
 
 /**
  * What iTouching says every line is doing, right now — for whoever is asking.
@@ -32,11 +33,17 @@ export interface LineLiveRow {
 }
 
 export function useLineLiveStatus() {
+  // The view is granted to `authenticated` only. Without a token this went out as `anon`
+  // every 20 s and came back 401 "permission denied for view v_line_live_status"
+  // (15/12/2026 05:33, right after a `refresh_token_already_used`). See `lib/liveSession`.
+  const live = useLiveSession();
   return useQuery({
     queryKey: ["line-live-status"],
+    enabled: live,
     refetchInterval: 20_000,
     refetchIntervalInBackground: false,
     queryFn: async (): Promise<LineLiveRow[]> => {
+      if (!(await hasLiveSession())) throw new NoLiveSessionError();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the view is newer than the generated types
       const { data, error } = await (supabase as any)
         .from("v_line_live_status")

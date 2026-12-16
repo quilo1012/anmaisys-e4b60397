@@ -26,6 +26,12 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: { from: () => ({ insert: (r: unknown) => insert(r) }) },
 }));
 
+// `logSystemError` asks for a live session before it writes (and holds the row until
+// there is one). These tests are about which errors are recorded, so the session is live
+// and each test lets that one asynchronous step finish before it looks.
+vi.mock("@/lib/liveSession", () => ({ hasLiveSession: () => Promise.resolve(true) }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 const { installTelemetryHandlers } = await import("@/lib/telemetry");
 installTelemetryHandlers();
 
@@ -43,27 +49,30 @@ describe("the opaque cross-origin error", () => {
     window.history.pushState({}, "", `/dashboard/case-${n++}`);
   });
 
-  it("is not recorded, because there is nothing in it to record", () => {
+  it("is not recorded, because there is nothing in it to record", async () => {
     raise({ message: "Script error.", filename: "", lineno: 0, colno: 0 });
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("is not recorded without the full stop either", () => {
+  it("is not recorded without the full stop either", async () => {
     raise({ message: "Script error", filename: "", lineno: 0, colno: 0 });
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
-  it("IS recorded when it names a file, because then it is not the placeholder", () => {
+  it("IS recorded when it names a file, because then it is not the placeholder", async () => {
     raise({
       message: "Script error.",
       filename: "https://anmaisys.lovable.app/assets/index-CzO8q2VT.js",
       lineno: 12,
       colno: 3,
     });
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
-  it("IS recorded when it carries an Error, for the same reason", () => {
+  it("IS recorded when it carries an Error, for the same reason", async () => {
     raise({
       message: "Script error.",
       filename: "",
@@ -71,11 +80,13 @@ describe("the opaque cross-origin error", () => {
       colno: 0,
       error: new Error("Script error."),
     });
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
-  it("still records an ordinary uncaught error with no filename of its own", () => {
+  it("still records an ordinary uncaught error with no filename of its own", async () => {
     raise({ message: "Cannot read properties of null (reading 'id')", filename: "", lineno: 0, colno: 0 });
+    await settle();
     expect(insert).toHaveBeenCalledTimes(1);
   });
 });

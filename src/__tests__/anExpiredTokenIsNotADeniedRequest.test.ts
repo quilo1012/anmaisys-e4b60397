@@ -29,6 +29,11 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+// The telemetry write asks for a live session first (see `lib/telemetry`); here it is live,
+// and the test lets that step finish before it looks.
+vi.mock("@/lib/liveSession", () => ({ hasLiveSession: () => Promise.resolve(true) }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 const REST = "https://x.supabase.co/rest/v1/lines?select=*";
 
 function expired() {
@@ -186,6 +191,7 @@ describe("the two fetch wrappers, in the order main.tsx puts them on", () => {
     const res = await window.fetch(REST, { headers: { Authorization: "Bearer stale" } });
 
     expect(res.status).toBe(200);
+    await settle();
     expect(insert).not.toHaveBeenCalled();
   });
 
@@ -193,6 +199,7 @@ describe("the two fetch wrappers, in the order main.tsx puts them on", () => {
     underlying.mockResolvedValue(expired());
 
     await window.fetch(REST, { headers: { Authorization: "Bearer stale" } });
+    await settle();
 
     expect(insert).toHaveBeenCalledTimes(1);
     expect(insert.mock.calls[0][0]).toMatchObject({ error_type: "RLS_ERROR", message: "JWT expired" });

@@ -474,7 +474,17 @@ async function pollAfterAuth(req: Request): Promise<Response> {
     const ids = mapped.map((m) => m.intouch_machine_id);
     let statuses: Array<{ MachineID: string; Status: number; DowntimeCode?: string | null }> = [];
     try {
-      statuses = await it(`/api/getmachineStatuses`, { method: "POST", body: JSON.stringify(ids) });
+      const call = () => it(`/api/getmachineStatuses`, { method: "POST", body: JSON.stringify(ids) });
+      try {
+        statuses = await call();
+      } catch (first) {
+        // One slow answer from iTouching is not an outage: try once more before
+        // recording the run as failed. Quota and HTTP errors are not retried.
+        if (!(first instanceof ItouchTimeoutError)) throw first;
+        console.warn("[intouch-poll] getmachineStatuses timed out, retrying once");
+        await new Promise((r) => setTimeout(r, 1_500));
+        statuses = await call();
+      }
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       console.error("[intouch-poll] getmachineStatuses failed:", msg);
