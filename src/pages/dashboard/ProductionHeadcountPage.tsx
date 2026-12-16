@@ -2712,15 +2712,10 @@ export default function ProductionHeadcountPage() {
         board is a row of up to twenty columns, and portrait made a sheet meant to be
         read on a wall come out as pages of fragments. */}
     <div className="space-y-3 print-content print-landscape">
-      {/* One line for where you are and how fresh the clock is. They were three rows —
-          a second Back (the shell's is pinned above this page and never scrolls away),
-          the tabs, and the clock note under them — before the band had started. */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      {/* The tabs on their own line. The clock note that sat beside them now rides in
+          the band, so it stays in view with the date when the band sticks. */}
+      <div className="no-print">
         <WorkforceTabs />
-        {/* Where the clock is, before any figure below is read against it. Compact here:
-            this screen is the board, and the clock is context for it rather than its
-            subject. */}
-        <ClockCoverageNote todayIso={opened.operationalDate} compact />
       </div>
 
       <ModuleHeader
@@ -2730,9 +2725,16 @@ export default function ProductionHeadcountPage() {
         // The band is a `<header>`, and the print sheet hides every one of those. It
         // carries the title and the date, which is everything that makes a printed
         // board a document rather than a grid of names.
-        className="print-keep"
+        //
+        // Sticky from tablet width up, so the day, the board and Actions stay in reach
+        // while scrolling a long board. Not on a phone, where the band wraps to two or
+        // three rows and would cover the names.
+        className="print-keep md:sticky md:top-0 md:z-20 print:static"
       >
         <>
+            {/* Where the clock is, before any figure below is read against it, kept in
+                the band so it is still in view when the band sticks. */}
+            <ClockCoverageNote todayIso={opened.operationalDate} compact onDark className="w-full print:hidden lg:mr-auto lg:w-auto" />
             {/* Which board, beside which day: the two answer one question together, and
                 with Day / Night / Both on a row of its own under the band they were read
                 as separate settings. */}
@@ -2801,22 +2803,26 @@ export default function ProductionHeadcountPage() {
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
-            {/* Only once the board has been paged away from the day that is running.
-                A "Today" that is always there is a button that is usually a no-op. */}
-            {!onToday && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="order-1 h-11 px-3 text-white hover:bg-white/20 print:hidden sm:order-none sm:h-8 sm:px-2.5"
-                // Asked again on the press rather than reused from mount: this screen
-                // is left open on a wall tablet for days, and `opened` is the shift that
-                // was running when it was loaded. A "Today" that returns to Tuesday is
-                // worse than no button.
-                onClick={() => setDate(currentShift().operationalDate)}
-              >
-                Today
-              </Button>
-            )}
+            {/* Always in the same place, so nobody has to look for it. It used to appear
+                only once the board was paged away, which moved Actions along each time.
+                Never disabled: `onToday` compares with the shift running when the page
+                was opened, and a wall tablet left on for days would lock the one button
+                that brings it back. Dimmed instead while it would change nothing. */}
+            <Button
+              size="sm"
+              variant="ghost"
+              className={cn(
+                "order-1 h-11 px-3 text-white hover:bg-white/20 print:hidden sm:order-none sm:h-8 sm:px-2.5",
+                onToday && "text-white/60",
+              )}
+              // Asked again on the press rather than reused from mount: this screen
+              // is left open on a wall tablet for days, and `opened` is the shift that
+              // was running when it was loaded. A "Today" that returns to Tuesday is
+              // worse than no button.
+              onClick={() => setDate(currentShift().operationalDate)}
+            >
+              Today
+            </Button>
             {/* Whether the day being viewed is a plan or a record. One badge per board,
                 because the two boards answer differently on the same day — see
                 DayClockBadge. In Split both are named, so neither can be read as

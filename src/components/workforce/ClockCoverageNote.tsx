@@ -24,12 +24,15 @@ import { useClockCoverage } from "@/hooks/useClockCoverage";
 export function ClockCoverageNote({
   todayIso,
   compact = false,
+  onDark = false,
   className,
 }: {
   /** The caller's operational date — see `useClockCoverage`. */
   todayIso: string;
   /** One line, for a screen where the clock is context rather than the subject. */
   compact?: boolean;
+  /** On the navy module band: light text, since the usual tones fail contrast there. */
+  onDark?: boolean;
   className?: string;
 }) {
   const { coverage, isLoading, isError } = useClockCoverage(todayIso);
@@ -42,7 +45,7 @@ export function ClockCoverageNote({
   // It stays quiet about dates it does not have and says only what it knows.
   if (isError || !coverage) {
     return (
-      <p className={cn("flex items-center gap-1.5 text-xs text-muted-foreground", className)}>
+      <p className={cn("flex items-center gap-1.5 text-xs", onDark ? "text-white/75" : "text-muted-foreground", className)}>
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         The clock's import status could not be read, so nothing below can be judged against it.
       </p>
@@ -53,7 +56,7 @@ export function ClockCoverageNote({
 
   if (!lastOnDate) {
     return (
-      <p className={cn("flex items-center gap-1.5 text-xs text-warning-strong", className)}>
+      <p className={cn("flex items-center gap-1.5 text-xs", onDark ? "text-amber-200" : "text-warning-strong", className)}>
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         Nothing has ever been imported from TimeMoto. Any empty clock figure below is this, not an empty factory.
       </p>
@@ -73,7 +76,9 @@ export function ClockCoverageNote({
   const coverLabel = `${employeesCovered} of ${activeEmployees} active people have ever appeared in it`;
 
   const Icon = stale || ahead ? AlertTriangle : Clock3;
-  const tone = stale || ahead ? "text-warning-strong" : "text-muted-foreground";
+  const tone = onDark
+    ? stale || ahead ? "text-amber-200" : "text-white/75"
+    : stale || ahead ? "text-warning-strong" : "text-muted-foreground";
 
   if (compact) {
     return (
