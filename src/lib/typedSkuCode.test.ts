@@ -49,3 +49,16 @@ describe("the lookup pattern", () => {
     expect(skuCodeKey(" Bagcw6c ")).toBe(skuCodeKey("BAGCW6C"));
   });
 });
+
+describe("skuSearchWords / matchesSkuWords", () => {
+  it("finds a product typed the way the line says it, words in any order", async () => {
+    const { skuSearchWords, matchesSkuWords } = await import("./typedSkuCode");
+    const w = skuSearchWords("Eaa amino fuel blue raz");
+    expect(w).toEqual(["eaa", "amino", "fuel", "blue", "raz"]);
+    expect(matchesSkuWords(w, "AFBR", "AMINO FUEL EAA 390G ICY BLUE RAZ     [HS CODE:2106909285]")).toBe(true);
+    expect(matchesSkuWords(w, "AFCL", "AMINO FUEL EAA 390G CHERRY LIMEADE")).toBe(false);
+    expect(matchesSkuWords(skuSearchWords("bodyfuel omega 3"), "BFOME3", "BODYFUEL OMEGA 3 1000mg 60 SOFT GELS")).toBe(true);
+    expect(matchesSkuWords(skuSearchWords("afbr"), "AFBR", "AMINO FUEL")).toBe(true);
+    expect(matchesSkuWords([], "X", "Y")).toBe(true);
+  });
+});
