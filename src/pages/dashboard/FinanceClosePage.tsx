@@ -144,7 +144,7 @@ export default function FinanceClosePage() {
         db.from("employees")
           // Leavers too: whoever left on or after the period's first day worked part of
           // it and is owed for it. `inClosePeriod` below keeps the rest out.
-          .select("id, full_name, employee_ref, headcount_area_id, department, shift_group, shift_pattern_id, active, left_on, shift_patterns(name, days)")
+          .select("id, full_name, employee_ref, headcount_area_id, department, shift_group, shift_pattern_id, active, left_on, started_on, shift_patterns(name, days)")
           .or(`active.eq.true,left_on.gte.${from}`),
         // Paged, because this is what somebody is paid from. A pay period holds more
         // than a thousand attendance rows and PostgREST caps an unbounded select there
@@ -215,7 +215,7 @@ export default function FinanceClosePage() {
 
       const byId = new Map<string, ClosePersonInput>();
       for (const e of (emp.data ?? []) as any[]) {
-        if (!inClosePeriod(e, from)) continue;
+        if (!inClosePeriod(e, from, to)) continue;
         // The crew and the board are two different answers and this used to ask for
         // one of them twice.
         //
@@ -238,6 +238,9 @@ export default function FinanceClosePage() {
           lineId: e.headcount_area_id ?? null,
           shift: crew,
           leftOn: e.active === false ? (e.left_on ?? null) : null,
+          // Only a first day inside the period is worth saying: everybody else was here
+          // when it opened.
+          startedOn: e.started_on && e.started_on > from ? e.started_on : null,
           openingBalanceMin: null, clockedBalanceMin: null,
           payrollOtHours: null, absences: {}, daysPresent: 0,
           partDayHours: 0,
@@ -1007,6 +1010,12 @@ export default function FinanceClosePage() {
                         {show("name") && (<TableCell className="font-medium">
                           <span className="inline-flex items-center gap-1">
                             {r.name}
+                            {r.startedOn && (
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-2xs font-semibold text-emerald-900"
+                                title="Started during this period — due shifts only from this date">
+                                Started {ukDate(r.startedOn)}
+                              </span>
+                            )}
                             {r.leftOn && (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-2xs font-semibold text-amber-900"
                                 title="Left the company — paid for the days worked up to this date">
@@ -1025,6 +1034,7 @@ export default function FinanceClosePage() {
                         {show("employeeRef") && (<TableCell className="font-figure text-xs tabular-nums text-muted-foreground">{r.employeeRef ?? "—"}</TableCell>)}
                         {show("shift") && (<TableCell className="text-xs text-muted-foreground">{r.shift ?? "—"}</TableCell>)}
                         {show("department") && (<TableCell className="text-xs text-muted-foreground">{r.department ?? "—"}</TableCell>)}
+                        {show("startedOn") && (<TableCell className={`whitespace-nowrap text-xs ${r.startedOn ? "font-semibold text-emerald-900" : "text-muted-foreground"}`}>{r.startedOn ? ukDate(r.startedOn) : "—"}</TableCell>)}
                         {show("leftOn") && (<TableCell className={`whitespace-nowrap text-xs ${r.leftOn ? "font-semibold text-amber-900" : "text-muted-foreground"}`}>{r.leftOn ? ukDate(r.leftOn) : "—"}</TableCell>)}
                         {show("line") && (<TableCell className="text-xs text-muted-foreground">{r.lineName ?? "—"}</TableCell>)}
                         {show("rota") && (<TableCell className="whitespace-nowrap text-xs text-muted-foreground">{r.patternName ?? "—"}</TableCell>)}

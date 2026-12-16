@@ -88,6 +88,14 @@ export interface ClosePersonInput {
    */
   leftOn?: string | null;
   /**
+   * The day they started (`employees.started_on`), when it falls inside this period.
+   * Null for people who were already here when it opened.
+   *
+   * A new starter was due nothing before their first day, and this is what lets the
+   * sheet say why their row covers only part of the period.
+   */
+  startedOn?: string | null;
+  /**
    * Signed minutes carried in from every day before this period — the hour bank as it
    * stood when the period opened.
    *
@@ -199,9 +207,12 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
  * is no way to say whether the period touched them.
  */
 export function inClosePeriod(
-  e: { active?: boolean | null; left_on?: string | null },
+  e: { active?: boolean | null; left_on?: string | null; started_on?: string | null },
   from: string,
+  to?: string,
 ): boolean {
+  // Somebody who starts after the period ends was not here for any of it.
+  if (to && e.started_on && e.started_on > to) return false;
   // Only an explicit `false` marks a leaver; the query already asked for the rest.
   if (e.active !== false) return true;
   return !!e.left_on && e.left_on >= from;
@@ -212,6 +223,13 @@ export function closeLeavers<T extends { leftOn?: string | null; name: string }>
   return rows
     .filter((r) => !!r.leftOn)
     .sort((a, b) => (a.leftOn! < b.leftOn! ? -1 : a.leftOn! > b.leftOn! ? 1 : a.name.localeCompare(b.name)));
+}
+
+/** The people in a close who started during it, ordered by their first day. */
+export function closeStarters<T extends { startedOn?: string | null; name: string }>(rows: T[]): T[] {
+  return rows
+    .filter((r) => !!r.startedOn)
+    .sort((a, b) => (a.startedOn! < b.startedOn! ? -1 : a.startedOn! > b.startedOn! ? 1 : a.name.localeCompare(b.name)));
 }
 
 /** "2026-12-07" → "07/12/2026". */
@@ -259,7 +277,9 @@ export function buildClose(rows: ClosePersonInput[], from: string, to: string): 
       // mid-period.
       // A leaver was due nothing after the day they left: the rota stops there.
       const dueTo = r.leftOn && r.leftOn < to ? r.leftOn : to;
-      const expected = dueTo < from ? 0 : expectedShifts(r.patternDays, from, dueTo, r.plannedDates);
+      // And a new starter was due nothing before their first day.
+      const dueFrom = r.startedOn && r.startedOn > from ? r.startedOn : from;
+      const expected = dueTo < dueFrom ? 0 : expectedShifts(r.patternDays, dueFrom, dueTo, r.plannedDates);
       const shiftsDue = expected == null ? null : Math.max(0, expected - r.shiftsHoliday);
       const shiftBalance = shiftsDue == null ? null : r.shiftsWorked - shiftsDue;
 
@@ -587,6 +607,7 @@ export function closeToCsvRows(rows: ClosePerson[]): (string | number)[][] {
     r.lineName ?? "",
     r.comment ?? "",
     r.leftOn ? ukDate(r.leftOn) : "",
+    r.startedOn ? ukDate(r.startedOn) : "",
   ]);
 }
 
@@ -597,7 +618,7 @@ export const CLOSE_HEADERS = [
   "Overtime paid (h)", "Hours owed (h)",
   "Payroll OT (h)", "Delta (h)",
   "Days present", "Sick", "Holiday", "Unpaid", "Other absence", "Part day (h)",
-  "Employee no.", "Line", "Comments", "Left on",
+  "Employee no.", "Line", "Comments", "Left on", "Started on",
 ];
 
 /** Days present and days away, per employee. */
