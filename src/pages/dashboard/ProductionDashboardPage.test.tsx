@@ -34,13 +34,13 @@ vi.mock("@/hooks/useHeadcount", () => ({
   useHeadcountAreas: () => ({ data: areas, isLoading: false }),
   useShiftRoster: (shift: string) => ({
     data: shift === "Day" ? ["a", "b", "c", "d", "e"].map((id) => ({ id })) : [{ id: "n1" }],
-    boardById: new Map(["a", "b", "c", "d", "e", "f", "n1"].map((id) => [id, { id }])),
+    boardById: new Map(["a", "b", "c", "d", "e", "f", "g", "n1"].map((id) => [id, { id, full_name: `Person ${id}` }])),
     isLoading: false,
   }),
   useAllocations: (_d: string, shift: string) => {
     state.calls.allocations += 1;
     return {
-      data: shift === "Day" ? [alloc("a", "assigned", "l1"), alloc("b", "assigned", "wh"), alloc("c", "sick"), alloc("f", "overtime", "l1")] : [alloc("n1", "assigned", "l1")],
+      data: shift === "Day" ? [alloc("a", "assigned", "l1"), alloc("b", "assigned", "wh"), alloc("c", "sick"), alloc("f", "overtime", "l1"), alloc("g", "overtime")] : [alloc("n1", "assigned", "l1")],
       isLoading: false,
       error: state.allocError,
     };
@@ -112,8 +112,18 @@ describe("Production dashboard", () => {
     // Night: n1 working. Overtime on a line is in production, as on the board.
     expect(staffing).toHaveTextContent(/of 6 due in are working/);
     expect(staffing).toHaveTextContent("in production: 3 on lines, 1 support");
-    expect(staffing).toHaveTextContent("Away 1: 1 sick, 0 holiday, 0 unpaid");
-    expect(staffing).toHaveTextContent("Not placed 2");
+    expect(staffing).toHaveTextContent(/Away\s*1\s*1 sick\s*0 holiday\s*0 unpaid/);
+    expect(staffing).toHaveTextContent(/Not placed\s*2/);
+    expect(staffing).toHaveTextContent(/Overtime\s*2/);
+  });
+
+  it("names everybody on overtime, the ones with no line yet included", () => {
+    renderPage();
+    const staffing = screen.getByRole("region", { name: /Staffing/ });
+    expect(staffing).toHaveTextContent("On overtime · 2");
+    expect(within(staffing).getByText("Person f").closest("li")).toHaveTextContent("Line 1");
+    expect(within(staffing).getByText("Person g").closest("li")).toHaveTextContent("No line yet");
+    expect(staffing).toHaveTextContent("1 still in the Overtime block with no line yet.");
   });
 
   it("opens the board on the day it counted", () => {
