@@ -388,14 +388,20 @@ function LiveClock() {
     <div className="hidden xs:flex sm:flex text-xs sm:text-sm font-figure text-muted-foreground items-center">
       <span className="font-semibold text-foreground sm:hidden">{timeShort}</span>
       <span className="hidden sm:inline font-semibold text-foreground">{timeLong}</span>
-      <span className="mx-2 hidden md:inline">—</span>
-      <span className="hidden md:inline">{date}</span>
+      {/* The date only where there is room for it: with the sidebar open, a 1280px
+          screen wrapped the whole top bar onto a second row for it. */}
+      <span className="mx-2 hidden 2xl:inline">—</span>
+      <span className="hidden 2xl:inline">{date}</span>
       {/* The shift used to live in the greeting banner on every landing screen. The
           banner is gone; this is the one fact in it that was not already here, and
           on a system where a night starting Monday is filed under Monday, knowing
           which shift you are looking at is not decoration. */}
-      <span className="ml-2 hidden rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider lg:inline">
-        {SHIFT_LABEL[getCurrentFactoryShift().shiftCode]}
+      <span
+        className="ml-2 hidden rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider lg:inline"
+        title={`${date} · ${SHIFT_LABEL[getCurrentFactoryShift().shiftCode]}`}
+      >
+        <span className="2xl:hidden">{SHIFT_LABEL[getCurrentFactoryShift().shiftCode].replace(/\s*\(.*\)\s*$/, "")}</span>
+        <span className="hidden 2xl:inline">{SHIFT_LABEL[getCurrentFactoryShift().shiftCode]}</span>
       </span>
     </div>
   );
@@ -1131,7 +1137,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               />
               </>
             ) : (
-            <header className="border-b bg-card flex items-center print:hidden min-h-14 flex-wrap px-2 sm:px-4 py-1.5 gap-2 sm:gap-3">
+            <header className="border-b bg-card flex items-center print:hidden min-h-14 flex-wrap lg:flex-nowrap px-2 sm:px-4 py-1.5 gap-2 sm:gap-3">
               {/* Shown on tablets too: below 1024px the sidebar has no drawer of its own,
                   so hiding this control left a hidden menu with no way back on the very
                   devices used on the floor. Only a phone (tab bar navigation) hides it. */}

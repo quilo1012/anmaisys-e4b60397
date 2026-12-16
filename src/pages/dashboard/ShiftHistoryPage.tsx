@@ -8,7 +8,7 @@ import { canAdjustProductionControl } from "@/lib/productionControlAccess";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ControlPlate, ControlRow, ControlField, ControlDivider, ControlReadout, ControlDisclosure } from "@/components/ui/ControlPlate";
+import { ControlPlate, ControlRow, ControlField, ControlDisclosure } from "@/components/ui/ControlPlate";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Check, Download, Trash2, Upload, Plus, MoreHorizontal, ChevronsUpDown, Search, History, Printer } from "lucide-react";
+import { Check, Download, Trash2, Upload, Plus, MoreHorizontal, ChevronsUpDown, Search, History, Printer, Package, Target, Timer, CalendarRange, X, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { ImportProductionDialog } from "@/components/ImportProductionDialog";
@@ -128,6 +128,34 @@ function SkuCombobox({ skus, value, onChange, placeholder = "Pick a SKU", allowA
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * One figure of the period under the filters: a tinted icon, the label in the
+ * plate's own caps, the figure, a plain line saying what it is measured against,
+ * and — where there is a whole to measure against — a thin bar.
+ */
+function KpiTile({ icon: Icon, label, value, against, progress, barClass, iconClass, valueClass }: {
+  icon: LucideIcon; label: string; value: string; against?: string;
+  progress?: number; barClass?: string; iconClass: string; valueClass?: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
+      <span className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md", iconClass)} aria-hidden>
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="font-display text-2xs font-bold uppercase leading-none tracking-[0.12em] text-muted-foreground">{label}</div>
+        <div className={cn("mt-1.5 font-figure text-xl font-bold leading-none tabular-nums sm:text-2xl", valueClass ?? "text-foreground")}>{value}</div>
+        {against && <div className="mt-1 truncate text-xs text-muted-foreground" title={against}>{against}</div>}
+        {progress !== undefined && (
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+            <div className={cn("h-full rounded-full", barClass)} style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1463,6 +1491,13 @@ export default function ShiftHistoryPage() {
     XLSX.writeFile(wb, `production-control-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
   };
 
+  const attainmentTone = summary.target === 0
+    ? "text-muted-foreground"
+    : summary.pct >= 100 ? "text-success-strong" : summary.pct >= 90 ? "text-warning-strong" : "text-destructive-strong";
+  const attainmentIcon = summary.target === 0
+    ? "bg-muted text-muted-foreground"
+    : summary.pct >= 100 ? "bg-success/15 text-success-strong" : summary.pct >= 90 ? "bg-warning/15 text-warning-strong" : "bg-destructive/10 text-destructive-strong";
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -1564,9 +1599,9 @@ export default function ShiftHistoryPage() {
             Uma régua serve para comparar medidas entre si; estas não se comparam umas
             com as outras, confirmam o que os manípulos ao lado escolheram — e é ao lado
             deles que valem alguma coisa. */}
-        <ControlPlate>
-          <ControlRow>
-            <ControlField label="Period" className="w-full sm:w-auto sm:min-w-[20rem] sm:flex-1">
+        <ControlPlate className="gap-0 p-0">
+          <ControlRow className="p-3 sm:p-4 lg:grid lg:grid-cols-[minmax(17rem,1.4fr)_8rem_minmax(9.5rem,0.9fr)_minmax(9.5rem,0.9fr)_minmax(12rem,1.3fr)_auto] lg:gap-x-3">
+            <ControlField label="Period" className="w-full sm:w-auto sm:min-w-[20rem] sm:flex-1 lg:min-w-0">
               <DateRangeFilter
                 className="w-full"
                 steppable
@@ -1583,7 +1618,6 @@ export default function ShiftHistoryPage() {
                 }}
               />
             </ControlField>
-            <ControlDivider />
             {/* Phones: the dates stay out, the four filters fold behind one row that
                 says how they are set. Fixed widths only from 640px — a 20rem period
                 box on a 320px phone was wider than the phone. */}
@@ -1596,13 +1630,13 @@ export default function ShiftHistoryPage() {
               ].join(" · ")}
               active={[fShift, fLine, fLeader, fSku].filter((v) => v !== "__all__").length}
             >
-            <ControlField label="Shift" className="min-w-0 sm:w-[8.5rem]">
+            <ControlField label="Shift" className="min-w-0 sm:w-[8.5rem] lg:w-auto">
               <Select value={fShift} onValueChange={setFShift}>
                 <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="__all__">All shifts</SelectItem><SelectItem value="DAY">Day</SelectItem><SelectItem value="NIGHT">Night</SelectItem></SelectContent>
               </Select>
             </ControlField>
-            <ControlField label="Filler line" className="min-w-0 sm:w-[12rem]">
+            <ControlField label="Filler line" className="min-w-0 sm:w-[12rem] lg:w-auto">
               <Select value={fLine} onValueChange={setFLine}>
                 <SelectTrigger aria-label="Filler line"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -1621,62 +1655,71 @@ export default function ShiftHistoryPage() {
                 </SelectContent>
               </Select>
             </ControlField>
-            <ControlField label="Leader" className="min-w-0 sm:w-[11rem]">
+            <ControlField label="Leader" className="min-w-0 sm:w-[11rem] lg:w-auto">
               <Select value={fLeader} onValueChange={setFLeader}>
                 <SelectTrigger aria-label="Leader"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="__all__">All leaders</SelectItem>{leaders.map((l) => <SelectItem key={l.id} value={l.name}>{l.name}</SelectItem>)}</SelectContent>
               </Select>
             </ControlField>
-            <ControlField label="SKU" className="col-span-2 min-w-0 sm:min-w-[14rem] sm:flex-1">
+            <ControlField label="SKU" className="col-span-2 min-w-0 sm:min-w-[14rem] sm:flex-1 lg:min-w-0">
               <SkuCombobox skus={skus} value={fSku} onChange={setFSku} allowAll placeholder="All SKUs" ariaLabel="SKU" />
             </ControlField>
-            {hasFilter && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 self-end text-muted-foreground"
-                onClick={() => { setFShift("__all__"); setFLine("__all__"); setFLeader("__all__"); setFSku("__all__"); }}
-              >
-                Clear filters
-              </Button>
-            )}
+            {/* Always in the grid, so the fields do not jump sideways when a filter is set. */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("h-10 gap-1 self-end text-muted-foreground", !hasFilter && "invisible")}
+              aria-hidden={!hasFilter}
+              tabIndex={hasFilter ? 0 : -1}
+              onClick={() => { setFShift("__all__"); setFLine("__all__"); setFLeader("__all__"); setFSku("__all__"); }}
+            >
+              <X className="h-3.5 w-3.5" />Clear
+            </Button>
             </ControlDisclosure>
-            <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-3 sm:ml-auto sm:flex sm:w-auto sm:items-end sm:gap-4">
-              <ControlDivider />
-              <ControlReadout
-                label="Produced"
-                value={sessionsLoading || sessionsFailed ? "—" : Math.round(summary.actual).toLocaleString()}
-                against={summary.target > 0 ? Math.round(summary.target).toLocaleString() : undefined}
-              />
-              {/* Quanto do que se vê é que tem hora. Uma folha com metade das corridas
-                  por temporizar continua a dizer "9h22 a correr" sem dizer que são nove
-                  horas de metade do turno, e é essa a pergunta que decide se o resto
-                  se lê ou não. */}
-              {bands.clock.runs > 0 && (
-                <ControlReadout
-                  label="Timed"
-                  value={(bands.clock.runs - bands.clock.untimed).toLocaleString()}
-                  against={bands.clock.runs.toLocaleString()}
-                  tone={bands.clock.untimed === 0 ? "text-foreground" : "text-muted-foreground"}
-                  hint={bands.clock.untimed === 0 ? "every run has a start and a finish" : `${bands.clock.untimed} without a readable time`}
-                />
-              )}
-              <ControlReadout
-                label="Attainment"
-                value={summary.target > 0 ? `${summary.pct.toFixed(0)}%` : "—"}
-                tone={
-                  summary.target === 0
-                    ? "text-muted-foreground"
-                    : summary.pct >= 100
-                      ? "text-success-strong"
-                      : summary.pct >= 90
-                        ? "text-warning-strong"
-                        : "text-destructive-strong"
-                }
-                hint={`${summary.days} day${summary.days === 1 ? "" : "s"} · ${summary.lineCount} line${summary.lineCount === 1 ? "" : "s"}`}
-              />
-            </div>
           </ControlRow>
+          {/* What the controls above chose adds up to — read straight under them, so the
+              figures and the choice that made them stay one thing. */}
+          <div className="grid w-full grid-cols-2 border-t bg-muted/30 lg:grid-cols-4 [&>*]:border-border [&>*:nth-child(odd)]:border-r lg:[&>*]:border-r lg:[&>*:last-child]:border-r-0 [&>*:nth-child(-n+2)]:border-b lg:[&>*]:border-b-0">
+            <KpiTile
+              icon={Package}
+              label="Produced"
+              value={sessionsLoading || sessionsFailed ? "—" : Math.round(summary.actual).toLocaleString()}
+              against={summary.target > 0 ? `of ${Math.round(summary.target).toLocaleString()} planned` : "no plan in this period"}
+              progress={summary.target > 0 ? summary.actual / summary.target : undefined}
+              barClass="bg-primary"
+              iconClass="bg-primary/10 text-primary"
+            />
+            <KpiTile
+              icon={Target}
+              label="Attainment"
+              value={summary.target > 0 ? `${summary.pct.toFixed(0)}%` : "—"}
+              valueClass={attainmentTone}
+              iconClass={attainmentIcon}
+              against={summary.target === 0 ? "no plan to measure against" : summary.pct >= 100 ? "on or above plan" : summary.pct >= 90 ? "just under plan" : "below plan"}
+            />
+            {/* Quanto do que se vê é que tem hora: uma folha com metade das corridas por
+                temporizar continua a dizer "9h22 a correr" sem dizer que é metade. */}
+            <KpiTile
+              icon={Timer}
+              label="Timed runs"
+              value={bands.clock.runs > 0 ? (bands.clock.runs - bands.clock.untimed).toLocaleString() : "—"}
+              against={bands.clock.runs === 0
+                ? "no runs in this period"
+                : bands.clock.untimed === 0
+                  ? `of ${bands.clock.runs.toLocaleString()}, all with start and finish`
+                  : `of ${bands.clock.runs.toLocaleString()}, ${bands.clock.untimed} without a readable time`}
+              progress={bands.clock.runs > 0 ? (bands.clock.runs - bands.clock.untimed) / bands.clock.runs : undefined}
+              barClass={bands.clock.untimed === 0 ? "bg-success" : "bg-warning"}
+              iconClass="bg-muted text-muted-foreground"
+            />
+            <KpiTile
+              icon={CalendarRange}
+              label="Covering"
+              value={`${summary.days} day${summary.days === 1 ? "" : "s"}`}
+              against={`${summary.lineCount} line${summary.lineCount === 1 ? "" : "s"} · ${shiftLabel.toLowerCase()}`}
+              iconClass="bg-muted text-muted-foreground"
+            />
+          </div>
         </ControlPlate>
 
         {printing && (
