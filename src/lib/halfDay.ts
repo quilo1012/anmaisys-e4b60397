@@ -12,6 +12,23 @@ export function isHalfDay(a: { half_day?: boolean | null; sheet_tag?: string | n
   return (a.sheet_tag ?? "").trim().replace(/\s+/g, " ").toLowerCase() === "half day";
 }
 
+/**
+ * How much of the day is holiday: 0 for none, 0.5 for a half day, 0.75 for three
+ * quarters. `holiday_portion` only says how much when the day is marked part holiday;
+ * left empty, a part day is a half, which is what every row before 16/12/2026 means.
+ */
+export function holidayPortion(
+  a: { half_day?: boolean | null; sheet_tag?: string | null; holiday_portion?: number | null } | null | undefined,
+): number {
+  if (!a || !isHalfDay(a)) return 0;
+  return Number(a.holiday_portion) === 0.75 ? 0.75 : 0.5;
+}
+
+/** "½ day" or "¾ day", for badges and the sheet. */
+export function portionLabel(portion: number): string {
+  return portion === 0.75 ? "¾ day" : "½ day";
+}
+
 /** Whether the tag on a row only says "half day" — shown as the badge, not repeated as a tag. */
 export const isHalfDayTag = (tag: string | null | undefined) => isHalfDay({ sheet_tag: tag });
 

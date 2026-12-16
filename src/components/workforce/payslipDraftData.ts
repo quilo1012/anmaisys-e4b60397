@@ -77,7 +77,7 @@ export async function fetchPayslipRaw(from: string, to: string): Promise<Payslip
       .order("on_date", { ascending: true }).order("employee_id", { ascending: true })
       .range(a, b)),
     paged<PayslipBoardRow & { employee_id: string }>((a, b) => db.from("daily_allocations")
-      .select("employee_id, on_date, shift, status, half_day, left_early_at, arrived_late_at, overtime_request_id")
+      .select("employee_id, on_date, shift, status, half_day, holiday_portion, left_early_at, arrived_late_at, overtime_request_id")
       .gte("on_date", from).lte("on_date", to)
       .order("on_date", { ascending: true }).order("employee_id", { ascending: true })
       .range(a, b)),

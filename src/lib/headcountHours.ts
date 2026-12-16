@@ -1,4 +1,5 @@
 import type { Allocation, HeadcountArea } from "@/hooks/useHeadcount";
+import { holidayPortion } from "@/lib/halfDay";
 import { placementHours, type ConfirmedAsk } from "@/lib/boardOvertime";
 
 /**
@@ -35,7 +36,7 @@ const toMin = (t: string) => {
 
 /** Hours worked by one placement, from the shift length, half day and late/early times. */
 export function allocationHours(a: Allocation, shift: string): number {
-  if (a.half_day) return SHIFT_H / 2;
+  if (a.half_day) return SHIFT_H * (1 - holidayPortion(a));
   const start = shift === "Night" ? 18 * 60 : 6 * 60;
   const rel = (t: string) => ((toMin(t) - start) + 1440) % 1440;
   const from = a.arrived_late_at ? rel(a.arrived_late_at) : 0;

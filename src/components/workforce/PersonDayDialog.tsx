@@ -107,6 +107,7 @@ const STATUS: { value: AllocStatus; label: string; hint: string; cls: string }[]
  */
 export function PersonDayDialog({
   open, onOpenChange, name, fullName, shiftGroup, status, areaId, areas, canManage, isLeader, halfDay, onSetHalfDay,
+  holidayPortion = 0.5, onSetHolidayPortion,
   leftEarlyAt, onSetLeftEarlyAt,
   arrivedLateAt, onSetArrivedLateAt,
   arrivedLateReason = null, onSetArrivedLateReason,
@@ -130,6 +131,10 @@ export function PersonDayDialog({
   /** Half a day: worked the morning, off the afternoon, or the other way round. */
   halfDay: boolean;
   onSetHalfDay: (v: boolean) => void;
+  /** How much of a part day is holiday, 0.5 or 0.75. Only read when `halfDay` is on. */
+  holidayPortion?: number;
+  /** Switches a part day between a half and three quarters of holiday. */
+  onSetHolidayPortion?: (portion: number) => void;
   /** `"HH:MM"` if they came in and went home early, null if they worked the shift out. */
   leftEarlyAt: string | null;
   onSetLeftEarlyAt: (v: string | null) => void;
@@ -245,6 +250,23 @@ export function PersonDayDialog({
                   </span>
                 </span>
               </label>
+            )}
+            {/* How much of the day was holiday: half, or three quarters. Vacation is the
+                shift's hours times this — 6 h or 9 h of a 12 h shift. */}
+            {status !== null && halfDay && onSetHolidayPortion && (
+              <div className="mt-1 flex items-center gap-1.5 text-xs" role="radiogroup" aria-label="Holiday part of the day">
+                {[0.5, 0.75].map((p) => (
+                  <Button
+                    key={p} type="button" size="sm"
+                    variant={holidayPortion === p ? "default" : "outline"}
+                    role="radio" aria-checked={holidayPortion === p}
+                    disabled={!canManage}
+                    onClick={() => onSetHolidayPortion(p)}
+                  >
+                    {p === 0.75 ? "¾ day holiday" : "½ day holiday"}
+                  </Button>
+                ))}
+              </div>
             )}
 
             {/* Went home early, which the board had no way to say. Somebody who left

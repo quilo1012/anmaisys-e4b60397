@@ -71,6 +71,8 @@ export type Allocation = {
   area_id: string | null;
   status: string;
   half_day: boolean | null;
+  /** How much of a part day is holiday: 0.5 or 0.75. Empty means a half. */
+  holiday_portion?: number | null;
   /** They came in and went home early, at this time. Null means they worked the shift out. */
   left_early_at: string | null;
   /** They came in after the shift started, at this time. Null means they were in on time. */
@@ -463,7 +465,7 @@ export function useAllocations(onDate: string, shift: string) {
     queryFn: async (): Promise<Allocation[]> => {
       const { data, error } = await supabase
         .from("daily_allocations")
-        .select("id,on_date,shift,employee_id,area_id,status,half_day,left_early_at,arrived_late_at,arrived_late_reason,left_early_reason,note,is_leader,sheet_name,sheet_start_time,sheet_tag,overtime_request_id")
+        .select("id,on_date,shift,employee_id,area_id,status,half_day,holiday_portion,left_early_at,arrived_late_at,arrived_late_reason,left_early_reason,note,is_leader,sheet_name,sheet_start_time,sheet_tag,overtime_request_id")
         .eq("on_date", onDate)
         .eq("shift", shift);
       if (error) throw error;
@@ -940,6 +942,8 @@ export function useAllocationMutations(onDate: string, shift: string) {
     mutationFn: async (input: {
       employeeId: string; areaId: string | null; status: AllocStatus;
       halfDay?: boolean;
+      /** 0.75 for a three-quarter-day holiday, 0.5 for a half. Left out keeps what is saved. */
+      holidayPortion?: number | null;
       /** "HH:MM" if they went home early, null if they worked the shift out. */
       leftEarlyAt?: string | null;
       /** "HH:MM" if they came in after the shift started, null if they were on time. */
@@ -1008,6 +1012,12 @@ export function useAllocationMutations(onDate: string, shift: string) {
             // whole one — the difference between somebody who worked the morning and
             // somebody who was not there at all.
             half_day: input.halfDay ?? false,
+            // How much of the day is holiday. Only written when asked, so every other
+            // edit of the day (status, line, times) keeps a ¾ day a ¾ day; cleared with
+            // the half day itself.
+            ...(input.halfDay === false
+              ? { holiday_portion: null }
+              : input.holidayPortion !== undefined ? { holiday_portion: input.holidayPortion } : {}),
             // A day worked and cut short is not a day off, so it does not go through
             // `half_day`. Somebody who left at two was on the line all morning: the
             // headcount still counted them, and the supervisor still needs to see it.
