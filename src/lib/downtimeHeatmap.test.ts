@@ -273,3 +273,46 @@ describe("a noite é do dia em que entrou", () => {
     expect(hm.matrix.get("Line 1")!.get(`${THU}-Day`)?.minutes).toBe(60);
   });
 });
+
+describe("computeHeatmap — the stops behind a cell", () => {
+  // Monday 03/08, day shift (BST): 08:00–09:30 and 10:00–10:30 London time.
+  const a = rec({ id: "a", line: "Line 6", reason: "Capper jam", machine: "Capper", started_at: "2026-08-03T07:00:00.000Z", ended_at: "2026-08-03T08:30:00.000Z", resumed_by: "u1" });
+  const b = rec({ id: "b", line: "Line 6", reason: "Label roll change", started_at: "2026-08-03T09:00:00.000Z", ended_at: "2026-08-03T09:30:00.000Z", resumed_by: "u1" });
+
+  it("lists each stop with its own minutes, longest first, and its reason", () => {
+    const cell = computeHeatmap([b, a], FROM, TO, "all", "all").matrix.get("Line 6")?.get("0-Day");
+    expect(cell?.minutes).toBe(120);
+    expect(cell?.stops?.map((s) => [s.reason, s.minutes, s.machine])).toEqual([
+      ["Capper jam", 90, "Capper"],
+      ["Label roll change", 30, null],
+    ]);
+  });
+
+  it("keeps a stop a break split in two as one stop, spanning both pieces", () => {
+    const pieces = [
+      rec({ id: "a#0", source_row_id: "a", line: "Line 6", reason: "Capper jam", started_at: "2026-08-03T07:00:00.000Z", ended_at: "2026-08-03T07:30:00.000Z", resumed_by: "u1" }),
+      rec({ id: "a#1", source_row_id: "a", line: "Line 6", reason: "Capper jam", started_at: "2026-08-03T08:00:00.000Z", ended_at: "2026-08-03T08:30:00.000Z", resumed_by: "u1" }),
+    ];
+    const stops = computeHeatmap(pieces, FROM, TO, "all", "all").matrix.get("Line 6")?.get("0-Day")?.stops;
+    expect(stops).toHaveLength(1);
+    expect(stops?.[0].minutes).toBe(60);
+    expect(stops?.[0].startedAt).toBe(Date.parse("2026-08-03T07:00:00.000Z"));
+    expect(stops?.[0].endedAt).toBe(Date.parse("2026-08-03T08:30:00.000Z"));
+  });
+
+  it("puts a stop that runs into the night in both cells, with its minutes in each", () => {
+    // 17:00–19:00 London: one hour of day shift, one of night.
+    const late = rec({ id: "c", line: "Line 6", reason: "Filler fault", started_at: "2026-08-03T16:00:00.000Z", ended_at: "2026-08-03T18:00:00.000Z", resumed_by: "u1" });
+    const m = computeHeatmap([late], FROM, TO, "all", "all").matrix.get("Line 6");
+    expect(m?.get("0-Day")?.stops?.[0].minutes).toBe(60);
+    expect(m?.get("0-Night")?.stops?.[0].minutes).toBe(60);
+  });
+
+  it("lists no stop for a boundary sliver", () => {
+    const hm = computeHeatmap(
+      [rec({ line: "Line 3", started_at: "2026-08-05T17:13:03.807Z", ended_at: "2026-08-06T05:00:00.049Z" })],
+      FROM, TO, "all", "Day",
+    );
+    expect(hm.matrix.get("Line 3")?.get("3-Day")?.stops ?? []).toEqual([]);
+  });
+});
