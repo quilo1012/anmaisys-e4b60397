@@ -58,6 +58,7 @@ import { PrintShiftReport, ShiftReport, TargetBar, TONE_TEXT, resultTone, signed
 import { useShiftRuns } from "@/hooks/useShiftRuns";
 import { endedBeforeHalfway, shiftOutcome } from "@/lib/shiftOutcome";
 import { useShiftReportData } from "@/hooks/useShiftReportData";
+import { reviewSummary } from "@/lib/shiftReview";
 import { jobsInTarget, lineReport, londonTime, planCheck, plannedProducts, machineClock, stopsByReason, type LineReport } from "@/lib/shiftReport";
 import { printElementAsDocument } from "@/lib/printDocument";
 import * as XLSX from "xlsx";
@@ -864,6 +865,8 @@ export default function SmartTargetPage() {
         grossMinutes: stripWindow?.grossMinutes ?? 720,
         leader: reportData.data?.leaders.find((l) => l.line === name)?.leader_name ?? null,
         comment: reportData.data?.comments.find((c) => c.line === name)?.comment ?? null,
+        // Only once the shift is over: a running shift has nothing to adjust yet.
+        review: stripWindow && clock >= stripWindow.endMs ? reviewSummary(reportData.data?.review?.find((r) => r.line === line)) : null,
       });
       return { line, kept, logged, offPlan, plannedAtZero, report };
     });
@@ -875,6 +878,8 @@ export default function SmartTargetPage() {
       Line: r.line, Target: r.target, "Target set": r.targetSetAt ? londonTime(r.targetSetAt) : null, "RAG plan": r.ragPlan, Logged: r.logged, "vs target %": vsTarget(r.target, r.logged), "Forecast miss %": r.miss,
       Leader: r.leader, "First ran": r.clock?.firstRun ? londonTime(r.clock.firstRun) : null, "Last ran": r.clock?.lastRun ? londonTime(r.clock.lastRun) : null, "Running min": r.clock?.runningMinutes ?? null, "Log covered min": r.clock?.coveredMinutes ?? null,
       "Stops min": r.stopMinutes, Expected: r.planned.map((p) => (p.expected === null ? p.sku : `${p.sku} ${p.expected}`)).join(", "), Made: r.made.map((m) => `${m.sku} ${m.qty}`).join(", "), Why: r.why.join(" "), Comment: r.comment,
+      "Adjusted target": r.review?.adjusted ?? null, "vs adjusted %": r.review?.vsAdjusted ?? null, "Maintenance loss": r.review ? r.review.maintenance : null,
+      "Adjusted why": r.review?.lines.join(" ") ?? null,
     }))), "Shift");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.flatMap(({ report: r }) => r.stops.map((s) => ({ Line: r.line, Reason: s.reason, Minutes: s.minutes })))), "Stops");
     XLSX.writeFile(wb, `smart-target_${date}_${shift}.xlsx`);

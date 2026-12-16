@@ -116,6 +116,21 @@ export function ShiftReport({ report }: { report: LineReport }) {
         {unaccounted > 0 && <p className="mt-2 text-xs text-muted-foreground">{unaccounted} min neither running nor logged as a stop.</p>}
       </div>
       <div>
+        {report.review && (
+          <div className="mb-3" data-testid={`shift-review-${report.line}`}>
+            <h4 className="font-semibold">Adjusted target</h4>
+            <p className="mt-1">
+              <span className="text-lg font-semibold tabular-nums">{n(report.review.adjusted)}</span>
+              {report.review.vsAdjusted !== null && (
+                <span className={cn("ml-2 font-medium tabular-nums", report.review.onAdjusted ? "text-success-strong" : "text-destructive-strong")}>
+                  {report.review.vsAdjusted > 0 ? "+" : ""}{report.review.vsAdjusted}%
+                </span>
+              )}
+            </p>
+            <p className="text-xs text-muted-foreground">With the products made, the planned stops it had and without the maintenance time.</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">{report.review.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          </div>
+        )}
         <h4 className="font-semibold">Why</h4>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">{report.why.map((w) => <li key={w}>{w}</li>)}</ul>
         {report.comment && (

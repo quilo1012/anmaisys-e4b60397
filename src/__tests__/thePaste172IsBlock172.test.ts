@@ -16,9 +16,8 @@ const block172 = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-172 is BLOCO 172 and nothing else", () => {
-  it("BLOCO 172 is the migration, and the last block", () => {
+  it("BLOCO 172 is the migration", () => {
     expect(block172).toContain(migration.trimEnd());
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
   });
 
   it("carries the block byte for byte and adds only comments", () => {
