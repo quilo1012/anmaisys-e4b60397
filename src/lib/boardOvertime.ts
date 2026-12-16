@@ -123,6 +123,8 @@ export function workedNote(m: WorkedMarks, worked: string): string | null {
 export interface PlacementLike {
   status: string;
   half_day: boolean | null;
+  /** How much of a part day is holiday (0.5 or 0.75); empty means a half. */
+  holiday_portion?: number | null;
   left_early_at: string | null;
   arrived_late_at: string | null;
   /** Set on a row the overtime bridge made for this ask; null on every planned row. */
@@ -182,7 +184,8 @@ export function shiftWindow(a: PlacementLike, shift: string): [number, number] |
   const start = shift === "Night" ? 1080 : 360;
   const rel = (t: string) => start + (((toMin(t) - start) % DAY) + DAY) % DAY;
   let from = start;
-  let to = start + (a.half_day ? SHIFT_MIN / 2 : SHIFT_MIN);
+  // The worked part of a part-holiday day: half of it, or a quarter of it on a ¾ day.
+  let to = start + (a.half_day ? SHIFT_MIN * (Number(a.holiday_portion) === 0.75 ? 0.25 : 0.5) : SHIFT_MIN);
   // Only a real late start / early finish cuts the shift here; an early start or a
   // stay-late is laid on by `placementHours` through `workedWindow`.
   if (a.arrived_late_at && signedFrom(from, a.arrived_late_at) > 0) from = Math.min(to, rel(a.arrived_late_at));

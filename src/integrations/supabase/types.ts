@@ -1009,6 +1009,7 @@ export type Database = {
           created_at: string | null
           employee_id: string
           half_day: boolean | null
+          holiday_portion: number | null
           id: string
           is_leader: boolean
           left_early_at: string | null
@@ -1031,6 +1032,7 @@ export type Database = {
           created_at?: string | null
           employee_id: string
           half_day?: boolean | null
+          holiday_portion?: number | null
           id?: string
           is_leader?: boolean
           left_early_at?: string | null
@@ -1052,6 +1054,7 @@ export type Database = {
           created_at?: string | null
           employee_id?: string
           half_day?: boolean | null
+          holiday_portion?: number | null
           id?: string
           is_leader?: boolean
           left_early_at?: string | null
