@@ -95,17 +95,15 @@ describe("Production dashboard", () => {
     const staffing = screen.getByRole("region", { name: /Staffing/ });
     // Day: a, b working; f on overtime on Line 1; c sick; d, e due in with no row.
     // Night: n1 working. Overtime on a line is in production, as on the board.
-    const fig = (label: string) => within(staffing).getAllByText(label)[0].closest("div")!.parentElement!;
-    expect(fig("Due in")).toHaveTextContent("6");
-    expect(fig("In production")).toHaveTextContent("4");
-    expect(fig("In production")).toHaveTextContent("3 on lines · 1 support");
-    expect(fig("Away")).toHaveTextContent("1 sick");
-    expect(fig("Not placed")).toHaveTextContent("2");
+    expect(staffing).toHaveTextContent(/of 6 due in are working/);
+    expect(staffing).toHaveTextContent("in production: 3 on lines, 1 support");
+    expect(staffing).toHaveTextContent("Away 1: 1 sick, 0 holiday, 0 unpaid");
+    expect(staffing).toHaveTextContent("Not placed 2");
   });
 
   it("opens the board on the day it counted", () => {
     renderPage();
-    fireEvent.click(within(screen.getByRole("region", { name: /Staffing/ })).getByText("Not placed"));
+    fireEvent.click(within(screen.getByRole("region", { name: /Staffing/ })).getByRole("link", { name: "Place the 2 on the board" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/dashboard/headcount?date=2026-10-14&shift=Split");
   });
 
