@@ -27,6 +27,7 @@ import { currentShift } from "@/lib/operationalShift";
 import { ReadFailed } from "@/components/workforce/ReadFailed";
 import { ClockCoverageNote } from "@/components/workforce/ClockCoverageNote";
 import { ClockReconciliation } from "@/components/workforce/ClockReconciliation";
+import { earlyFinishesFromClock, followsClock, type BoardDay } from "@/lib/clockToBoard";
 import { parseTimeMotoWorkbook, dropDaysNotWorkedYet, matchNames, mergeClockRowsPerDay, settlementsFor, type TimeMotoParse } from "@/lib/timeMotoSheet";
 import { saveSettlement } from "@/lib/saveSettlement";
 import { splitAbsences } from "@/lib/absenceKind";
@@ -76,6 +77,50 @@ function writeAssigned(v: Record<string, string>) {
  * actually badged in. They are different questions and the gap between them is the
  * one nobody could see: somebody rostered who never clocked on.
  */
+/**
+ * Copies the clock's early finishes onto the board for the days just imported, and
+ * says how many it marked. See `clockToBoard` for the rule.
+ */
+async function markEarlyFinishesOnBoard(
+  rows: ReadonlyArray<{ employee_id: string; on_date: string; start_time: string | null; end_time: string | null }>,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const dates = rows.map((r) => r.on_date).sort();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same untyped client as the rest of this page
+  const db = supabase as any;
+  // Only the Weekend crew in Production, Lab and Office (owner's decision, 16/12/2026).
+  const allIds = [...new Set(rows.map((r) => r.employee_id))];
+  const ids: string[] = [];
+  for (let i = 0; i < allIds.length; i += 200) {
+    const { data, error } = await db.from("employees").select("id, shift_group, department").in("id", allIds.slice(i, i + 200));
+    if (error) throw error;
+    for (const e of (data ?? []) as { id: string; shift_group: string | null; department: string | null }[]) {
+      if (followsClock(e)) ids.push(e.id);
+    }
+  }
+  if (ids.length === 0) return 0;
+  const board: BoardDay[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("daily_allocations")
+      .select("id, employee_id, on_date, shift, status, left_early_at, overtime_request_id, half_day")
+      .in("employee_id", ids.slice(i, i + 200))
+      .gte("on_date", dates[0]).lte("on_date", dates[dates.length - 1])
+      .eq("status", "assigned").is("left_early_at", null);
+    if (error) throw error;
+    board.push(...(data ?? []));
+  }
+  const marks = earlyFinishesFromClock(rows, board);
+  let done = 0;
+  for (let i = 0; i < marks.length; i += 20) {
+    const results = await Promise.all(marks.slice(i, i + 20).map((m) =>
+      db.from("daily_allocations")
+        .update({ left_early_at: m.leftAt, left_early_reason: "From the TimeMoto clock" })
+        .eq("id", m.allocationId).is("left_early_at", null)));
+    for (const r of results) { if (r.error) throw r.error; done += 1; }
+  }
+  return done;
+}
+
 export default function AttendancePage() {
   const qc = useQueryClient();
   // Everybody, leavers included — the monthly view covers days already worked.
@@ -327,6 +372,14 @@ export default function AttendancePage() {
         .from("attendance_days")
         .upsert(rows, { onConflict: "on_date,employee_id" });
       if (error) throw error;
+      // The board follows the clock on early finishes (owner's decision, 16/12/2026):
+      // a plain rota day the clock shows ending more than 15 minutes early gets the
+      // same "went home at" on the board. Nothing a supervisor typed is overwritten,
+      // and a failure here does not undo the import.
+      const boardMarked = await markEarlyFinishesOnBoard(rows).catch((e: Error) => {
+        toast.error(`Imported, but the board could not be updated: ${e.message}`);
+        return 0;
+      });
       // Remembered only once the import went through, so a choice made for a file that
       // then failed to write does not come back pre-approved next week.
       writeAssigned(assigned);
@@ -352,7 +405,9 @@ export default function AttendancePage() {
         else if (saved.renamed) renamed++;
       }
       if (renamed > 0) qc.invalidateQueries({ queryKey: ["attendance-roster"] });
-      toast.success(`Imported ${rows.length} day${rows.length === 1 ? "" : "s"}`);
+      toast.success(`Imported ${rows.length} day${rows.length === 1 ? "" : "s"}`
+        + (boardMarked ? ` · ${boardMarked} early finish${boardMarked === 1 ? "" : "es"} copied to the board` : ""));
+      if (boardMarked) qc.invalidateQueries({ queryKey: ["headcount-allocations"] });
       // Marked as chosen: the default-period query writes `from`/`to` from a
       // `periodTouched` it captured in its own closure, and without this the next
       // refetch-on-focus jumped the range back to the current payroll period —

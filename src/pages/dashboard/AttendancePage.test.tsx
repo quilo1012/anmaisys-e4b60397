@@ -49,6 +49,8 @@ vi.mock("@/integrations/supabase/client", () => {
       eq: () => chain,
       gte: () => chain,
       lte: () => chain,
+      in: () => chain,
+      is: () => chain,
       limit: () => chain,
       order: () => chain,
       // Paged reads: one page holds everything, so the second page is empty.
