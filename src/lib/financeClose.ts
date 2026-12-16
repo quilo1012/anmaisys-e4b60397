@@ -79,6 +79,15 @@ export interface ClosePersonInput {
    */
   shift: string | null;
   /**
+   * The day they left the company (`employees.left_on`), when they left inside or after
+   * this period. Null for people still on the books.
+   *
+   * A leaver is still paid for the days they worked, so they stay in the close; this is
+   * what lets the sheet say so, and what stops the rota charging them with shifts after
+   * they had gone.
+   */
+  leftOn?: string | null;
+  /**
    * Signed minutes carried in from every day before this period — the hour bank as it
    * stood when the period opened.
    *
@@ -180,6 +189,36 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
  * `from` and `to` bound the period, which the shift side needs and the hours side does
  * not: hours arrive already summed, shifts have to be counted off a calendar.
  */
+/**
+ * Whether an employee record belongs in the close for a period starting `from`.
+ *
+ * Everybody still on the books, and everybody who left on or after the period's first
+ * day — they worked part of it and are owed for it. Reading active people only is how
+ * a leaver like Nelson Junior (two days worked, left 07/12) dropped off the sheet
+ * finance pays from. Someone marked as left with no date is kept out, as before: there
+ * is no way to say whether the period touched them.
+ */
+export function inClosePeriod(
+  e: { active?: boolean | null; left_on?: string | null },
+  from: string,
+): boolean {
+  // Only an explicit `false` marks a leaver; the query already asked for the rest.
+  if (e.active !== false) return true;
+  return !!e.left_on && e.left_on >= from;
+}
+
+/** The people in a close who left the company, ordered by the day they left. */
+export function closeLeavers<T extends { leftOn?: string | null; name: string }>(rows: T[]): T[] {
+  return rows
+    .filter((r) => !!r.leftOn)
+    .sort((a, b) => (a.leftOn! < b.leftOn! ? -1 : a.leftOn! > b.leftOn! ? 1 : a.name.localeCompare(b.name)));
+}
+
+/** "2026-12-07" → "07/12/2026". */
+export function ukDate(iso: string): string {
+  return iso.split("-").reverse().join("/");
+}
+
 export function buildClose(rows: ClosePersonInput[], from: string, to: string): ClosePerson[] {
   return rows
     .map((r) => {
@@ -218,7 +257,9 @@ export function buildClose(rows: ClosePersonInput[], from: string, to: string): 
       // rewritten, so there is one definition of "shifts due" — including the rule that
       // only holiday reduces it, and that it never goes below zero when a rota changed
       // mid-period.
-      const expected = expectedShifts(r.patternDays, from, to, r.plannedDates);
+      // A leaver was due nothing after the day they left: the rota stops there.
+      const dueTo = r.leftOn && r.leftOn < to ? r.leftOn : to;
+      const expected = dueTo < from ? 0 : expectedShifts(r.patternDays, from, dueTo, r.plannedDates);
       const shiftsDue = expected == null ? null : Math.max(0, expected - r.shiftsHoliday);
       const shiftBalance = shiftsDue == null ? null : r.shiftsWorked - shiftsDue;
 
@@ -545,6 +586,7 @@ export function closeToCsvRows(rows: ClosePerson[]): (string | number)[][] {
     r.employeeRef ?? "",
     r.lineName ?? "",
     r.comment ?? "",
+    r.leftOn ? ukDate(r.leftOn) : "",
   ]);
 }
 
@@ -555,7 +597,7 @@ export const CLOSE_HEADERS = [
   "Overtime paid (h)", "Hours owed (h)",
   "Payroll OT (h)", "Delta (h)",
   "Days present", "Sick", "Holiday", "Unpaid", "Other absence", "Part day (h)",
-  "Employee no.", "Line", "Comments",
+  "Employee no.", "Line", "Comments", "Left on",
 ];
 
 /** Days present and days away, per employee. */

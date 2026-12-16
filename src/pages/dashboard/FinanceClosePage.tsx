@@ -33,7 +33,7 @@ import {
   buildClose, closeTotals, closeToCsvRows, CLOSE_HEADERS, round2,
   closeCrews, filterByCrew, crewLabel, NO_CREW,
   closeDepartments, departmentLabel, filterClose, inDepartments, NO_DEPARTMENT, countDaysAway, pickClosePeriod,
-  searchClose, closeLineOptions, NO_LINE,
+  searchClose, closeLineOptions, NO_LINE, inClosePeriod, ukDate,
   type ClosePerson, type ClosePersonInput,
 } from "@/lib/financeClose";
 import { plannedBoardDates, periodElapsedTo } from "@/lib/shiftBalance";
@@ -142,8 +142,10 @@ export default function FinanceClosePage() {
       const db = supabase as any;
       const [emp, clocked, opening, payroll, manual, board, rotas, comments] = await Promise.all([
         db.from("employees")
-          .select("id, full_name, employee_ref, headcount_area_id, department, shift_group, shift_pattern_id, shift_patterns(name, days)")
-          .eq("active", true),
+          // Leavers too: whoever left on or after the period's first day worked part of
+          // it and is owed for it. `inClosePeriod` below keeps the rest out.
+          .select("id, full_name, employee_ref, headcount_area_id, department, shift_group, shift_pattern_id, active, left_on, shift_patterns(name, days)")
+          .or(`active.eq.true,left_on.gte.${from}`),
         // Paged, because this is what somebody is paid from. A pay period holds more
         // than a thousand attendance rows and PostgREST caps an unbounded select there
         // silently — the close would simply have counted fewer days for whoever sorted
@@ -213,6 +215,7 @@ export default function FinanceClosePage() {
 
       const byId = new Map<string, ClosePersonInput>();
       for (const e of (emp.data ?? []) as any[]) {
+        if (!inClosePeriod(e, from)) continue;
         // The crew and the board are two different answers and this used to ask for
         // one of them twice.
         //
@@ -234,6 +237,7 @@ export default function FinanceClosePage() {
           comment: null,
           lineId: e.headcount_area_id ?? null,
           shift: crew,
+          leftOn: e.active === false ? (e.left_on ?? null) : null,
           openingBalanceMin: null, clockedBalanceMin: null,
           payrollOtHours: null, absences: {}, daysPresent: 0,
           partDayHours: 0,
@@ -1003,6 +1007,12 @@ export default function FinanceClosePage() {
                         {show("name") && (<TableCell className="font-medium">
                           <span className="inline-flex items-center gap-1">
                             {r.name}
+                            {r.leftOn && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-2xs font-semibold text-amber-900"
+                                title="Left the company — paid for the days worked up to this date">
+                                Left {ukDate(r.leftOn)}
+                              </span>
+                            )}
                             <Button
                               type="button" size="icon" variant="ghost" className="h-6 w-6 print:hidden"
                               aria-label={`Payslip draft for ${r.name}`} title="Payslip draft (hours only)"
@@ -1015,6 +1025,7 @@ export default function FinanceClosePage() {
                         {show("employeeRef") && (<TableCell className="font-figure text-xs tabular-nums text-muted-foreground">{r.employeeRef ?? "—"}</TableCell>)}
                         {show("shift") && (<TableCell className="text-xs text-muted-foreground">{r.shift ?? "—"}</TableCell>)}
                         {show("department") && (<TableCell className="text-xs text-muted-foreground">{r.department ?? "—"}</TableCell>)}
+                        {show("leftOn") && (<TableCell className={`whitespace-nowrap text-xs ${r.leftOn ? "font-semibold text-amber-900" : "text-muted-foreground"}`}>{r.leftOn ? ukDate(r.leftOn) : "—"}</TableCell>)}
                         {show("line") && (<TableCell className="text-xs text-muted-foreground">{r.lineName ?? "—"}</TableCell>)}
                         {show("rota") && (<TableCell className="whitespace-nowrap text-xs text-muted-foreground">{r.patternName ?? "—"}</TableCell>)}
                         {show("comment") && (<TableCell className="min-w-[220px] max-w-[360px] text-xs">
