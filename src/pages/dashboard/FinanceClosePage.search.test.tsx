@@ -71,7 +71,7 @@ vi.mock("@/integrations/supabase/client", () => {
       }
     };
     const chain: Record<string, unknown> = {
-      select: () => chain, eq: () => chain, gte: () => chain, lte: () => chain, order: () => chain,
+      select: () => chain, eq: () => chain, or: () => chain, gte: () => chain, lte: () => chain, order: () => chain,
       lt: () => { state.lt = true; return chain; },
       range: async () => ({ data: rows(), error: null }),
       then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>

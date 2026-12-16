@@ -166,7 +166,7 @@ vi.mock("@/integrations/supabase/client", () => {
     };
     const chain: Record<string, unknown> = {
       select: () => chain,
-      eq: () => chain,
+      eq: () => chain, or: () => chain,
       gte: () => chain,
       lte: () => chain,
       lt: () => { state.lt = true; return chain; },

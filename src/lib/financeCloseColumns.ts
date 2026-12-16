@@ -19,7 +19,7 @@
  * hours the moment TimeMoto is imported.
  */
 
-import type { ClosePerson } from "@/lib/financeClose";
+import { ukDate, type ClosePerson } from "@/lib/financeClose";
 
 export type CloseBand = "who" | "shifts" | "clockedHours" | "daysAway" | "boardHours";
 
@@ -84,6 +84,9 @@ export const CLOSE_COLUMNS: CloseColumn[] = [
   { key: "department", header: "Department", band: "who", align: "left", value: (r) => r.department, mm: 21, wch: 16 },
   // Where the board places them. Read from `headcount_areas`, so a line added on the
   // board appears here without a code change.
+  // The day they left the company. Empty for current staff; a leaver stays in the close
+  // for the days they worked, and this is what tells the accountant why the row is short.
+  { key: "leftOn", header: "Left on", band: "who", align: "left", value: (r) => (r.leftOn ? ukDate(r.leftOn) : null), mm: 16, wch: 12 },
   { key: "line", header: "Line", band: "who", align: "left", value: (r) => r.lineName ?? null, mm: 19, wch: 16 },
   // The CSV always carried the rota and the screen never did. Off the paper by default
   // because it is wide and the shift beside it usually says the same.
@@ -165,6 +168,8 @@ export function closeDisplayValues(
 ): string[] {
   return columns.map((c) => {
     const v = c.value(r);
+    // On paper the leaver is flagged beside the name, whether or not "Left on" is ticked.
+    if (c.key === "name" && r.leftOn) return `${r.name} (left ${ukDate(r.leftOn)})`;
     if (v == null) return "—";
     if (typeof v === "string") return v || "—";
     if (v === 0 && c.dashWhenZero) return "—";

@@ -32,8 +32,31 @@ import {
   printOrientation, type CloseColumn,
 } from "@/lib/financeCloseColumns";
 import type { ClosePerson, CloseTotals } from "@/lib/financeClose";
-import { closeCrews, closeDepartments, filterByCrew, crewLabel, departmentLabel, NO_DEPARTMENT } from "@/lib/financeClose";
+import { closeCrews, closeDepartments, filterByCrew, crewLabel, departmentLabel, NO_DEPARTMENT, closeLeavers, ukDate } from "@/lib/financeClose";
 import { loadFinanceReportFont } from "@/lib/financeReportFont";
+
+/**
+ * The leavers' own table: everybody in the close who left the company, with what they
+ * are owed. The same people are in the register too — this is the list the accountant
+ * works from to settle final pay, so nobody who left has to be found among two hundred.
+ */
+export const LEAVER_COLUMNS: { header: string; align: "left" | "right"; fmt?: string; w: number; value: (r: ClosePerson) => string | number | null }[] = [
+  { header: "Employee", align: "left", w: 28, value: (r) => r.name },
+  { header: "Emp. no.", align: "left", w: 11, value: (r) => r.employeeRef ?? null },
+  { header: "Shift", align: "left", w: 14, value: (r) => r.shift },
+  { header: "Department", align: "left", w: 16, value: (r) => r.department },
+  { header: "Left on", align: "left", w: 12, value: (r) => (r.leftOn ? ukDate(r.leftOn) : null) },
+  { header: "Shifts worked", align: "right", w: 13, fmt: "0", value: (r) => r.shiftsWorked },
+  { header: "Days present", align: "right", w: 13, fmt: "General", value: (r) => r.daysPresent },
+  { header: "Period (h)", align: "right", w: 12, fmt: "#,##0.00", value: (r) => r.clockedOtHours },
+  { header: "Overtime (h)", align: "right", w: 13, fmt: "#,##0.00", value: (r) => r.overtimeHours },
+  { header: "Deducted (h)", align: "right", w: 13, fmt: "#,##0.00", value: (r) => r.owedHours },
+  { header: "Payroll OT (h)", align: "right", w: 14, fmt: "#,##0.00", value: (r) => r.payrollOtHours },
+  { header: "Holiday", align: "right", w: 10, fmt: "General", value: (r) => r.holiday },
+];
+
+/** The leavers' tab. Present only when somebody in the close left the company. */
+export const LEAVERS_SHEET = "Leavers";
 
 export interface CloseExportInput {
   /** The pay period's name, e.g. "August 2026". */
@@ -206,6 +229,28 @@ export async function buildClosePdf(input: CloseExportInput): Promise<jsPDF> {
     },
     didDrawPage: () => header(),
   });
+
+  const leavers = closeLeavers(input.rows);
+  if (leavers.length) {
+    autoTable(doc, {
+      startY: (doc as any).lastAutoTable.finalY + 5,
+      head: [
+        [{ content: `Leavers this period (${leavers.length}) · paid for the days worked up to the day they left`, colSpan: LEAVER_COLUMNS.length }],
+        LEAVER_COLUMNS.map((c) => c.header),
+      ],
+      body: leavers.map((r) => LEAVER_COLUMNS.map((c) => {
+        const v = c.value(r);
+        if (v == null || v === "") return "—";
+        return typeof v === "number" && c.fmt === "#,##0.00" ? v.toFixed(2) : String(v);
+      })),
+      theme: "grid",
+      styles: { font: "FinanceReport", fontSize: 7, cellPadding: 1.2, lineColor: CARD_BORDER, lineWidth: 0.1, overflow: "linebreak" },
+      headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold" },
+      columnStyles: Object.fromEntries(LEAVER_COLUMNS.map((c, i) => [i, { halign: c.align }])),
+      margin: { left: M, right: M, top: HEADER_H + 4, bottom: 14 },
+      rowPageBreak: "avoid", didDrawPage: header,
+    });
+  }
 
   autoTable(doc, {
     startY: (doc as any).lastAutoTable.finalY + 5,
@@ -532,6 +577,7 @@ export async function buildCloseWorkbook(
       ["Shifts over rota", t.overtimeShifts, "shifts", "0"],
       ["Shifts short", t.deficitShifts, "shifts", "0"],
       ["People", t.people, "", "0"],
+      ["Leavers this period", closeLeavers(input.rows).length, "people", "0"],
     ];
     figures.forEach(([label, value, unit, fmt], i) => {
       const zebra = i % 2 === 1;
@@ -567,6 +613,9 @@ export async function buildCloseWorkbook(
         : "No payroll balances have been keyed for this period, so the file has no Payroll balances sheet.",
       ...(t.onUnplannedBoard > 0 ? [`${t.onUnplannedBoard} people have a rota but no board in this period; their shifts cannot be measured.`] : []),
       `The Overtime sheet carries the ${cols.length} of ${CLOSE_COLUMNS.length} columns chosen in the print settings.`,
+      ...(closeLeavers(input.rows).length
+        ? ["People who left the company during the period are in the register and listed again, with the day they left, on the Leavers sheet."]
+        : []),
     ];
     for (const n of notes) {
       ws.mergeCells(r, 1, r, 4);
@@ -596,7 +645,7 @@ export async function buildCloseWorkbook(
     // Keep the exported slice exactly as shown. Never fetch another employee list.
     const groupColumns = CLOSE_COLUMNS.filter((c) =>
       ["name", "employeeRef", "shift", "department"].includes(c.key) || cols.some((chosen) => chosen.key === c.key));
-    const usedNames = new Set(["summary", REGISTER_SHEET.toLowerCase(), "by crew", BALANCES_SHEET.toLowerCase()]);
+    const usedNames = new Set(["summary", REGISTER_SHEET.toLowerCase(), "by crew", BALANCES_SHEET.toLowerCase(), LEAVERS_SHEET.toLowerCase()]);
     for (const shift of closeCrews(input.rows)) {
       const crewRows = filterByCrew(input.rows, shift);
       for (const department of closeDepartments(crewRows)) {
@@ -735,6 +784,44 @@ export async function buildCloseWorkbook(
     ws.columns = heads.map((h) => ({ width: h.w }));
     ws.views = [{ state: "frozen", ySplit: headRow, showGridLines: false }];
     pageSetup(ws, "portrait", footerTitle, `${headRow}:${headRow}`);
+  }
+
+  // ── Leavers: who left, and what they are owed ──────────────────────────
+  // Only when somebody left: an always-empty tab reads as a broken export.
+  {
+    const leavers = closeLeavers(input.rows);
+    if (leavers.length) {
+      const ws = wb.addWorksheet(LEAVERS_SHEET, { properties: { tabColor: { argb: "FFF59E0B" } } });
+      const heads = LEAVER_COLUMNS;
+      const headRow = titleBlock(ws, heads.length, "Finance Close · Leavers", [
+        "Left the company during this period. Paid for the days worked up to the day they left.",
+        subtitle,
+      ], logoId);
+      heads.forEach((h, i) => headerCell(ws.getCell(headRow, i + 1), h.header, h.align));
+      ws.getRow(headRow).height = 22;
+      const first = headRow + 1;
+      const last = headRow + leavers.length;
+      const values = leavers.map((r) => heads.map((h) => h.value(r)));
+      values.forEach((row, ri) => row.forEach((v, ci) => {
+        const cell = ws.getCell(first + ri, ci + 1);
+        if (v !== null && v !== "") cell.value = v;
+        bodyCell(cell, ri % 2 === 1, heads[ci].align, heads[ci].fmt);
+      }));
+      const totalRow = last + 1;
+      heads.forEach((h, ci) => {
+        const cell = ws.getCell(totalRow, ci + 1);
+        if (ci === 0) cell.value = `Total · ${leavers.length} ${leavers.length === 1 ? "person" : "people"}`;
+        else if (h.align === "right") {
+          const st = subtotal(ci + 1, first, last, values.map((row) => (typeof row[ci] === "number" ? (row[ci] as number) : null)));
+          if (st) cell.value = st;
+        }
+        totalCell(cell, h.align, h.fmt);
+      });
+      ws.columns = heads.map((h) => ({ width: h.w }));
+      ws.views = [{ state: "frozen", ySplit: headRow, showGridLines: false }];
+      ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: last, column: heads.length } };
+      pageSetup(ws, "landscape", footerTitle, `${headRow}:${headRow}`);
+    }
   }
 
   // ── Payroll balances: what the office keyed ────────────────────────────

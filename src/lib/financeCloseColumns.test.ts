@@ -48,8 +48,8 @@ describe("the bands over the close", () => {
   });
 
   it("gives the naming columns no band, so the header does not label a name as a figure", () => {
-    // Name, badge number, crew, department, line, rota and the office comment.
-    expect(closeBandSpans()[0]).toEqual({ band: "who", label: null, span: 7 });
+    // Name, badge number, crew, department, left on, line, rota and the office comment.
+    expect(closeBandSpans()[0]).toEqual({ band: "who", label: null, span: 8 });
   });
 
   it("never merges two bands that happen to sit side by side", () => {
