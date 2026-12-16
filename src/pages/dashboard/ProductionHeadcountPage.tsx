@@ -308,10 +308,6 @@ function formatLong(iso: string) {
 function formatWeekday(iso: string) {
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
 }
-/** "Tuesday" — the band's name for the day; the strip at the foot already carries the date. */
-function formatDayName(iso: string) {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
-}
 
 /**
  * A section heading with a rule running out to the edge.
@@ -2774,11 +2770,12 @@ export default function ProductionHeadcountPage() {
                     className="print-keep min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-md px-2 py-1 text-center sm:min-h-0 sm:min-w-[8.5rem] sm:flex-none text-sm font-semibold tabular-nums text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 print:px-0 print:text-black print:hover:bg-transparent"
                     aria-label={`Showing ${formatLong(date)} — pick another day`}
                   >
-                    {/* On screen the day's name: the tab strip at the foot already says
-                        03.11.2026, and "Weekday" beside a date was the one thing the
-                        date did not say. The printed sheet has no strip, so it keeps
-                        the date. */}
-                    <span className="print:hidden">{formatDayName(date)}</span>
+                    {/* The weekday and the date together ("Wed 16 Dec"). The band used
+                        to show only "Wednesday" and leave the date to the strip at the
+                        foot, which is off screen on a laptop once the board is
+                        scrolled: the day being edited was the one thing the header did
+                        not say. The printed sheet keeps the full date with the year. */}
+                    <span className="print:hidden">{formatWeekday(date)}</span>
                     <span className="hidden print:inline">{formatLong(date)}</span>
                   </button>
                 </PopoverTrigger>
