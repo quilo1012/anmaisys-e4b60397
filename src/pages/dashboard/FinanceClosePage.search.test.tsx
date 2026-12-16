@@ -188,17 +188,18 @@ describe("os comentários do período", () => {
     expect(printHeaders(c)).toContain("Comments");
   });
 
-  it("acrescenta Comments a uma escolha antiga sem a reimpor depois de Clear all", async () => {
+  it("acrescenta as colunas novas a uma escolha antiga sem as reimpor depois de Clear all", async () => {
     window.localStorage.setItem("finance-close.print-columns.v1", JSON.stringify(["name", "sick"]));
     window.localStorage.setItem("finance-close.screen-columns.v1", JSON.stringify(["name", "sick"]));
     const c = await renderClose();
-    expect(printHeaders(c)).toEqual(["Employee", "Comments", "Sick"]);
+    const carried = ["Employee", "Started on", "Left on", "Comments", "Negative", "Sick", "Sick (h)", "Unpaid (h)"];
+    expect(printHeaders(c)).toEqual(carried);
     expect([...c.querySelectorAll("table.close-screen thead tr:last-child th")].map((th) => th.textContent))
-      .toEqual(["Employee", "Comments", "Sick"]);
+      .toEqual(carried);
     fireEvent.click(screen.getByRole("button", { name: /Print settings/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
     expect(printHeaders(c)).toEqual(["Employee"]);
-    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v2")!)).toEqual(["name"]);
+    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v3")!)).toEqual(["name"]);
   });
 });
 
@@ -239,7 +240,7 @@ describe("as definições de impressão", () => {
     const c = await renderClose();
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
-    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v2")!)).toEqual(["name"]);
+    expect(JSON.parse(window.localStorage.getItem("finance-close.print-columns.v3")!)).toEqual(["name"]);
     expect(printHeaders(c)).toEqual(["Employee"]);
   });
 });

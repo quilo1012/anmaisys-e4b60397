@@ -28,7 +28,7 @@ import {
   loadLogoDataUrl,
 } from "@/lib/reportTheme";
 import {
-  CLOSE_COLUMNS, closeBandSpans, closeDisplayValues, closeExportValues, closeTotalValues,
+  CLOSE_COLUMNS, HOUR_BANDS, closeBandSpans, closeDisplayValues, closeExportValues, closeTotalValues,
   printOrientation, type CloseColumn,
 } from "@/lib/financeCloseColumns";
 import type { ClosePerson, CloseTotals } from "@/lib/financeClose";
@@ -368,7 +368,7 @@ export function closeColumnNumFmt(c: CloseColumn): string | undefined {
   if (c.align === "left") return undefined;
   if (c.key === "shiftBalance") return "+0;-0;0";
   if (c.key === "deltaHours") return "+#,##0.00;-#,##0.00;0.00";
-  if (c.band === "clockedHours" || c.band === "boardHours") return "#,##0.00";
+  if (HOUR_BANDS.has(c.band)) return "#,##0.00";
   if (c.band === "shifts") return "0";
   // Days away can be half days. General shows 20 as "20" and 0.5 as "0.5"; a fixed
   // "0.##" would print every whole day with a trailing point ("20.").

@@ -166,3 +166,34 @@ describe("new starters", () => {
     expect(firstCol(LEAVERS_SHEET)).toContain("Nelson Junior");
   });
 });
+
+describe("short hours in the period", () => {
+  it("adds up every negative day, and the sick and unpaid ones apart", async () => {
+    const { negativeHoursByPerson } = await import("@/lib/financeClose");
+    const h = negativeHoursByPerson([
+      { employee_id: "a", balance_minutes: -660, absence_name: "Sickness" },
+      { employee_id: "a", balance_minutes: -420, absence_name: "Unpaid Leave" },
+      { employee_id: "a", balance_minutes: -30, absence_name: null },
+      { employee_id: "a", balance_minutes: 240, absence_name: null },
+      { employee_id: "a", balance_minutes: 0, absence_name: "Vacation" },
+    ]).get("a")!;
+    expect(h).toEqual({ sickHours: 11, unpaidHours: 7, negativeHours: 18.5 });
+  });
+
+  it("shows them on paper and in the CSV", () => {
+    const [r] = buildClose([person({ sickHours: 11, unpaidHours: 7, negativeHours: 18.5 })], FROM, TO);
+    const shown = closeDisplayValues(r, CLOSE_COLUMNS);
+    const at = (k: string) => shown[CLOSE_COLUMNS.findIndex((c) => c.key === k)];
+    expect(at("sickHours")).toBe("11.00");
+    expect(at("unpaidHours")).toBe("7.00");
+    expect(at("negativeHours")).toBe("-18.50");
+    const csv = closeToCsvRows([r])[0];
+    expect(csv[CLOSE_HEADERS.indexOf("Negative (h)")]).toBe(18.5);
+  });
+
+  it("brings the new columns into a choice saved before they existed", async () => {
+    const { carryColumnChoice } = await import("@/lib/financeCloseColumns");
+    const out = carryColumnChoice(["name", "overtimeHours"]);
+    expect(out).toEqual(expect.arrayContaining(["name", "overtimeHours", "negativeHours", "sickHours", "unpaidHours"]));
+  });
+});
