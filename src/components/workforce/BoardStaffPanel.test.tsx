@@ -10,8 +10,21 @@ vi.mock("@/hooks/useWorkforce", () => ({
   useShiftHistory: () => ({ data: [], refetch: vi.fn() }),
 }));
 afterEach(cleanup);
-const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0, ctrlKey: false });
+const unfold = () => { const b = screen.getByRole("button", { name: /Staff by shift/ }); if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b); };
+const openTab = (name: string) => { unfold(); fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0, ctrlKey: false }); };
 describe("Staff views on Board", () => {
+  it("is folded until somebody opens it, showing only the register total", () => {
+    window.localStorage.removeItem("board.staff-panel.open");
+    render(<BoardStaffPanel today="2026-12-04" />);
+    const toggle = screen.getByRole("button", { name: /Staff by shift/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("on the register");
+    expect(screen.queryByRole("tab", { name: "Monthly staff report" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("tab", { name: "Monthly staff report" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("board.staff-panel.open")).toBe("1");
+  });
   it("opens a starter's recorded dates within Board without navigating to Employee", () => {
     render(<BoardStaffPanel today="2026-12-04" />);
     openTab("Starters & leavers");

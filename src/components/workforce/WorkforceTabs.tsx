@@ -47,10 +47,13 @@ export function WorkforceTabs() {
     strip.current.scrollLeft = active.offsetLeft - 8;
   }, [pathname]);
   return (
+    // A module bar rather than a row of pills: the sections sit on one rule, the one
+    // you are on is underlined in the primary colour and set in the darker ink, and the
+    // rest stay quiet until pointed at. Left-aligned with the page, as tabs read.
     <nav
       ref={strip}
       aria-label="Workforce sections"
-      className="-mx-3 flex items-center gap-1 overflow-x-auto border-y bg-muted/40 px-3 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:rounded-lg sm:border sm:p-1 print:hidden [&::-webkit-scrollbar]:hidden"
+      className="-mx-3 flex items-stretch gap-0.5 overflow-x-auto border-b px-3 [scrollbar-width:none] sm:mx-0 sm:px-0 print:hidden [&::-webkit-scrollbar]:hidden"
     >
       {visibleTabs.map((t) => (
         <NavLink
@@ -62,16 +65,21 @@ export function WorkforceTabs() {
           end
           className={({ isActive }) =>
             cn(
-              // 36px and the whole pill: this sits above a board used on a tablet.
-              "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs font-medium transition-colors sm:h-9",
+              // 44px on a tablet-sized target; the underline sits on the bar's own rule.
+              "group relative -mb-px inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               isActive
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                ? "border-primary font-semibold text-foreground"
+                : "border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground",
             )
           }
         >
-          <t.icon className="h-3.5 w-3.5" />
-          {t.label}
+          {({ isActive }) => (
+            <>
+              <t.icon className={cn("h-4 w-4", isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} aria-hidden />
+              {t.label}
+            </>
+          )}
         </NavLink>
       ))}
     </nav>

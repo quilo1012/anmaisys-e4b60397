@@ -816,10 +816,31 @@ function HeaderAction({
   );
 }
 
+/**
+ * The shift in one bar: each part of it as a segment, against the rota (or the parts'
+ * own total when more people are in than the rota asked for, as overtime makes happen).
+ */
+function ShiftMakeup({ parts, of }: { parts: { label: string; value: number; className: string }[]; of: number }) {
+  const total = Math.max(of, parts.reduce((n, p) => n + p.value, 0), 1);
+  return (
+    <div
+      className="mt-2 flex h-2 w-full min-w-0 gap-px overflow-hidden rounded-full bg-muted sm:min-w-[13rem]"
+      role="img"
+      aria-label={parts.filter((p) => p.value > 0).map((p) => `${p.value} ${p.label.toLowerCase()}`).join(", ") + ` of ${of} on the rota`}
+    >
+      {parts.filter((p) => p.value > 0).map((p) => (
+        <span key={p.label} className={cn("h-full first:rounded-l-full", p.className)} style={{ width: `${(p.value / total) * 100}%` }} title={`${p.label}: ${p.value}`} />
+      ))}
+    </div>
+  );
+}
+
 function KpiPill({
-  icon: Icon, label, shortLabel, value, tone, highlight, valueTone, onClick, jumpTo,
+  icon: Icon, label, shortLabel, value, tone, highlight, valueTone, onClick, jumpTo, dot,
 }: {
   icon: React.ComponentType<{ className?: string }>;
+  /** The colour of this figure's part in the shift bar, drawn as a dot beside its label. */
+  dot?: string;
   label: string; value: number; tone: string; highlight?: boolean; valueTone?: string;
   /** What fits a sixth of a phone; the full label stays the accessible name. */
   shortLabel?: string;
@@ -832,10 +853,11 @@ function KpiPill({
     <>
       {/* On a phone the six share one row, a figure over its word, and the icon is the
           first thing that does not fit. */}
-      <Icon className={cn("hidden h-4 w-4 shrink-0 sm:block", highlight ? "" : "text-muted-foreground")} />
+      {!dot && <Icon className={cn("hidden h-4 w-4 shrink-0 sm:block", highlight ? "" : "text-muted-foreground")} />}
       <div className="flex flex-col items-center sm:items-start">
-        <span className={cn("font-figure text-lg font-bold leading-none tabular-nums sm:text-xl", valueTone)}>{value}</span>
-        <span className="mt-0.5 text-2xs font-medium leading-tight text-muted-foreground">
+        <span className={cn("text-lg font-semibold leading-none tracking-tight tabular-nums sm:text-xl", valueTone)}>{value}</span>
+        <span className="mt-1 inline-flex items-center gap-1.5 text-2xs font-medium leading-tight text-muted-foreground">
+          {dot && <span aria-hidden className={cn("hidden h-2 w-2 shrink-0 rounded-full sm:inline-block", dot)} />}
           {shortLabel ? (
             <>
               <span className="sm:hidden">{shortLabel}</span>
@@ -1489,14 +1511,17 @@ function ShiftBoard({
           They were a bar of controls and, under it, five tall cards for five numbers —
           two hundred pixels of a laptop before Line 1. The figures are the same five,
           counted the same way; they are just set in a line instead of in boxes. */}
-      <div className={cn("rounded-xl border bg-card border-l-[3px]", look.rule)}>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2">
-          <div className={cn("items-center gap-2", alone ? "hidden sm:flex" : "flex")}>
-            <div className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-md", look.chip)}>
-              <ShiftIcon className="h-4 w-4" />
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
+          <div className={cn("items-center gap-2.5", alone ? "hidden sm:flex" : "flex")}>
+            <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", look.chip)}>
+              <ShiftIcon className="h-[18px] w-[18px]" />
             </div>
             {/* The day type is in the band above, once for both boards. */}
-            <h3 className="whitespace-nowrap text-sm font-bold leading-tight">{shift} shift</h3>
+            <div className="leading-tight">
+              <h3 className="whitespace-nowrap text-sm font-semibold">{shift} shift</h3>
+              <p className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{shift === "Night" ? "18:00 – 06:00" : "06:00 – 18:00"}</p>
+            </div>
           </div>
           {/* The two numbers side by side, because apart they invite the wrong sum:
               46 assigned out of 82 due in is a shift half planned, and "46" alone
@@ -1507,7 +1532,7 @@ function ShiftBoard({
               in production"), e a segunda lia-se como outra coisa. */}
           <div className="headcount-summary w-full shrink-0 sm:w-auto sm:border-l sm:pl-4">
             <div className="flex items-baseline gap-2">
-              <b className={cn("font-figure text-2xl font-extrabold leading-none tabular-nums sm:text-3xl", look.ink)}>{totalStaff}</b>
+              <b className="text-3xl font-bold leading-none tracking-tight tabular-nums text-foreground">{totalStaff}</b>
               {/* Numa linha a partir de 640px. A 320 (iPhone SE) "of 94 on the rota" não cabia
                   e empurrava o cartão para fora do ecrã (29/10): aí parte, mas nunca a meio. */}
               <span className="min-w-0 text-sm font-semibold leading-tight sm:whitespace-nowrap">
@@ -1517,29 +1542,38 @@ function ShiftBoard({
                 </span>
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full min-w-0 overflow-hidden rounded-full bg-border sm:min-w-[11rem]">
-              <div
-                className={cn("h-full rounded-full", look.rule.replace("border-l-", "bg-"))}
-                style={{ width: `${roster.length ? Math.min(100, (totalStaff / roster.length) * 100) : 0}%` }}
-              />
-            </div>
+            {/* How the shift is made up, in one bar: on the lines, in support, away,
+                in training and not placed — each the colour of its figure beside it. */}
+            <ShiftMakeup
+              parts={[
+                { label: "On lines", value: onLines, className: "bg-primary" },
+                { label: "Support", value: support, className: "bg-primary/45" },
+                { label: "Away", value: away, className: "bg-warning" },
+                { label: "Training", value: training, className: "bg-muted-foreground/50" },
+                { label: "Unplaced", value: trayPeople.length, className: "bg-destructive/70" },
+              ]}
+              of={roster.length}
+            />
           </div>
           {/* `headcount-kpis`: the print sheet sets these in one row. See index.css.
               Como se divide o número de cima, e o que fica fora dele. */}
           {/* A phone gets them as one row of six, 44px tall, instead of two rows that
               wrapped wherever the words ran out. */}
           <div className="headcount-kpis grid w-full grid-cols-6 gap-0.5 sm:flex sm:w-auto sm:min-w-0 sm:flex-1 sm:basis-80 sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5 sm:border-l sm:pl-4">
-            <KpiPill icon={Factory} label="On lines" value={onLines} tone="" onClick={() => jumpTo("production")} jumpTo="the lines" />
-            <KpiPill icon={Wrench} label="Support" value={support} tone="" onClick={() => jumpTo("support")} jumpTo="Support" />
+            <KpiPill icon={Factory} dot="bg-primary" label="On lines" value={onLines} tone="" onClick={() => jumpTo("production")} jumpTo="the lines" />
+            <KpiPill icon={Wrench} dot="bg-primary/45" label="Support" value={support} tone="" onClick={() => jumpTo("support")} jumpTo="Support" />
             <span aria-hidden className="hidden h-7 w-px bg-border sm:block" />
             {/* Away is three columns; it lands on the first, Sickness, with Unpaid and
                 Holidays beside it. */}
-            <KpiPill icon={PlaneTakeoff} label="Away" value={away} tone="" valueTone={away ? "text-warning-strong" : ""} onClick={() => jumpTo("sick")} jumpTo="Sickness, Unpaid and Holidays" />
+            <KpiPill icon={PlaneTakeoff} dot="bg-warning" label="Away" value={away} tone="" valueTone={away ? "text-warning-strong" : ""} onClick={() => jumpTo("sick")} jumpTo="Sickness, Unpaid and Holidays" />
             {/* People on an overtime shift, not hours. */}
-            <KpiPill icon={Clock3} label="Overtime" value={overtime} tone="" valueTone={overtime ? "text-primary" : ""} onClick={() => jumpTo("overtime")} jumpTo="the Overtime column" />
-            <KpiPill icon={Users} label="Training" value={training} tone="" valueTone={training ? "" : "text-muted-foreground"} onClick={() => jumpTo("training")} jumpTo="the Training column" />
+            {/* Overtime is not a part of the bar — those people are inside On lines and
+                Support — so its dot is an outline. */}
+            <KpiPill icon={Clock3} dot="ring-1 ring-inset ring-primary" label="Overtime" value={overtime} tone="" valueTone={overtime ? "text-primary" : ""} onClick={() => jumpTo("overtime")} jumpTo="the Overtime column" />
+            <KpiPill icon={Users} dot="bg-muted-foreground/50" label="Training" value={training} tone="" valueTone={training ? "" : "text-muted-foreground"} onClick={() => jumpTo("training")} jumpTo="the Training column" />
             <KpiPill
               icon={UserX}
+              dot="bg-destructive/70"
               label={noCrewUnplaced.length > 0 ? `Unplaced · ${noCrewUnplaced.length} no crew` : "Unplaced"}
               shortLabel="Unplaced"
               value={trayPeople.length}
@@ -1550,7 +1584,7 @@ function ShiftBoard({
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-1.5 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 border-t bg-muted/30 px-4 py-2 print:hidden">
           {/* Sector filter: which blocks are drawn at all. Screen-only — the printed
               sheet always carries the whole board. */}
           <div className="flex items-center gap-1 print:hidden" role="group" aria-label="Show sectors">
