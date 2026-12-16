@@ -1,9 +1,10 @@
-// smart-target-ahead — each line's target, saved before the shift starts (Q32–Q40).
+// smart-target-ahead — each line's target for the shift (Q32–Q40), made at 07:15 / 19:15.
 //
-// pg_cron calls this at :30 and :50 of 04, 05, 16 and 17 UTC (BLOCO 149). Only the runs
-// 20–40 and 0–20 minutes before a shift do anything (`aheadShift`), so the same four
-// hours cover GMT and BST. Each run:
-//   1. reads iTouch's queue for the coming shift, through intouch-list-scheduled-jobs;
+// pg_cron calls this at :15 and :35 of 06, 07, 18 and 19 UTC (BLOCO 172; from 05/11 to
+// 16/12 it ran 30 and 10 minutes before the shift). Only the runs 75–115 minutes after a
+// shift starts do anything (`aheadShift`), so 07:15/07:35 and 19:15/19:35 London in GMT
+// and BST alike. By then the office has corrected iTouch's queue. Each run:
+//   1. reads iTouch's queue for the shift, through intouch-list-scheduled-jobs;
 //   2. keeps the first read as the shift's queue snapshot (the page reads it later);
 //   3. works out each line's performance factor and observed rates from the eight weeks
 //      before, exactly as the page does (the code is the same:
@@ -268,7 +269,7 @@ Deno.serve(async (req) => {
   const ahead = aheadShift(at);
   if (!ahead) {
     const mid = midShift(at);
-    if (!mid) return json({ ok: true, skipped: "No shift starts in the next 40 minutes, and none is halfway through." });
+    if (!mid) return json({ ok: true, skipped: "No shift is at its target time (07:15/19:15) or halfway through." });
     try {
       return await runMidShift(mid, dryRun, presented);
     } catch (e) {
@@ -276,7 +277,9 @@ Deno.serve(async (req) => {
       return json({ ok: false, date: mid.date, shift: mid.shift, mode: "midshift", error: e instanceof Error ? e.message : String(e) }, 500);
     }
   }
-  const { date, shift, minutesToStart, final } = ahead;
+  const { date, shift, minutesSinceStart, final } = ahead;
+  // The target is for the whole shift from its start, though the shift began 75 minutes ago.
+  const minutesToStart = 0;
 
   try {
     const { data: saved, error: savedErr } = await admin
@@ -311,7 +314,7 @@ Deno.serve(async (req) => {
       .filter((r) => !done.has(r.line) && (r.expected_total !== null || !saidNothing.has(r.line)))
       .map((r) => ({ ...r, source: "ahead", queue_read_at: new Date().toISOString() }));
 
-    if (dryRun) return json({ ok: true, dry_run: true, date, shift, minutesToStart, final, rows: toSave });
+    if (dryRun) return json({ ok: true, dry_run: true, date, shift, minutesSinceStart, final, rows: toSave });
     let savedCount = 0;
     if (toSave.length) {
       const { data, error } = await admin.rpc("save_smart_target_forecasts", { p_date: date, p_shift: shift, p_rows: toSave });
@@ -319,7 +322,7 @@ Deno.serve(async (req) => {
       savedCount = (data as { saved?: number } | null)?.saved ?? 0;
     }
     return json({
-      ok: true, date, shift, minutesToStart, final,
+      ok: true, date, shift, minutesSinceStart, final,
       queued: queue.rows.length, saved: savedCount,
       lines: toSave.map((r) => ({ line: r.line, status: r.status, expected_total: r.expected_total })),
     });

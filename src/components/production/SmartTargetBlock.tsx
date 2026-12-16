@@ -1,6 +1,7 @@
 import { useLoggingShift } from "@/contexts/LoggingShiftContext";
 import { productsOffPlan, useSmartLineTarget, type SmartLineTargetState } from "@/hooks/useSmartLineTarget";
 import { londonHM } from "@/lib/shifts";
+import { pageMayFreeze } from "@/lib/smartTargetAhead";
 import { WIDE_MARGIN_LINES } from "@/lib/smartTargetHistory";
 import type { LineNo } from "@/lib/smartTargetEngine";
 
@@ -12,11 +13,17 @@ import type { LineNo } from "@/lib/smartTargetEngine";
 export function SmartTargetBlock({ line, loggedCodes }: { line: string; loggedCodes: string[] }) {
   const { sessionDate, shift } = useLoggingShift();
   const q = useSmartLineTarget(line, sessionDate, shift);
-  return <SmartTargetView state={q.data} loggedCodes={loggedCodes} />;
+  const targetAt = shift === "NIGHT" ? "19:15" : "07:15";
+  return <SmartTargetView state={q.data} loggedCodes={loggedCodes} beforeTarget={!pageMayFreeze(sessionDate, shift) ? targetAt : null} />;
 }
 
 /** What the block shows for one answer from smart_target_line_targets(). */
-export function SmartTargetView({ state, loggedCodes }: { state: SmartLineTargetState | undefined; loggedCodes: string[] }) {
+export function SmartTargetView({ state, loggedCodes, beforeTarget = null }: {
+  state: SmartLineTargetState | undefined;
+  loggedCodes: string[];
+  /** While the shift's target is not due yet, the time it is made at (07:15 or 19:15). */
+  beforeTarget?: string | null;
+}) {
   if (!state || state.kind === "not_installed") return null;
   const t = state.kind === "target" ? state.target : null;
   const setAt = t ? londonHM(new Date(t.frozen_at)) : null;
@@ -34,7 +41,9 @@ export function SmartTargetView({ state, loggedCodes }: { state: SmartLineTarget
           : <>Smart Target{setAt ? ` · set ${setAt}` : ""}{t?.source === "page" ? " (during the shift)" : ""}</>}
       </div>
       {!t ? (
-        <div className="mt-1 text-sm text-muted-foreground">Not made for this shift.</div>
+        <div className="mt-1 text-sm text-muted-foreground">
+          {beforeTarget ? `Made at ${beforeTarget}, once iTouch is up to date.` : "Not made for this shift."}
+        </div>
       ) : t.held_back ? (
         <div className="mt-1 text-sm text-muted-foreground">No target yet: this line is still being measured.</div>
       ) : revised ? (

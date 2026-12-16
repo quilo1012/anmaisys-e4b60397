@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ENGINE_VERSION, type LineNo, type ShiftForecast, type ShiftType } from "@/lib/smartTargetEngine";
 import { isEstimateRate, type LineFactor } from "@/lib/smartTargetRates";
 import { isCurrentShift } from "@/lib/smartTargetQueue";
+import { pageMayFreeze } from "@/lib/smartTargetAhead";
 import type { StoredForecast } from "@/lib/smartTargetAccuracy";
 
 /**
@@ -61,7 +62,9 @@ export function useFreezeSmartTargetForecasts(date: string, shift: ShiftType, to
   const saved = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!ready || !toFreeze || !log.data?.installed || !isCurrentShift(date, shift)) return;
+    // Never before the server's 07:15/19:15 runs are over, or the page's own target would
+    // take the place of the one made from the queue the office has just corrected (16/12).
+    if (!ready || !toFreeze || !log.data?.installed || !isCurrentShift(date, shift) || !pageMayFreeze(date, shift)) return;
     const today = log.data.rows.filter((r) => r.session_date === date && r.shift === shift);
     // A forecast with a number never changes. One without a number can be replaced by one
     // with it (Q57a, BLOCO 150).
