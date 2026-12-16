@@ -44,7 +44,7 @@ import { WorkforceTabs } from "@/components/workforce/WorkforceTabs";
 import { cn } from "@/lib/utils";
 import { chipHours, placementHours, workedNote, type PlacementHours, bookedNotOnBoard, cancelledOnBoard, cancelledWhen } from "@/lib/boardOvertime";
 import { hasPlaceOnBoard, tallyBoard } from "@/lib/boardTally";
-import { isHalfDay, isHalfDayTag, isWorkingHalfDay, placementForDrop } from "@/lib/halfDay";
+import { holidayPortion, isHalfDay, isHalfDayTag, isWorkingHalfDay, placementForDrop } from "@/lib/halfDay";
 import { suggestHeadcountPlaces } from "@/lib/headcountSuggestions";
 import { useRole } from "@/hooks/useRole";
 import { AreaPicker } from "@/components/workforce/AreaPicker";
@@ -421,7 +421,7 @@ export function Chip({
   role,
   dimmed,
   overtime,
-  half, halfWhere, hint,
+  half, threeQuarter, halfWhere, hint,
   leftEarlyAt,
   arrivedLateAt,
   leftEarlyReason,
@@ -467,6 +467,8 @@ export function Chip({
   overtime?: boolean;
   /** Off for half the shift. Shown on the chip so the block's count can be read honestly. */
   half?: boolean;
+  /** Three quarters of the day off rather than half. Only read with `half`. */
+  threeQuarter?: boolean;
   /** Where a half-day person is working, on their mirror in Holidays: "Line 1". */
   halfWhere?: string | null;
   /** A short instruction under the name, e.g. for a half day with no line yet. */
@@ -620,10 +622,12 @@ export function Chip({
       {half && (
         <span
           data-testid="half-day-badge"
-          title={halfWhere ? `Half day — worked half the shift on ${halfWhere}` : "Half day — worked part of the shift"}
+          title={threeQuarter
+            ? (halfWhere ? `¾ day holiday — worked a quarter of the shift on ${halfWhere}` : "¾ day holiday — worked a quarter of the shift")
+            : (halfWhere ? `Half day — worked half the shift on ${halfWhere}` : "Half day — worked part of the shift")}
           className="shrink-0 rounded-sm border border-warning/40 bg-warning/15 px-1 py-px text-2xs font-bold leading-tight text-warning-strong"
         >
-          {halfWhere ? `Half day · ${halfWhere}` : "Half day"}
+          {`${threeQuarter ? "¾ day" : "Half day"}${halfWhere ? ` · ${halfWhere}` : ""}`}
         </span>
       )}
       {hint && (
@@ -1339,6 +1343,7 @@ function ShiftBoard({
               role={roleOf(p)}
               tone={block.status === "overtime" ? "overtime" : block.status === "training" ? "training" : "away"}
               half={isHalfDay(byEmployee.get(p.id))}
+              threeQuarter={holidayPortion(byEmployee.get(p.id)) === 0.75}
               halfWhere={p.halfWhere}
               hint={block.status === "holiday" && !p.halfWhere && isHalfDay(byEmployee.get(p.id)) && !byEmployee.get(p.id)?.area_id
                 ? "Worked half — drag onto the line they worked" : null}
@@ -2154,6 +2159,7 @@ function ShiftBoard({
                         dimmed={isDimmed(shown) && isDimmed(p.full_name)}
                         overtime={isOt}
                         half={isHalfDay(byEmployee.get(p.id))}
+                        threeQuarter={holidayPortion(byEmployee.get(p.id)) === 0.75}
                         {...marksOf(p.id)}
                         crew={crewBadge(p.shift_group)}
                         leftOn={p.left_on ?? null}
@@ -2379,6 +2385,17 @@ function ShiftBoard({
             areas={areas}
             canManage={canManage}
             halfDay={isHalfDay(alloc)}
+            holidayPortion={holidayPortion(alloc) || 0.5}
+            onSetHolidayPortion={(p) => place.mutate({
+              employeeId: editing,
+              areaId: alloc?.area_id ?? null,
+              status: (alloc?.status as AllocStatus | undefined) ?? "holiday",
+              halfDay: true,
+              holidayPortion: p,
+              leftEarlyAt: leftEarly,
+              arrivedLateAt: arrivedLate,
+              explicit: true,
+            })}
             // Explicit, like the status buttons: the day already says how it counts and
             // this only says how much of it was worked. Without that, ticking Half day
             // on somebody off their rota re-ran the rule and quietly made them overtime.

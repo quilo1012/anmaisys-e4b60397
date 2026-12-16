@@ -3,7 +3,7 @@
 import XLSX from "xlsx-js-style";
 import { claimsLeadership, keepsLeadership } from "@/lib/leaderMark";
 import { sheetBandOf } from "@/lib/headcountBlocks";
-import { isHalfDay, isWorkingHalfDay } from "@/lib/halfDay";
+import { holidayPortion, isHalfDay, isWorkingHalfDay } from "@/lib/halfDay";
 import { placementHours, type ConfirmedAsk, type WorkedMarks } from "@/lib/boardOvertime";
 import { statusForPlacement, type RotaCover } from "@/lib/rotaStatus";
 import { boardShiftFor } from "@/hooks/useHeadcount";
@@ -583,7 +583,7 @@ export function printSheetLayout(input: {
     const h = input.boardDate && input.shift
       ? sheetHoursOf(a, input.boardDate, input.shift, input.confirmedAsks?.get(a.employee_id)) : null;
     const notes = [
-      isHalfDay(a) ? "Half day" : "",
+      isHalfDay(a) ? (holidayPortion(a) === 0.75 ? "¾ day holiday" : "Half day") : "",
       a.arrived_late_at && (!h || h.marks.lateStart) ? `in ${hhmm(a.arrived_late_at)}` : "",
       a.left_early_at && (!h || h.marks.earlyFinish) ? `left ${hhmm(a.left_early_at)}` : "",
       h?.extended ? `worked ${h.extended}` : "",
