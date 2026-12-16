@@ -14,6 +14,33 @@ export interface Cell {
   count: number;
   /** Of `minutes`, how many came from stops the system closed rather than a person. */
   systemMinutes: number;
+  /**
+   * The stops behind a line's cell, longest first — what the cell's detail lists.
+   * Only on the line × day × shift cells; totals leave it out.
+   */
+  stops?: CellStop[];
+}
+
+/** One stoppage as it falls inside one cell. */
+export interface CellStop {
+  /** The stoppage (pieces a break split off share it). */
+  id: string;
+  reason: string | null;
+  category: string | null;
+  machine: string | null;
+  /** Free text the record carries, e.g. "WO #1234". */
+  notes: string | null;
+  workOrderId: string | null;
+  /** First and last instant of the stoppage itself, not clamped to the cell. Null end: still open. */
+  startedAt: number;
+  endedAt: number | null;
+  /**
+   * Its minutes inside this cell. Two stops on one line can overlap, so these can add
+   * up to more than the cell, which counts overlapping time once.
+   */
+  minutes: number;
+  /** Ended by the shift-close job or iTouching, not by a person (`isSystemClosed`). */
+  unresumed: boolean;
 }
 
 export interface HeatmapRecord {
@@ -30,7 +57,14 @@ export interface HeatmapRecord {
   id?: string | null;
   /** The stoppage a split piece came from — what a "count" means in this table. */
   source_row_id?: string | null;
+  /** Only read for the cell's detail; nothing is counted from these. */
+  reason?: string | null;
+  category?: string | null;
+  machine?: string | null;
+  work_order_id?: string | null;
 }
+
+interface StopDraft extends Omit<CellStop, "minutes"> { slices: Interval[] }
 
 
 export function shiftOf(hour: number): Shift {
@@ -131,6 +165,8 @@ export function computeHeatmap(
   const lineAllIntervals = new Map<string, Buckets>();
   const allKeyIntervals = new Map<string, Buckets>();
   const globalIntervals: Buckets = { all: [], system: [] };
+  /** line → cell key → stoppage id → the stop's slices in that cell. */
+  const perLineStops = new Map<string, Map<string, Map<string, StopDraft>>>();
 
   let idx = -1;
   for (const r of records ?? []) {
@@ -158,6 +194,33 @@ export function computeHeatmap(
     const lc = perLineCounts.get(line) ?? new Map<string, Set<string>>();
     perLineCounts.set(line, lc);
     const lineBucket = bucket(lineAllIntervals, line);
+    const ls = perLineStops.get(line) ?? new Map<string, Map<string, StopDraft>>();
+    perLineStops.set(line, ls);
+    const stopIn = (key: string): StopDraft => {
+      const byId = ls.get(key) ?? new Map<string, StopDraft>();
+      ls.set(key, byId);
+      const found = byId.get(stoppageId);
+      if (found) {
+        // Another piece of the same stoppage: widen its span to cover both.
+        found.startedAt = Math.min(found.startedAt, start);
+        found.endedAt = found.endedAt === null || !r.ended_at ? null : Math.max(found.endedAt, end);
+        return found;
+      }
+      const draft: StopDraft = {
+        id: stoppageId,
+        reason: r.reason ?? null,
+        category: r.category ?? null,
+        machine: r.machine ?? null,
+        notes: r.notes ?? null,
+        workOrderId: r.work_order_id ?? null,
+        startedAt: start,
+        endedAt: r.ended_at ? end : null,
+        unresumed,
+        slices: [],
+      };
+      byId.set(stoppageId, draft);
+      return draft;
+    };
 
     let cursor = clampedStart;
     while (cursor < clampedEnd) {
@@ -173,6 +236,7 @@ export function computeHeatmap(
             b.all.push(slice);
             if (unresumed) b.system.push(slice);
           }
+          stopIn(key).slices.push(slice);
         }
       }
       cursor = boundary;
@@ -204,10 +268,16 @@ export function computeHeatmap(
   perLineIntervals.forEach((buckets, line) => {
     const cells = new Map<string, Cell>();
     const counts = perLineCounts.get(line);
+    const stopsByKey = perLineStops.get(line);
     buckets.forEach((b, key) => {
       const minutes = unionMinutes(b.all);
       const count = counts?.get(key)?.size ?? 0;
-      cells.set(key, { minutes, count, systemMinutes: unionMinutes(b.system) });
+      const stops = Array.from(stopsByKey?.get(key)?.values() ?? [])
+        .map(({ slices, ...stop }) => ({ ...stop, minutes: unionMinutes(slices) }))
+        // A boundary sliver (an auto-close at 06:00:00.049) is no stop in this cell.
+        .filter((stop) => stop.minutes > 0)
+        .sort((a, b) => b.minutes - a.minutes || a.startedAt - b.startedAt);
+      cells.set(key, { minutes, count, systemMinutes: unionMinutes(b.system), stops });
       if (minutes > grandMax) grandMax = minutes;
     });
     matrix.set(line, cells);

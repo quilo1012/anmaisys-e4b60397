@@ -9,17 +9,19 @@
  * A agregação continua a ser o `computeHeatmap`; isto é só a tabela.
  */
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { DAYS, SHIFTS, londonAllParts, type Cell, type HeatmapResult, type Shift } from "@/lib/downtimeHeatmap";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DAYS, SHIFTS, londonAllParts, type Cell, type CellStop, type HeatmapResult, type Shift } from "@/lib/downtimeHeatmap";
 import { isMostlyUnresumed } from "@/lib/downtimeAttribution";
 import { formatMinutes } from "@/lib/formatDuration";
+import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function cellColor(minutes: number, max: number): string {
   if (minutes <= 0) return "bg-background";
   const pct = max > 0 ? minutes / max : 0;
   if (pct < 0.15) return "bg-success/15 text-success-strong";
-  if (pct < 0.35) return "bg-warning/20/25 text-warning-strong";
+  if (pct < 0.35) return "bg-warning/20 text-warning-strong";
   if (pct < 0.65) return "bg-warning/40 text-warning-strong";
   return "bg-destructive/70 text-destructive-foreground";
 }
@@ -51,6 +53,139 @@ function useWeekdayDates(fromMs: number, toMs: number): (string | null)[] {
     for (let i = 0; i < 7; i++) { const s = byIdx.get(i); out[i] = s && s.size === 1 ? [...s][0] : null; }
     return out;
   }, [fromMs, toMs]);
+}
+
+const londonTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
+const londonDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "2-digit", month: "2-digit" });
+
+/** "Mon 07/12 06:10–11:27", with the end's day too when it is another day; "still open" without an end. */
+function stopSpan(stop: CellStop): string {
+  const from = `${londonDay.format(stop.startedAt)} ${londonTime.format(stop.startedAt)}`;
+  if (stop.endedAt === null) return `${from}, still open`;
+  const sameDay = londonDay.format(stop.startedAt) === londonDay.format(stop.endedAt);
+  return `${from}–${sameDay ? "" : `${londonDay.format(stop.endedAt)} `}${londonTime.format(stop.endedAt)}`;
+}
+
+const MAX_REASONS = 4;
+const MAX_STOPS = 6;
+
+/**
+ * Why a cell is the colour it is: its stops grouped by reason, then the longest
+ * ones with their times. Read from the same stops the cell's minutes came from
+ * (`Cell.stops`), so the detail cannot disagree with the number it explains.
+ */
+function CellDetail({ heading, cell, formatCell, countNoun, showUnresumed }: {
+  heading: string;
+  cell: Cell;
+  formatCell: (minutes: number) => string;
+  countNoun: string;
+  showUnresumed: boolean;
+}) {
+  const stops = useMemo(() => cell.stops ?? [], [cell.stops]);
+  const reasons = useMemo(() => {
+    const by = new Map<string, { minutes: number; n: number }>();
+    for (const s of stops) {
+      const key = s.reason?.trim() || "No reason recorded";
+      const r = by.get(key) ?? { minutes: 0, n: 0 };
+      r.minutes += s.minutes; r.n += 1;
+      by.set(key, r);
+    }
+    return Array.from(by, ([reason, v]) => ({ reason, ...v })).sort((a, b) => b.minutes - a.minutes);
+  }, [stops]);
+  const top = Math.max(1, ...reasons.map((r) => r.minutes));
+  const overlap = stops.reduce((n, s) => n + s.minutes, 0) > cell.minutes;
+
+  return (
+    <div className="space-y-3 text-sm">
+      <div>
+        <p className="font-semibold">{heading}</p>
+        <p className="text-muted-foreground">
+          <span className="font-semibold tabular-nums text-foreground">{formatCell(cell.minutes)}</span> down
+          {" "}across {stops.length} {stops.length === 1 ? countNoun.replace(/s$/, "") : countNoun}
+        </p>
+        {showUnresumed && cell.systemMinutes > 0 && (
+          <p className="mt-1 text-xs text-warning-strong">
+            {formatCell(cell.systemMinutes)} of it was closed at a shift boundary, not resumed by anyone,
+            so the real stoppage may have been shorter.
+          </p>
+        )}
+      </div>
+
+      {reasons.length > 0 && (
+        <section aria-label="By reason" className="space-y-1.5">
+          <h4 className="text-xs font-medium text-muted-foreground">By reason</h4>
+          <ul className="space-y-1.5">
+            {reasons.slice(0, MAX_REASONS).map((r) => (
+              <li key={r.reason}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="line-clamp-2 min-w-0 break-words" title={r.reason}>{r.reason}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {formatCell(r.minutes)}{r.n > 1 && <> ({r.n}×)</>}
+                  </span>
+                </div>
+                <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <div className="h-full rounded-full bg-destructive/70" style={{ width: `${(r.minutes / top) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+          {reasons.length > MAX_REASONS && (
+            <p className="text-xs text-muted-foreground">and {reasons.length - MAX_REASONS} more reasons</p>
+          )}
+        </section>
+      )}
+
+      {stops.length > 0 && (
+        <section aria-label="Longest" className="space-y-1.5 border-t pt-2">
+          <h4 className="text-xs font-medium text-muted-foreground">Longest</h4>
+          <ul className="space-y-2">
+            {stops.slice(0, MAX_STOPS).map((s) => (
+              <li key={s.id} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="line-clamp-2 break-words font-medium" title={s.reason ?? undefined}>{s.reason?.trim() || "No reason recorded"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {[stopSpan(s), s.machine, s.notes].filter(Boolean).join(", ")}
+                  </p>
+                  {showUnresumed && s.unresumed && (
+                    <p className="text-xs text-warning-strong">Closed at a shift boundary</p>
+                  )}
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums">{formatCell(s.minutes)}</span>
+              </li>
+            ))}
+          </ul>
+          {stops.length > MAX_STOPS && (
+            <p className="text-xs text-muted-foreground">and {stops.length - MAX_STOPS} more</p>
+          )}
+        </section>
+      )}
+
+      {overlap && (
+        <p className="text-xs text-muted-foreground">
+          Some of these overlapped, so they add up to more than the cell, which counts that time once.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Which cell's detail is open. Mouse: opens on hover after a short pause and stays
+ * open while the pointer is on the cell or the card. Touch and keyboard: a tap or
+ * Enter toggles it, Escape closes it.
+ */
+function useHoverDetail() {
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const later = (fn: () => void, ms: number) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ms); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    openKey,
+    setOpen: (key: string, open: boolean) => { clearTimeout(timer.current); setOpenKey(open ? key : null); },
+    enter: (key: string, e: React.PointerEvent) => { if (e.pointerType === "mouse") later(() => setOpenKey(key), 150); },
+    leave: (e: React.PointerEvent) => { if (e.pointerType === "mouse") later(() => setOpenKey(null), 150); },
+    stay: () => clearTimeout(timer.current),
+  };
 }
 
 export interface PatternMatrixCardProps {
@@ -112,6 +247,7 @@ export function PatternMatrixCard({
   const { matrix, lines, lineTotals, dayShiftTotals, grandMax, grandTotalMinutes } = heatmap;
   const dayDates = useWeekdayDates(fromMs, toMs);
   const visibleShifts = (shiftFilter === "all" ? SHIFTS : [shiftFilter]) as readonly Shift[];
+  const detail = useHoverDetail();
   const dagger = (cell: Cell | undefined) =>
     showUnresumed && isMostlyUnresumed(cell)
       ? <span className="ml-0.5 align-super text-2xs opacity-70">†</span>
@@ -128,7 +264,7 @@ export function PatternMatrixCard({
           <div className="flex items-center gap-2 text-2xs uppercase tracking-wider text-muted-foreground">
             <span>Less</span>
             <span className="h-3 w-5 rounded-sm bg-success/15 ring-1 ring-inset ring-border" />
-            <span className="h-3 w-5 rounded-sm bg-warning/20/25" />
+            <span className="h-3 w-5 rounded-sm bg-warning/20" />
             <span className="h-3 w-5 rounded-sm bg-warning/40" />
             <span className="h-3 w-5 rounded-sm bg-destructive/70" />
             <span>More</span>
@@ -179,22 +315,61 @@ export function PatternMatrixCard({
                     visibleShifts.map((s) => {
                       const c = lm.get(`${di}-${s}`) ?? EMPTY_CELL;
                       const hasData = c.minutes > 0;
+                      const summary =
+                        `${line} • ${DAYS[di]} ${s}: ${formatCell(c.minutes)} (${c.count} ${countNoun})` +
+                        (showUnresumed && c.systemMinutes > 0 ? unresumedNote(formatCell(c.systemMinutes)) : "");
+                      const body = (
+                        <div className="px-1 py-1.5 leading-tight">
+                          <div className="font-semibold tabular-nums">
+                            {hasData ? formatCell(c.minutes) : <span className="text-muted-foreground/40">—</span>}
+                            {dagger(c)}
+                          </div>
+                          {c.count > 0 && <div className="text-2xs opacity-80 tabular-nums">{c.count}×</div>}
+                        </div>
+                      );
+                      const key = `${line}-${di}-${s}`;
+                      const explained = hasData && (c.stops?.length ?? 0) > 0;
                       return (
                         <td
-                          key={`${line}-${di}-${s}`}
+                          key={key}
                           className={`text-center rounded-md ${hasData ? cellColor(c.minutes, grandMax) : "bg-muted/20"}`}
-                          title={
-                            `${line} • ${DAYS[di]} ${s}: ${formatCell(c.minutes)} (${c.count} ${countNoun})` +
-                            (showUnresumed && c.systemMinutes > 0 ? unresumedNote(formatCell(c.systemMinutes)) : "")
-                          }
+                          title={explained ? undefined : summary}
                         >
-                          <div className="px-1 py-1.5 leading-tight">
-                            <div className="font-semibold tabular-nums">
-                              {hasData ? formatCell(c.minutes) : <span className="text-muted-foreground/40">—</span>}
-                              {dagger(c)}
-                            </div>
-                            {c.count > 0 && <div className="text-2xs opacity-80 tabular-nums">{c.count}×</div>}
-                          </div>
+                          {explained ? (
+                            <Popover open={detail.openKey === key} onOpenChange={(o) => detail.setOpen(key, o)}>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={`${summary}. Show the stops behind it`}
+                                  className={cn(
+                                    "block w-full rounded-md outline-none transition-shadow",
+                                    "hover:ring-2 hover:ring-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
+                                    detail.openKey === key && "ring-2 ring-foreground/60",
+                                  )}
+                                  onPointerEnter={(e) => detail.enter(key, e)}
+                                  onPointerLeave={detail.leave}
+                                >
+                                  {body}
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent
+                                side="top"
+                                className="max-h-[min(30rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                                onPointerEnter={detail.stay}
+                                onPointerLeave={detail.leave}
+                                // Hover must not pull focus out of the table; a tap or Enter still does.
+                                onOpenAutoFocus={(e) => e.preventDefault()}
+                              >
+                                <CellDetail
+                                  heading={`${line === "—" ? emptyRowLabel : line}, ${dayDates[di] ? `${DAYS[di]} ${dayDates[di]}` : `every ${DAYS[di]} in the range`}, ${s.toLowerCase()} shift`}
+                                  cell={c}
+                                  formatCell={formatCell}
+                                  countNoun={countNoun}
+                                  showUnresumed={showUnresumed}
+                                />
+                              </PopoverContent>
+                            </Popover>
+                          ) : body}
                         </td>
                       );
                     }),
