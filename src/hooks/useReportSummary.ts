@@ -5,7 +5,13 @@ import { shiftDateFetchRange, shiftSessionDate } from "@/lib/shifts";
 import { useHasSession } from "@/hooks/useWoMetrics";
 
 export interface ReportSummary {
-  production: { plan: number; actual: number; efficiencyPct: number | null; days: number };
+  production: {
+    plan: number; actual: number; efficiencyPct: number | null; days: number;
+    /** Per line, RAG Weekly's plan and actual with the line's counted downtime beside them. */
+    byLine?: { line: string; plan: number; actual: number; downtimeMin: number }[];
+    /** Per day, plan and actual across the lines in view. */
+    byDay?: { date: string; plan: number; actual: number }[];
+  };
   downtime: { minutes: number; stops: number; worstLine: string | null; worstMinutes: number };
   maintenance: { raised: number; closed: number; avgResponseMin: number | null; avgRepairMin: number | null };
   quality: { total: number; open: number; critical: number };
@@ -127,6 +133,28 @@ export function useReportSummary(from: string, to: string, shift: "ALL" | "DAY" 
       }
       const worst = [...perLine.entries()].sort((a, b) => b[1] - a[1])[0];
 
+      // The same plan and actual, per line and per day, for the production dashboard.
+      // A line with downtime and no RAG row still shows: it lost time, which is the point.
+      const lineAcc = new Map<string, { line: string; plan: number; actual: number; downtimeMin: number }>();
+      const lineOfName = (n: string) => {
+        const key = n.trim().toLowerCase();
+        let e = lineAcc.get(key);
+        if (!e) lineAcc.set(key, (e = { line: n.trim(), plan: 0, actual: 0, downtimeMin: 0 }));
+        return e;
+      };
+      const dayAcc = new Map<string, { date: string; plan: number; actual: number }>();
+      for (const r of ragRows as any[]) {
+        const l = lineOfName(String(r.line ?? "—"));
+        l.plan += Number(r.plan_qty ?? 0); l.actual += Number(r.actual_qty ?? 0);
+        const d = dayAcc.get(r.entry_date) ?? { date: r.entry_date, plan: 0, actual: 0 };
+        d.plan += Number(r.plan_qty ?? 0); d.actual += Number(r.actual_qty ?? 0);
+        dayAcc.set(r.entry_date, d);
+      }
+      for (const [line, min] of perLine) if (line !== "—") lineOfName(line).downtimeMin += min;
+      const byLine = [...lineAcc.values()].sort((a, b) =>
+        a.line.localeCompare(b.line, "en-GB", { numeric: true }));
+      const byDay = [...dayAcc.values()].sort((a, b) => a.date.localeCompare(b.date));
+
       // force_closed is excluded from the averages here for the same reason the
       // maintenance KPIs exclude it: nobody responded, so there is no response to time.
       const live = ((metrics.data ?? []) as any[]).filter((m) => m.status !== "force_closed");
@@ -142,7 +170,7 @@ export function useReportSummary(from: string, to: string, shift: "ALL" | "DAY" 
         production: {
           plan, actual,
           efficiencyPct: plan > 0 ? Math.round((actual / plan) * 100) : null,
-          days,
+          days, byLine, byDay,
         },
         downtime: {
           minutes, stops,
