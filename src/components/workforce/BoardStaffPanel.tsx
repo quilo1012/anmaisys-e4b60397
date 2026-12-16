@@ -38,19 +38,38 @@ export function BoardStaffPanel({ today }: { today: string }) {
     finally { setDownloading(false); }
   };
   return (
-    <section className="no-print space-y-3 border-y py-3" aria-label="Staff calendar and monthly report">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <h2 className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4" /> Staff by shift</h2>
-        {report.shifts.filter((r) => r.current > 0).map((r) => <span key={r.shift}>{r.shift} <strong className="font-figure">{r.current}</strong></span>)}
-        <span className="font-semibold">Total <span className="font-figure">{report.totals.current}</span></span>
-        <span className="text-xs text-muted-foreground">{today} · Employee register</span>
-      </div>
+    // One row: the register on the left, its two views on the right. The counts are the
+    // employee register as it stands today, not the board being shown, so the heading
+    // says so; read beside the board's band they were taken for that day's figures.
+    <section className="no-print rounded-lg border bg-card px-4 py-3" aria-label="Staff calendar and monthly report">
       <Tabs value={view} onValueChange={setView} className="space-y-3">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
-          <TabsTrigger value="closed">Board only</TabsTrigger>
-          <TabsTrigger value="calendar" className="gap-2"><CalendarDays className="h-4 w-4" /> Starters & leavers</TabsTrigger>
-          <TabsTrigger value="report">Monthly staff report</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Users className="h-4 w-4 text-muted-foreground" aria-hidden /> Staff by shift
+              <span className="font-normal text-muted-foreground">
+                employee register, {format(new Date(`${today}T12:00:00`), "d MMM yyyy")}
+              </span>
+            </h2>
+            <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              {report.shifts.filter((r) => r.current > 0).map((r) => (
+                <div key={r.shift} className="flex items-baseline gap-1.5">
+                  <dt className="text-muted-foreground">{r.shift}</dt>
+                  <dd className="font-figure font-semibold">{r.current}</dd>
+                </div>
+              ))}
+              <div className="flex items-baseline gap-1.5 border-l pl-4">
+                <dt className="font-medium">Total</dt>
+                <dd className="font-figure font-bold">{report.totals.current}</dd>
+              </div>
+            </dl>
+          </div>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
+            <TabsTrigger value="closed">Board only</TabsTrigger>
+            <TabsTrigger value="calendar" className="gap-2"><CalendarDays className="h-4 w-4" /> Starters & leavers</TabsTrigger>
+            <TabsTrigger value="report">Monthly staff report</TabsTrigger>
+          </TabsList>
+        </div>
         <TabsContent value="calendar"><EmployeeMovementCalendar people={employees.data ?? []} shiftHistory={history.data} today={new Date(`${today}T12:00:00`)} onOpen={setPersonId} /></TabsContent>
         <TabsContent value="report" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
