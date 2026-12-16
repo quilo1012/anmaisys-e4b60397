@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import {
   Gauge, UsersRound, CalendarCheck, CalendarDays, FileBarChart, History, Factory, RefreshCw,
-  TrendingUp, Target,
+  TrendingUp, Target, UserCheck, UserMinus, GraduationCap, Clock, AlertTriangle, Thermometer,
+  Palmtree, CalendarX, ArrowRight, type LucideIcon,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -172,7 +173,23 @@ function useBoardTally(shift: Shift, day: string) {
     }),
     [allocations, allAreas, areas, roster, boardById],
   );
-  return { tally, areas, isLoading: rl || al || ar, error };
+  // Who is on overtime, by name. The count was on the card and only the ones with a
+  // column showed in "Who is where": an overtime row with no area sits in the board's
+  // own Overtime block, so on 16/12 three of the seven were on no part of this page.
+  const areaName = useMemo(() => new Map(allAreas.map((a) => [a.id, a.name])), [allAreas]);
+  const overtimePeople = useMemo(
+    () => allocations
+      .filter((a) => a.status === "overtime" && boardById.has(a.employee_id))
+      .map((a) => ({
+        id: a.id,
+        name: boardById.get(a.employee_id)?.full_name ?? "Unknown",
+        area: a.area_id ? areaName.get(a.area_id) ?? null : null,
+        shift,
+      }))
+      .sort((x, y) => (x.area ?? "\uffff").localeCompare(y.area ?? "\uffff") || x.name.localeCompare(y.name)),
+    [allocations, boardById, areaName, shift],
+  );
+  return { tally, areas, overtimePeople, isLoading: rl || al || ar, error };
 }
 
 function sumTallies(ts: BoardTally[]) {
@@ -202,6 +219,7 @@ function Staffing({ day, shifts }: { day: string; shifts: Shift[] }) {
   return (
     <div className="space-y-3">
       <StaffingHero t={t} boards={boards} shifts={shifts} loading={loading} boardLink={boardLink} />
+      <OvertimeToday people={shown.flatMap((b) => b.overtimePeople)} both={shifts.length > 1} loading={loading} boardLink={boardLink()} />
       <AreaTable boards={boards} shifts={shifts} loading={loading} day={day} />
     </div>
   );
@@ -293,31 +311,114 @@ function StaffingHero({ t, boards, shifts, loading, boardLink }: {
           })}
         </ul>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4 text-sm">
-          <Key className={SEGMENTS.working}>Working {t.working}</Key>
-          <Key className={SEGMENTS.away}>Away {t.away}: {t.sick} sick, {t.holiday} holiday, {t.unpaid} unpaid</Key>
-          {t.training > 0 && <Key className={SEGMENTS.training}>Training {t.training}</Key>}
-          <Key className={SEGMENTS.notPlaced}>
-            <span className={t.notPlaced ? "font-semibold text-destructive-strong" : undefined}>Not placed {t.notPlaced}</span>
-            <span className="text-muted-foreground">, due in but on no row of the board</span>
-          </Key>
-          {t.notPlaced > 0 && (
-            <Link to={boardLink()} className="font-medium text-primary hover:underline sm:ml-auto">
-              Place {t.notPlaced === 1 ? "them" : `the ${t.notPlaced}`} on the board
-            </Link>
-          )}
+        <div className="grid grid-cols-2 gap-3 border-t pt-4 lg:grid-cols-5">
+          <StatTile icon={UserCheck} label="Working" value={t.working} swatch={SEGMENTS.working} tone="text-primary"
+            sub={`of ${t.onRota} due in`} />
+          <StatTile icon={UserMinus} label="Away" value={t.away} swatch={SEGMENTS.away} tone="text-warning-strong">
+            <span className="flex flex-wrap gap-x-3 gap-y-1">
+              <Breakdown icon={Thermometer} n={t.sick} label="sick" />
+              <Breakdown icon={Palmtree} n={t.holiday} label="holiday" />
+              <Breakdown icon={CalendarX} n={t.unpaid} label="unpaid" />
+            </span>
+          </StatTile>
+          <StatTile icon={GraduationCap} label="Training" value={t.training} swatch={SEGMENTS.training} tone="text-muted-foreground"
+            sub="here and paid" />
+          <StatTile icon={Clock} label="Overtime" value={t.overtime} tone="text-shift-night-strong"
+            sub={`${t.overtime === 1 ? "person" : "people"} on an overtime row`} />
+          <StatTile icon={AlertTriangle} label="Not placed" value={t.notPlaced} swatch={SEGMENTS.notPlaced}
+            tone={t.notPlaced ? "text-destructive-strong" : "text-muted-foreground"}
+            className={cn("col-span-2 lg:col-span-1", t.notPlaced > 0 && "border-destructive/40 bg-destructive/5")}>
+            {t.notPlaced > 0 ? (
+              <Link to={boardLink()} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                Place {t.notPlaced === 1 ? "them" : `the ${t.notPlaced}`} on the board <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : "everyone due in has a row"}
+          </StatTile>
         </div>
       </CardContent>
     </Card>
   );
 }
 
-function Key({ className, children }: { className: string; children: ReactNode }) {
+/**
+ * One figure under the bars: icon, small uppercase label, the number, and a muted line
+ * under it. The swatch is the bar segment's own fill, so the tile doubles as its key.
+ */
+function StatTile({ icon: Icon, label, value, sub, tone, swatch, className, children }: {
+  icon: LucideIcon; label: string; value: number; sub?: string; tone: string; swatch?: string;
+  className?: string; children?: ReactNode;
+}) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span className={cn("h-3.5 w-3.5 shrink-0 rounded-sm", className)} aria-hidden />
-      <span>{children}</span>
+    <div className={cn("flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+        <span className={cn("flex h-7 w-7 items-center justify-center rounded-md bg-muted", tone)} aria-hidden>
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        {swatch && <span className={cn("h-3 w-3 shrink-0 rounded-sm", swatch)} aria-hidden />}
+        <span className={cn("text-2xl font-bold leading-none tabular-nums", value > 0 ? "text-foreground" : "text-muted-foreground")}>{value}</span>
+      </div>
+      <div className="text-xs text-muted-foreground">{children ?? sub}</div>
+    </div>
+  );
+}
+
+function Breakdown({ icon: Icon, n, label }: { icon: LucideIcon; n: number; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <b className="font-semibold tabular-nums text-foreground">{n}</b> {label}
     </span>
+  );
+}
+
+/**
+ * Everybody on an overtime row on the board day, by name — those in a column and
+ * those still in the board's Overtime block with no line, which "Who is where" cannot
+ * show because it is keyed by area. Every `overtime` row counts, accepted or not, as
+ * the board counts it.
+ */
+function OvertimeToday({ people, both, loading, boardLink }: {
+  people: { id: string; name: string; area: string | null; shift: Shift }[];
+  both: boolean; loading: boolean; boardLink: string;
+}) {
+  const noLine = people.filter((p) => !p.area).length;
+  return (
+    <Panel
+      title={`On overtime${people.length ? ` · ${people.length}` : ""}`}
+      description={noLine > 0
+        ? `${noLine} still in the Overtime block with no line yet.`
+        : "Everyone on an overtime row, with the column they are in."}
+      loading={loading} to={boardLink} toLabel="Board"
+    >
+      {people.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nobody is on overtime on this day.</p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {people.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 rounded-lg border px-3 py-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-shift-night-strong" aria-hidden>
+                <Clock className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{p.name}</span>
+                <span className={cn("block truncate text-xs", p.area ? "text-muted-foreground" : "font-medium text-warning-strong")}>
+                  {p.area ?? "No line yet"}
+                </span>
+              </span>
+              {both && (
+                <span className={cn(
+                  "shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold",
+                  p.shift === "Day" ? "bg-shift-day/15 text-shift-day-strong" : "bg-shift-night/15 text-shift-night-strong",
+                )}>{p.shift}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
