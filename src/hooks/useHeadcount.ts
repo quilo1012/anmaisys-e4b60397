@@ -41,6 +41,8 @@ export type HeadcountEmployee = {
   position?: string | null;
   /** Which rota they are on. Null means unrecorded, which is not the same as off. */
   shift_pattern_id: string | null;
+  /** First day at work. Before it the rota does not have them due (`notStartedOn`). */
+  started_on?: string | null;
   /** O número de funcionário. Separa no ecrã duas pessoas com o mesmo nome. */
   employee_ref?: string | null;
   /**
@@ -318,6 +320,16 @@ export function outsideProduction(e: { department: string | null }): boolean {
   return /warehouse\s*-?\s*ac\s*1/i.test(e.department ?? "");
 }
 
+/**
+ * Somebody whose first day is after `onDate` is not due on that day's board. On
+ * 14/12 starters with `started_on` 17/12 (first rota day Fri 18/12) sat in "Not
+ * placed yet", and in the dashboard's Not placed count, from the day they were added.
+ * A saved allocation still draws them (`boardById` is unchanged): that is a fact.
+ */
+export function notStartedOn(e: { started_on?: string | null }, onDate: string): boolean {
+  return !!e.started_on && e.started_on > onDate;
+}
+
 export function useShiftRoster(shift: string, onDate: string, showAll = false) {
   const { data: patterns } = useShiftPatterns();
   const { data: history } = useShiftHistory();
@@ -327,7 +339,7 @@ export function useShiftRoster(shift: string, onDate: string, showAll = false) {
     queryFn: async (): Promise<HeadcountEmployee[]> => {
       const { data, error } = await supabase
         .from("employees")
-        .select("id,full_name,employee_ref,shift_group,department,position,shift_pattern_id,sheet_aliases")
+        .select("id,full_name,employee_ref,shift_group,department,position,shift_pattern_id,sheet_aliases,started_on")
         .eq("active", true)
         .order("full_name", { ascending: true });
       if (error) throw error;
@@ -342,6 +354,7 @@ export function useShiftRoster(shift: string, onDate: string, showAll = false) {
     const day = new Date(`${onDate}T12:00:00`);
     return (everyone ?? []).filter((e) => {
       if (outsideProduction(e)) return false;
+      if (notStartedOn(e, onDate)) return false;
       const held = resolveShiftOn(history, e, onDate);
       if (boardShiftFor(held.shift_group) !== shift) return false;
       if (showAll) return true;
@@ -386,7 +399,7 @@ export function useShiftRoster(shift: string, onDate: string, showAll = false) {
       });
   }, [everyone, patterns, history, shift, onDate]);
 
-  const noCrew = useMemo(() => withNoCrewOn((everyone ?? []).filter((e) => !outsideProduction(e)), history, onDate), [everyone, history, onDate]);
+  const noCrew = useMemo(() => withNoCrewOn((everyone ?? []).filter((e) => !outsideProduction(e) && !notStartedOn(e, onDate)), history, onDate), [everyone, history, onDate]);
 
   // Read apart from the roster, so nothing that offers or places a person can see them.
   const { data: leavers } = useQuery({
@@ -428,7 +441,7 @@ export function useRotaCover() {
     queryFn: async (): Promise<HeadcountEmployee[]> => {
       const { data, error } = await supabase
         .from("employees")
-        .select("id,full_name,employee_ref,shift_group,department,position,shift_pattern_id,sheet_aliases")
+        .select("id,full_name,employee_ref,shift_group,department,position,shift_pattern_id,sheet_aliases,started_on")
         .eq("active", true)
         .order("full_name", { ascending: true });
       if (error) throw error;
