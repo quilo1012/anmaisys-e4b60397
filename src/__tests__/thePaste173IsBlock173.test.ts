@@ -15,9 +15,9 @@ const block173 = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-173 is BLOCO 173 and nothing else", () => {
-  it("BLOCO 173 is the migration, and the last block", () => {
+  // It was the last block until BLOCO 174 (the FOB kiosk) was added after it.
+  it("BLOCO 173 is the migration", () => {
     expect(block173).toContain(migration.trimEnd());
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
   });
   it("carries the block byte for byte and adds only comments", () => {
     expect(paste).toContain(block173.trimEnd());

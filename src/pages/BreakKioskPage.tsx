@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, type PunchKind, type PunchState } from "@/lib/punches";
+
+/**
+ * The break-room tablet (BLOCO 174).
+ *
+ * A USB reader for the 125 kHz evacuation FOB types the FOB's number and presses Enter,
+ * like a keyboard. The page listens to the whole window rather than to an input box, so
+ * the tablet's on-screen keyboard never opens and nothing has to keep focus.
+ *
+ * Pass the FOB → the person's name and only the punches the database will accept →
+ * tap one → a big confirmation → back to "Pass your FOB". Anything left on screen goes
+ * back to the start by itself, so the next person never punches as the last one.
+ */
+
+type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; break_limit_minutes: number };
+type Screen =
+  | { kind: "idle" }
+  | { kind: "busy"; fob: string }
+  | { kind: "who"; fob: string; who: Who }
+  | { kind: "done"; name: string; punch: PunchKind; at: string }
+  | { kind: "error"; message: string };
+
+const PERSON_TIMEOUT_MS = 15_000;
+const MESSAGE_TIMEOUT_MS = 4_000;
+
+const ICON: Record<PunchKind, React.ComponentType<{ className?: string }>> = {
+  clock_in: LogIn,
+  break_start: Coffee,
+  break_end: Play,
+  clock_out: LogOut,
+};
+
+const TONE: Record<PunchKind, string> = {
+  clock_in: "bg-emerald-600 hover:bg-emerald-700 text-white",
+  break_start: "bg-amber-500 hover:bg-amber-600 text-black",
+  break_end: "bg-sky-600 hover:bg-sky-700 text-white",
+  clock_out: "bg-slate-700 hover:bg-slate-800 text-white",
+};
+
+const DONE_TEXT: Record<PunchKind, string> = {
+  clock_in: "Clocked in",
+  break_start: "Break started",
+  break_end: "Break ended",
+  clock_out: "Clocked out",
+};
+
+function stateLine(who: Who, now: Date): string {
+  if (who.state === "off") return "Not clocked in";
+  const since = who.since ? Math.max(0, Math.floor((now.getTime() - new Date(who.since).getTime()) / 60000)) : 0;
+  if (who.state === "break") return `On a break since ${londonTime(who.since)} · ${minutesLabel(since)}`;
+  return `Clocked in · last punch ${londonTime(who.since)}`;
+}
+
+export default function BreakKioskPage() {
+  const [screen, setScreen] = useState<Screen>({ kind: "idle" });
+  const [now, setNow] = useState(() => new Date());
+  const buffer = useRef("");
+  const lastKey = useRef(0);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  // Back to the start on its own: a name left on screen is somebody else's punch waiting.
+  useEffect(() => {
+    if (screen.kind === "idle" || screen.kind === "busy") return;
+    const t = window.setTimeout(() => setScreen({ kind: "idle" }), screen.kind === "who" ? PERSON_TIMEOUT_MS : MESSAGE_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [screen]);
+
+  const lookUp = useCallback(async (fob: string) => {
+    setScreen({ kind: "busy", fob });
+    const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
+    if (error) { setScreen({ kind: "error", message: error.message }); return; }
+    if (!data) { setScreen({ kind: "error", message: `FOB ${fob} is not registered. Ask your supervisor to add it.` }); return; }
+    setScreen({ kind: "who", fob, who: data as unknown as Who });
+  }, []);
+
+  const punch = async (fob: string, who: Who, kind: PunchKind) => {
+    setScreen({ kind: "busy", fob });
+    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: "break-kiosk" });
+    if (error) { setScreen({ kind: "error", message: error.message }); return; }
+    const r = data as unknown as { punched_at: string };
+    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at });
+  };
+
+  // The reader is a keyboard: digits fast, then Enter. A pause of more than a second
+  // between keys starts a new number, so a stray key never glues onto the next FOB.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = Date.now();
+      if (t - lastKey.current > 1000) buffer.current = "";
+      lastKey.current = t;
+      if (e.key === "Enter") {
+        const fob = buffer.current.trim();
+        buffer.current = "";
+        if (fob.length >= 4 && screenRef.current.kind !== "busy") { e.preventDefault(); void lookUp(fob); }
+        return;
+      }
+      if (e.key.length === 1 && /[0-9A-Za-z]/.test(e.key)) buffer.current += e.key;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lookUp]);
+
+  return (
+    <div className="flex min-h-svh flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between border-b px-6 py-3">
+        <Link to="/dashboard/breaks" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" /> Exit kiosk
+        </Link>
+        <div className="font-figure text-3xl font-bold tabular-nums">{londonTime(now.toISOString())}</div>
+        <div className="text-sm text-muted-foreground">Clock &amp; breaks</div>
+      </header>
+
+      <main className="flex flex-1 items-center justify-center p-6">
+        {screen.kind === "idle" && (
+          <div className="flex flex-col items-center gap-6 text-center">
+            <div className="rounded-full bg-primary/10 p-10"><Nfc className="h-24 w-24 text-primary" /></div>
+            <h1 className="text-5xl font-extrabold tracking-tight">Pass your FOB</h1>
+            <p className="max-w-md text-xl text-muted-foreground">Hold your evacuation FOB on the reader to clock in, take a break or clock out.</p>
+          </div>
+        )}
+
+        {screen.kind === "busy" && <Loader2 className="h-20 w-20 animate-spin text-primary" aria-label="Working" />}
+
+        {screen.kind === "who" && (
+          <div className="flex w-full max-w-3xl flex-col items-center gap-8 text-center">
+            <div>
+              <h1 className="text-5xl font-extrabold tracking-tight">{screen.who.full_name}</h1>
+              <p className={cn("mt-3 text-2xl", screen.who.state === "break" ? "text-amber-600" : "text-muted-foreground")}>
+                {stateLine(screen.who, now)}
+              </p>
+            </div>
+            <div className={cn("grid w-full gap-4", allowedPunches(screen.who.state).length > 1 ? "sm:grid-cols-2" : "max-w-md")}>
+              {allowedPunches(screen.who.state).map((k) => {
+                const Icon = ICON[k];
+                return (
+                  <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
+                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm", TONE[k])}>
+                    <Icon className="mr-3 h-10 w-10" /> {PUNCH_LABEL[k]}
+                  </Button>
+                );
+              })}
+            </div>
+            <Button type="button" variant="ghost" size="lg" onClick={() => setScreen({ kind: "idle" })}>Not me — cancel</Button>
+          </div>
+        )}
+
+        {screen.kind === "done" && (
+          <div className="flex flex-col items-center gap-5 text-center" role="status">
+            <CheckCircle2 className="h-28 w-28 text-emerald-600" />
+            <h1 className="text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
+            <p className="text-3xl">{screen.name} · {londonTime(screen.at)}</p>
+            {screen.punch === "break_start" && <p className="text-xl text-muted-foreground">Pass your FOB again when you come back.</p>}
+          </div>
+        )}
+
+        {screen.kind === "error" && (
+          <div className="flex flex-col items-center gap-5 text-center" role="alert">
+            <XCircle className="h-28 w-28 text-destructive" />
+            <h1 className="text-4xl font-extrabold tracking-tight">{screen.message}</h1>
+            <Button type="button" size="lg" variant="outline" onClick={() => setScreen({ kind: "idle" })}>OK</Button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

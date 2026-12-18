@@ -101,6 +101,10 @@ export type Action =
   // Employee Announcements (BLOCO 164)
   | "announcements.view"
   | "announcements.publish"
+  // Clock in, breaks and clock out at the FOB kiosk (BLOCO 174)
+  | "breaks.kiosk"
+  | "breaks.view"
+  | "breaks.manage"
   // Notifications
   | "notifications.view"
   | "notifications.manage"
@@ -332,6 +336,13 @@ const MATRIX: Record<Action, Role[]> = {
   // manager publish only to departments they belong to or manage.
   "announcements.view": ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor", "employee"],
   "announcements.publish": ["admin"],
+  // The FOB kiosk (BLOCO 174). Mirrored in can_punch_kiosk / can_view_breaks /
+  // can_manage_breaks. `kiosk` is the tablet's login: it looks a FOB up and punches for
+  // it, nothing more, so the break-room tablet can run on a line-tablet (operator) login.
+  // The punches are a record of their own: they never touch the board or the clock.
+  "breaks.kiosk": ["admin", "manager", "production_office_admin", "operator"],
+  "breaks.view": ["admin", "manager", "production_office_admin"],
+  "breaks.manage": ["admin", "manager", "production_office_admin"],
 
 
   "notifications.view": [...ALL, "quality_supervisor", "production_office_admin"],
@@ -645,6 +656,7 @@ export const ACTION_GROUPS: { key: string; label: string; actions: Action[] }[] 
   { key: "chat", label: "Chat & Messages", actions: ["chat.line", "chat.dm", "chat.groups.manage", "chat.settings"] },
   { key: "meetings", label: "Meetings", actions: ["meetings.view", "meetings.manage"] },
   { key: "announcements", label: "Announcements", actions: ["announcements.view", "announcements.publish"] },
+  { key: "breaks", label: "Clock & Breaks", actions: ["breaks.kiosk", "breaks.view", "breaks.manage"] },
   { key: "notif", label: "Notifications", actions: ["notifications.view", "notifications.manage"] },
   { key: "intouch", label: "iTouching", actions: ["intouch.view", "intouch.manage"] },
   { key: "cc", label: "Control Center", actions: ["controlcenter.view", "assets.manage"] },
@@ -661,6 +673,9 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   "meetings.manage": "Schedule meetings",
   "announcements.view": "Announcements",
   "announcements.publish": "Publish announcements",
+  "breaks.kiosk": "Run the FOB kiosk",
+  "breaks.view": "See clock & breaks",
+  "breaks.manage": "Manage FOBs & break limit",
   "chat.groups.manage": "Create & manage groups",
 };
 
@@ -727,6 +742,9 @@ export const ACTION_DESCRIPTIONS: Partial<Record<Action, string>> = {
   "meetings.manage": "Create, change and cancel meetings and choose who is invited.",
   "announcements.view": "Read the announcements addressed to your department and shift, and confirm you have read them.",
   "announcements.publish": "Publish, schedule, edit and withdraw announcements, and see who has read them. Outside admin, only to departments the person belongs to or manages.",
+  "breaks.kiosk": "Open the full-screen kiosk where people pass their FOB to clock in, start and end a break, and clock out.",
+  "breaks.view": "See who is clocked in and who is on a break now, and the day's punches.",
+  "breaks.manage": "Give FOBs to employees, set the break limit and remove a wrong punch.",
   "notifications.view": "See the notifications center.",
   "notifications.manage": "Configure and clear notifications.",
   "intouch.view": "Open the iTouching monitoring pages.",
