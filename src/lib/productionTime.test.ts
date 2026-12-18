@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shiftTimeToIso, runMinutes, inRunOrder, runTimings, formatRunMinutes, wallClock } from "@/lib/productionTime";
+import { shiftTimeToIso, runMinutes, inRunOrder, runTimings, runTimingsWithin, formatRunMinutes, wallClock } from "@/lib/productionTime";
 
 /** A time on the session of 17/09/2026, as the app stores it. */
 const sameDay = (hm: string) => shiftTimeToIso(hm, "2026-09-17", "DAY")!;
@@ -257,5 +257,24 @@ describe("wallClock reads the clock on the factory wall", () => {
     expect(wallClock(null)).toBeNull();
     expect(wallClock("")).toBeNull();
     expect(wallClock("não é uma data")).toBeNull();
+  });
+});
+
+describe("runTimingsWithin — a SKU filter shows some rows, the clock stays the shift's", () => {
+  // Day shift: A 07:00–09:00, B 09:30–11:00, A 11:20–12:00.
+  const at = sameDay;
+  const all: { id: string; started_at?: string | null; finished_at?: string | null }[] = [
+    { id: "a1", started_at: at("07:00"), finished_at: at("09:00") },
+    { id: "b1", started_at: at("09:30"), finished_at: at("11:00") },
+    { id: "a2", started_at: at("11:20"), finished_at: at("12:00") },
+  ];
+  it("measures the gap before a shown run from the line's last finish, whatever SKU it was", () => {
+    const shown = [all[0], all[2]];
+    const t = runTimingsWithin(shown, all, "DAY");
+    expect(t.map((x) => x.sinceMin)).toEqual([null, 20]);
+  });
+  it("times a row that is not in the shift on its own", () => {
+    const t = runTimingsWithin([{ id: "x-empty" }], all, "DAY");
+    expect(t).toEqual([{ runMin: null, sinceMin: null }]);
   });
 });

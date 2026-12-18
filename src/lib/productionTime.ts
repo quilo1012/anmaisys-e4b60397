@@ -249,6 +249,27 @@ export function runTimings<T extends RunOrdered>(
   });
 }
 
+/**
+ * The clock of the rows on screen, measured against the whole shift.
+ *
+ * When the sheet shows only some of a shift's runs (a SKU filter), the gap before a
+ * row is still the gap since the last run the line finished, whatever SKU that was:
+ * measuring it against the rows left on screen would count another SKU's run as the
+ * line standing idle. `all` is every item of the session; `shown` the ones on screen,
+ * already in run order. A row that is not in `all` (a placeholder) is timed on its own.
+ */
+export function runTimingsWithin<T extends RunOrdered>(
+  shown: readonly T[],
+  all: readonly T[],
+  shift: string | null | undefined,
+): RunTiming[] {
+  const ordered = inRunOrder(all, shift);
+  const timings = runTimings(ordered, shift);
+  const byId = new Map<string, RunTiming>();
+  ordered.forEach((i, n) => { if (i.id) byId.set(i.id, timings[n]); });
+  return shown.map((i) => (i.id && byId.get(i.id)) || runTimings([i], shift)[0]);
+}
+
 /** Minutos como se dizem em voz alta: 47m, 1h00, 6h35. Sem número, um travessão. */
 export function formatRunMinutes(min: number | null | undefined): string {
   if (min == null || !Number.isFinite(min)) return "—";
