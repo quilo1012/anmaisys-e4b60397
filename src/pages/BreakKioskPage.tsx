@@ -22,12 +22,12 @@ import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, s
  * break is then only ever recorded on the floor, not from the kitchen.
  */
 
-type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; break_limit_minutes: number };
+type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number };
 type Screen =
   | { kind: "idle" }
   | { kind: "busy"; fob: string }
   | { kind: "who"; fob: string; who: Who }
-  | { kind: "done"; name: string; punch: PunchKind; at: string }
+  | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number }
   | { kind: "error"; message: string };
 
 const PERSON_TIMEOUT_MS = 15_000;
@@ -57,7 +57,7 @@ const DONE_TEXT: Record<PunchKind, string> = {
 function stateLine(who: Who, now: Date): string {
   if (who.state === "off") return "Not clocked in";
   const since = who.since ? Math.max(0, Math.floor((now.getTime() - new Date(who.since).getTime()) / 60000)) : 0;
-  if (who.state === "break") return `On a break since ${londonTime(who.since)} · ${minutesLabel(since)}`;
+  if (who.state === "break") return `On a break since ${londonTime(who.since)} · ${minutesLabel(since)} · ${minutesLabel(Math.max(0, who.allowance_min - who.used_min))} of break left`;
   return `Clocked in · last punch ${londonTime(who.since)}`;
 }
 
@@ -87,8 +87,8 @@ export default function BreakKioskPage() {
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}` });
     if (error) { setScreen({ kind: "error", message: error.message }); return; }
-    const r = data as unknown as { punched_at: string };
-    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at });
+    const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number };
+    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min });
   }, [station]);
 
   const lookUp = useCallback(async (fob: string) => {
@@ -197,6 +197,17 @@ export default function BreakKioskPage() {
             <CheckCircle2 className="h-28 w-28 text-emerald-600" />
             <h1 className="text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
             <p className="text-3xl">{screen.name} · {londonTime(screen.at)}</p>
+            {(screen.punch === "break_start" || screen.punch === "break_end") && (
+              <p className={cn("text-2xl font-semibold", screen.used > screen.allowance ? "text-destructive" : "")}>
+                {screen.punch === "break_start"
+                  ? (screen.allowance - screen.used > 0
+                      ? `You have ${minutesLabel(screen.allowance - screen.used)} of break left this shift`
+                      : "You have no break time left this shift")
+                  : screen.used > screen.allowance
+                    ? `Break used: ${minutesLabel(screen.used)} of ${minutesLabel(screen.allowance)} — over by ${minutesLabel(screen.used - screen.allowance)}`
+                    : `Break used: ${minutesLabel(screen.used)} of ${minutesLabel(screen.allowance)} · ${minutesLabel(screen.allowance - screen.used)} left`}
+              </p>
+            )}
             {screen.punch === "break_start" && (
               <p className="text-xl text-muted-foreground">
                 {station === "break_start" ? "Pass your FOB on the production floor when you come back." : "Pass your FOB again when you come back."}

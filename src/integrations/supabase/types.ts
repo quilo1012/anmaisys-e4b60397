@@ -1676,9 +1676,9 @@ export type Database = {
         Relationships: []
       }
       punch_settings: {
-        Row: { break_limit_minutes: number; id: boolean; updated_at: string; updated_by: string | null }
-        Insert: { break_limit_minutes?: number; id?: boolean; updated_at?: string; updated_by?: string | null }
-        Update: { break_limit_minutes?: number; id?: boolean; updated_at?: string; updated_by?: string | null }
+        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null }
+        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
+        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
         Relationships: []
       }
       time_punches: {
@@ -8942,7 +8942,7 @@ export type Database = {
           shift: string
         }[]
       }
-      breaks_people: { Args: Record<PropertyKey, never>; Returns: { department: string | null; full_name: string; id: string }[] }
+      breaks_people: { Args: Record<PropertyKey, never>; Returns: { allowance_min: number; department: string | null; full_name: string; has_rota: boolean; id: string; shift_hours: number | null; shift_start: string }[] }
       fob_norm: { Args: { p: string }; Returns: string }
       kiosk_punch: { Args: { p_device?: string; p_fob: string; p_kind: string }; Returns: Json }
       kiosk_whois: { Args: { p_fob: string }; Returns: Json }
