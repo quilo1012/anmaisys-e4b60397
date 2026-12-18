@@ -593,11 +593,32 @@ describe("employee and operator communication navigation", () => {
     for (const url of ["/dashboard/communication/meetings", "/dashboard/updates"]) {
       const row = navItems.find((item) => item.url === url);
       if (!row) throw new Error(`Missing menu row: ${url}`);
-      for (const role of ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "production_office_admin", "supervisor"] as const) {
+      // production_office_admin is left out: its Communication section is hidden (HIDDEN_GROUPS_BY_ROLE).
+      for (const role of ["admin", "manager", "maintenance_manager", "engineer", "warehouse", "quality_supervisor", "supervisor"] as const) {
         for (const device of ["desktop", "tablet", "mobile"] as const) {
           expect(navItemShows(row, role, device), `${role} on ${device}: ${url}`).toBe(true);
         }
       }
     }
+  });
+});
+
+describe("sections hidden from the Production Office Admin menu", () => {
+  it("draws only Production, Planning, Reports, Administration and System rows for it", () => {
+    for (const row of navItems) {
+      for (const device of ["desktop", "tablet", "mobile"] as const) {
+        if (["Overview", "Maintenance", "Warehouse", "Quality", "Communication"].includes(row.group)) {
+          expect(navItemShows(row, "production_office_admin", device), `${row.url} on ${device}`).toBe(false);
+        }
+      }
+    }
+  });
+  it("keeps the Production rows it had", () => {
+    const row = navItems.find((item) => item.url === "/dashboard/departments/production");
+    expect(row && navItemShows(row, "production_office_admin", "desktop")).toBe(true);
+  });
+  it("leaves every other role's menu alone", () => {
+    const row = navItems.find((item) => item.url === "/dashboard/departments/maintenance");
+    expect(row && navItemShows(row, "admin", "desktop")).toBe(true);
   });
 });

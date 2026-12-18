@@ -111,6 +111,16 @@ export const SIDEBAR_GROUPS = [
 ] as const;
 
 /**
+ * Sections taken off a role's menu while the role keeps the access (owner's decision,
+ * 18/12/2026). The Production Office Admin works on Production, so the other sections
+ * are not drawn for it; every page in them still opens from a link or a typed address,
+ * and the Permissions page still decides what the role may do there.
+ */
+export const HIDDEN_GROUPS_BY_ROLE: Partial<Record<AppRole, readonly (typeof SIDEBAR_GROUPS)[number][]>> = {
+  production_office_admin: ["Overview", "Maintenance", "Warehouse", "Quality", "Communication"],
+};
+
+/**
  * Whether a row is drawn for a role.
  *
  * `roles` says which rows a role gets OUT OF THE BOX — it is what keeps an operator on
@@ -126,6 +136,7 @@ export const SIDEBAR_GROUPS = [
  * somebody made in this file, and the navigation tests hold it to account.
  */
 export function navItemShows(item: NavItem, role: AppRole, device: DeviceType): boolean {
+  if (HIDDEN_GROUPS_BY_ROLE[role]?.includes(item.group as (typeof SIDEBAR_GROUPS)[number])) return false;
   // These logins keep only conversations in Communication, even with a view grant.
   // Menu visibility does not change the underlying page permissions.
   if ((role === "employee" || role === "operator")
