@@ -38,7 +38,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, ReferenceLine, CartesianGrid } from "recharts";
 import XLSX from "xlsx-js-style";
 import { OPS_RANGE_KEY } from "@/hooks/useOpsFilters";
-import { inRunOrder, shiftTimeToIso, runTimings, formatRunMinutes, wallClock } from "@/lib/productionTime";
+import { inRunOrder, shiftTimeToIso, runTimings, runTimingsWithin, formatRunMinutes, wallClock } from "@/lib/productionTime";
 import { useMachineTime } from "@/hooks/useMachineTime";
 import { sumPlannedItemTargets } from "@/lib/productionPlanItems";
 import { MachineTimePrintTable } from "@/components/production/MachineTimePanel";
@@ -474,6 +474,8 @@ function parseWeightFromSku(code: string, name: string, fallback: number | null)
 }
 
 interface SessionRow {
+  /** Every item of the session, when `production_items` was narrowed to a SKU filter. Timings are measured against these. */
+  all_items?: SessionRow["production_items"];
   id: string; session_date: string; shift: string; line: string;
   leader_id: string | null; leader_name: string | null;
   staff_planned: number | null; staff_actual: number | null;
@@ -1206,13 +1208,22 @@ export default function ShiftHistoryPage() {
   const isPhantom = (s: SessionRow) =>
     s.production_items.length === 0 && !s.leader_name && !s.tickets && !s.staff_planned && !s.staff_actual;
 
+  // The SKU filter narrows the ROWS, not just the shifts: it used to keep every shift
+  // that ran the SKU and then show and count all of that shift's runs, so GELENERGY6
+  // over 15 days read 11,030 produced when the SKU itself made 9,998 — the other gels
+  // packed on the same shifts were summed in. The shift keeps its full item list in
+  // `all_items`, so the gap before a run is still measured from the line's last finish.
   const filtered = useMemo(() => sessions.filter((s) =>
     !isPhantom(s) &&
     (fLine === "__all__" || s.line === fLine) &&
     (fShift === "__all__" || s.shift === fShift) &&
     (fLeader === "__all__" || s.leader_name === fLeader) &&
     (fSku === "__all__" || s.production_items.some((i) => i.sku_id === fSku))
-  ).sort((a, b) => {
+  ).map((s) => fSku === "__all__" ? s : {
+    ...s,
+    all_items: s.production_items,
+    production_items: s.production_items.filter((i) => i.sku_id === fSku),
+  }).sort((a, b) => {
     if (a.session_date !== b.session_date) return a.session_date < b.session_date ? 1 : -1;
     const lr = lineRank(a.line) - lineRank(b.line);
     if (lr !== 0) return lr;
@@ -1312,7 +1323,7 @@ export default function ShiftHistoryPage() {
     for (const s of filtered) {
       const qty = s.production_items.reduce((a, i) => a + Number(i.actual_qty ?? 0), 0);
       const itemPlan = sumPlannedItemTargets(s.production_items);
-      const plan = ragPlanBySession.get(`${s.session_date}|${s.line}|${s.shift}`) ?? itemPlan;
+      const plan = (useRagTarget ? ragPlanBySession.get(`${s.session_date}|${s.line}|${s.shift}`) : undefined) ?? itemPlan;
 
       const d = day.get(s.session_date) ?? { qty: 0, plan: 0, lines: new Set<string>() };
       d.qty += qty; d.plan += plan; d.lines.add(s.line);
@@ -1323,7 +1334,7 @@ export default function ShiftHistoryPage() {
       b.qty += qty; b.plan += plan; b.skus += s.production_items.length;
       b.shifts.add(s.shift);
       const ordered = inRunOrder(s.production_items, s.shift);
-      runTimings(ordered, s.shift).forEach((t, n) => {
+      runTimingsWithin(ordered, s.all_items ?? s.production_items, s.shift).forEach((t, n) => {
         b.runMin += t.runMin ?? 0;
         if (t.sinceMin != null && t.sinceMin > 0) b.idleMin += t.sinceMin;
         if (t.sinceMin != null && t.sinceMin < 0) b.overlaps += 1;
@@ -1340,7 +1351,7 @@ export default function ShiftHistoryPage() {
       bay.set(k, b);
     }
     return { day, bay, clock };
-  }, [filtered, ragPlanBySession]);
+  }, [filtered, ragPlanBySession, useRagTarget]);
 
   /**
    * O relógio da MÁQUINA para a pesquisa — total, paragens planeadas, disponível, a
@@ -1785,7 +1796,7 @@ export default function ShiftHistoryPage() {
                           const items = s.production_items.length === 0
                             ? [{ id: `${s.id}-empty`, sku_id: "", target_qty: 0, planned_qty: 0, actual_qty: 0, notes: null, blender_ref: null, batch_code: null, tickets_unit: null as "tubs" | "bags" | null }]
                             : inRunOrder(s.production_items, s.shift);
-                          const timings = runTimings(items, s.shift);
+                          const timings = runTimingsWithin(items, s.all_items ?? s.production_items, s.shift);
                           // A data-linha do dia.
                           //
                           // A folha vem ordenada por dia e, dentro do dia, por linha —
@@ -2136,7 +2147,7 @@ export default function ShiftHistoryPage() {
                     const items = s.production_items.length === 0
                       ? [{ id: `${s.id}-empty`, sku_id: "", target_qty: 0, planned_qty: 0, actual_qty: 0, notes: null, blender_ref: null, batch_code: null, tickets_unit: null as "tubs" | "bags" | null }]
                       : inRunOrder(s.production_items, s.shift);
-                    const timings = runTimings(items, s.shift);
+                    const timings = runTimingsWithin(items, s.all_items ?? s.production_items, s.shift);
                     return items.map((i, idx) => {
                       const sku = skuMap.get(i.sku_id);
                       const code = sku?.code ?? "";
