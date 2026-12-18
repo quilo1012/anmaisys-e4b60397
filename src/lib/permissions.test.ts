@@ -42,12 +42,13 @@ const EXPECTED: Record<Action, Role[]> = {
   "users.view": ["admin", "manager"],
   "users.manage": ["admin", "manager"],
   "employees.link_login": ["admin", "manager"],
-  "audit.view": ["admin", "manager"],
+  // Admin Premium only (18/12/2026): no role holds these; the owner session does.
+  "audit.view": [],
   "reports.analytics": ["admin", "manager", "production_office_admin"],
-  "system.clear": ["admin"],
-  "system.settings": ["admin"],
+  "system.clear": [],
+  "system.settings": [],
   "system.hub": ["admin"],
-  "system.diagnostics": ["admin"],
+  "system.diagnostics": [],
   "system.shiftpasswords": ["admin"],
   "production.view": ["admin", "manager", "maintenance_manager", "engineer", "operator", "production_office_admin"],
   "production.manage": ["admin", "manager", "maintenance_manager", "operator", "production_office_admin"],
@@ -118,7 +119,7 @@ const EXPECTED: Record<Action, Role[]> = {
   "dashboard.maintenance": ["admin", "manager", "maintenance_manager", "production_office_admin"],
   "reliability.view": ["admin", "manager", "maintenance_manager", "production_office_admin"],
   "suppliers.view": ["admin", "manager", "maintenance_manager", "production_office_admin"],
-  "permissions.manage": ["admin"],
+  "permissions.manage": [],
 };
 
 describe("permissions.can — full role × action matrix", () => {
@@ -155,7 +156,7 @@ describe("permissions.canAny", () => {
 
 describe("permissions.canAll", () => {
   it("returns true when every action is allowed", () => {
-    expect(canAll("admin", ["wo.delete", "wo.force", "system.clear"])).toBe(true);
+    expect(canAll("admin", ["wo.delete", "wo.force", "system.shiftpasswords"])).toBe(true);
   });
   it("returns false when at least one action is denied", () => {
     expect(canAll("manager", ["wo.delete", "wo.view"])).toBe(false);

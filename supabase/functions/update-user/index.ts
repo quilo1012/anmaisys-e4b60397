@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
 import { isProtectedRole, protectedRolesMessage } from "../_shared/managerLimits.ts";
+import { needsPremium, PREMIUM_ONLY_MESSAGE } from "../_shared/premiumAdmin.ts";
 
 const MAX_BODY_BYTES = 8 * 1024;
 const REQ_TIMEOUT_MS = 15_000;
@@ -128,6 +129,12 @@ Deno.serve(async (req) => {
 
     if (isManager && !isAdmin && isProtectedRole(targetRole)) {
       throw new Error(protectedRolesMessage("modify"));
+    }
+
+    // Admin Premium: another admin's account, or making someone an admin.
+    if (needsPremium({ callerId, targetId: userId, targetRole, newRole: role })) {
+      const { data: callerIsPremium } = await supabaseAdmin.rpc("is_owner", { _uid: callerId });
+      if (!callerIsPremium) return jsonResponse({ error: PREMIUM_ONLY_MESSAGE }, 403);
     }
 
     if (isManager && !isAdmin && role && role !== "engineer" && role !== "co_engineer" && role !== "operator" && role !== "employee") {

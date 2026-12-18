@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "https://esm.sh/zod@3.23.8";
 import * as bcrypt from "https://esm.sh/bcryptjs@2.4.3";
+import { needsPremium, PREMIUM_ONLY_MESSAGE } from "../_shared/premiumAdmin.ts";
 
 const MAX_BODY_BYTES = 8 * 1024; // 8 KB is plenty for the JSON payload
 const REQ_TIMEOUT_MS = 15_000;
@@ -96,6 +97,12 @@ Deno.serve(async (req) => {
     // Only admins can create elevated/read-only staff roles
     if ((role === "admin" || role === "manager" || role === "supervisor" || role === "quality_supervisor" || role === "maintenance_manager" || role === "planner" || role === "viewer" || role === "production_office_admin") && !isAdmin) {
       return jsonResponse({ error: "Only admins can assign Admin, Manager, Supervisor, Quality Supervisor, Maintenance Manager, Planner, Viewer or Production Office Admin roles" }, 403);
+    }
+
+    // Admin Premium: only it may create an admin account.
+    if (needsPremium({ callerId, targetId: null, targetRole: null, newRole: role })) {
+      const { data: callerIsPremium } = await supabaseAdmin.rpc("is_owner", { _uid: callerId });
+      if (!callerIsPremium) return jsonResponse({ error: PREMIUM_ONLY_MESSAGE }, 403);
     }
 
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({

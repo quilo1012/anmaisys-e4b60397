@@ -25,8 +25,9 @@ Deno.serve(async (req) => {
     const { data: { user }, error: userError } = await userClient.auth.getUser();
     if (userError || !user) throw new Error("Unauthorized");
 
-    const { data: roleData } = await userClient.rpc("has_role", { _user_id: user.id, _role: "admin" });
-    if (!roleData) throw new Error("Admin role required");
+    // Admin Premium only (20261218220000_admin_premium_is_the_owner.sql).
+    const { data: isPremium } = await userClient.rpc("is_owner", { _uid: user.id });
+    if (!isPremium) throw new Error("Admin Premium required");
 
     // Use service role to delete everything
     const adminClient = createClient(supabaseUrl, serviceRoleKey);

@@ -21,7 +21,10 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { useRole } from "@/hooks/useRole";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import {
+  PREMIUM_ONLY_ACTIONS,
+  PREMIUM_ADMIN_TITLE,
   roleHolds,
   roleMayHold,
   defaultCan,
@@ -71,7 +74,10 @@ function errorMessage(e: unknown, fallback: string): string {
 
 export default function PermissionsMatrixPage() {
   const { role } = useRole();
-  const isAdmin = role === "admin";
+  // Only Admin Premium (the owner account) writes the matrix since 18/12/2026; the
+  // database refuses anybody else (20261218220000_admin_premium_is_the_owner.sql).
+  const { isOwner } = useAuth();
+  const isAdmin = role === "admin" && isOwner;
 
   const [draft, setDraft] = useState<Record<string, boolean>>({});
   const [dirty, setDirty] = useState<Set<string>>(new Set());
@@ -486,6 +492,11 @@ export default function PermissionsMatrixPage() {
                             <td className="sticky left-0 z-10 min-w-[140px] sm:min-w-[260px] bg-inherit p-2">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-medium">{ACTION_LABELS[a] ?? a.split(".").slice(1).join(".")}</span>
+                                {PREMIUM_ONLY_ACTIONS.includes(a) && (
+                                  <span className="rounded border border-amber-500 bg-amber-500/10 px-1 text-2xs font-semibold text-amber-700 dark:text-amber-300">
+                                    {PREMIUM_ADMIN_TITLE} only
+                                  </span>
+                                )}
                                 {ACTION_DESCRIPTIONS[a] && (
                                   <TooltipProvider delayDuration={150}>
                                     <Tooltip>
@@ -549,7 +560,7 @@ export default function PermissionsMatrixPage() {
                                       // either side (EMPLOYEE_CEILING / has_action), so it is not
                                       // offered — a toggle that saves and does nothing is worse.
                                       disabled={!isAdmin || !roleMayHold(r, a)}
-                                      title={roleMayHold(r, a) ? undefined : "Employees can only see their own records. This cannot be granted to them."}
+                                      title={roleMayHold(r, a) ? undefined : PREMIUM_ONLY_ACTIONS.includes(a) ? `Only the ${PREMIUM_ADMIN_TITLE} account holds this. It cannot be granted to a role.` : "Employees can only see their own records. This cannot be granted to them."}
                                       // Every cell in an 8-role by ~100-action grid used to
                                       // announce the identical "allowed — toggle", so a screen
                                       // reader could not tell which cell was about to change —

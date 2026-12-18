@@ -371,7 +371,6 @@ const NO_MENU_ROW: Partial<Record<Action, string>> = {
   "leaders.view": "NO SCREEN — no route of its own; leaders are managed from the hub.",
   "notifications.view": "REACHED FROM ANOTHER SCREEN — the bell in the header, not a row.",
   "users.view": "IN THE HUB — Roles & Permissions, SystemHubPage.",
-  "audit.view": "IN THE HUB — Audit Logs, SystemHubPage.",
   "intouch.view": "IN THE HUB — the three iTouching screens, SystemHubPage.",
   "workforce.view": "OFF THE MENU — seventeen people have no shift pattern, so the board would read as a rota when it is still an import. Reason recorded on the Headcount item.",
   "controlcenter.view": "OFF THE MENU — not being opened; route untouched.",

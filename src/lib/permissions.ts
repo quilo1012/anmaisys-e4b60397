@@ -203,17 +203,18 @@ const MATRIX: Record<Action, Role[]> = {
   // accounts: it decides whose overtime and attendance a login sees. The database
   // checks the same list (20261012170000_a_supervisor_links_a_login_to_its_person.sql).
   "employees.link_login": ["admin", "manager"],
-  "audit.view": ["admin", "manager"],
+  // Admin Premium only (18/12/2026): see PREMIUM_ONLY_ACTIONS.
+  "audit.view": [],
 
   "reports.analytics": ["admin", "manager", "production_office_admin"],
 
-  "system.clear": ["admin"],
-  "system.settings": ["admin"],
+  "system.clear": [],
+  "system.settings": [],
   // The System hub gathers the audit trail, the integration settings and the
   // diagnostics behind one door. Admin only, by decision: a manager keeps the Users
   // screen (users.manage) and nothing else that lives in there.
   "system.hub": ["admin"],
-  "system.diagnostics": ["admin"],
+  "system.diagnostics": [],
   "system.shiftpasswords": ["admin"],
 
   "production.view": [...ALL, "production_office_admin"],
@@ -368,7 +369,8 @@ const MATRIX: Record<Action, Role[]> = {
   "reliability.view": ["admin", "manager", "maintenance_manager", "production_office_admin"],
   "suppliers.view": ["admin", "manager", "maintenance_manager", "production_office_admin"],
 
-  "permissions.manage": ["admin"],
+  // Admin Premium only (18/12/2026): see PREMIUM_ONLY_ACTIONS.
+  "permissions.manage": [],
 };
 
 
@@ -485,8 +487,32 @@ export function roleHolds(role: Role, action: Action): boolean {
  */
 export const EMPLOYEE_CEILING: readonly Action[] = ["overtime.respond", "attendance.view_own", "chat.dm", "meetings.view", "announcements.view"];
 
+/**
+ * Admin Premium (owner's decision, 18/12/2026).
+ *
+ * Admin Premium is an `admin` account that is also in `public.app_owner` (the owner
+ * session in `can()`), not a role of its own: the database asks for 'admin' in ~320
+ * places, and a new enum value would have locked the account out of all of them.
+ *
+ * These actions belong to Admin Premium and to no role, whatever the Permissions screen
+ * says: a grant does nothing, as with the employee ceiling. `has_action` carries the same
+ * list in SQL (20261218220000_admin_premium_is_the_owner.sql), and only Admin Premium may
+ * create, change or delete another admin (supabase/functions/_shared/premiumAdmin.ts).
+ */
+export const PREMIUM_ONLY_ACTIONS: readonly Action[] = [
+  "permissions.manage",
+  "audit.view",
+  "system.clear",
+  "system.settings",
+  "system.diagnostics",
+];
+
+/** What the owner account is called on screen. */
+export const PREMIUM_ADMIN_TITLE = "Admin Premium";
+
 /** Whether a grant of this action to this role could take effect at all. */
 export function roleMayHold(role: Role, action: Action): boolean {
+  if (PREMIUM_ONLY_ACTIONS.includes(action)) return false;
   return role !== "employee" || EMPLOYEE_CEILING.includes(action);
 }
 
