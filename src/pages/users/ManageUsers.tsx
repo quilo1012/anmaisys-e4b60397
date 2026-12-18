@@ -30,7 +30,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { logAuditEvent } from "@/hooks/useAuditLogs";
 import { checkPasswordSecurity, checkPasswordStrength, describePasswordError, generateStrongPassword } from "@/lib/passwordPolicy";
 import type { Database } from "@/integrations/supabase/types";
-import { can, isPermissionOverridden, ALL_ACTIONS, ACTIVE_ROLES } from "@/lib/permissions";
+import { can, isPermissionOverridden, ALL_ACTIONS, ACTIVE_ROLES, PREMIUM_ADMIN_TITLE } from "@/lib/permissions";
 import { Link } from "react-router-dom";
 
 
@@ -234,13 +234,27 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
   const [shift, setShift] = useState<string>("none");
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
-  const { user: currentUser, role: currentRole } = useAuth();
+  const { user: currentUser, role: currentRole, isOwner } = useAuth();
+  // Admin Premium = an admin account listed in app_owner (20261218220000). Everybody
+  // signed in may read app_owner, so the list can label the premium accounts.
+  const [premiumIds, setPremiumIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    supabase.from("app_owner").select("user_id").then(({ data }) => {
+      setPremiumIds(new Set((data ?? []).map((r: { user_id: string }) => r.user_id)));
+    });
+  }, []);
+  /** Only Admin Premium may change or delete ANOTHER admin (supabase/functions/_shared/premiumAdmin.ts). */
+  const premiumBlockedTarget = (u: Profile) => !isOwner && u.role === "admin" && u.id !== currentUser?.id;
+  /** Only Admin Premium may make someone an admin, so the option is not offered to anyone else. */
+  const premiumRoleFilter = (options: AppRole[], keepAdmin = false) =>
+    isOwner || keepAdmin ? options : options.filter((r) => r !== "admin");
   const offerable = (list: AppRole[]) => list.filter((r) => !rolesRejectedByDb.includes(r));
-  const createRoleOptions = offerable(currentRole === "admin" ? adminRoleOptions : managerCreateRoleOptions);
-  const editRoleOptions = offerable(currentRole === "admin" ? adminRoleOptions : managerEditRoleOptions);
+  const createRoleOptions = premiumRoleFilter(offerable(currentRole === "admin" ? adminRoleOptions : managerCreateRoleOptions));
 
   // Edit user state
   const [editUser, setEditUser] = useState<Profile | null>(null);
+  // An admin editing their own account keeps "admin" in the list, so saving does not demote them.
+  const editRoleOptions = premiumRoleFilter(offerable(currentRole === "admin" ? adminRoleOptions : managerEditRoleOptions), editUser?.role === "admin");
   const [editName, setEditName] = useState("");
   const [editRole, setEditRole] = useState<AppRole>("operator");
   const [editActive, setEditActive] = useState(true);
@@ -750,7 +764,7 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
   /** The delete control for one login, or nothing where this person may not delete it. */
   const renderDeleteButton = (user: Profile) => {
     const isCurrentUser = user.id === currentUser?.id;
-    const managerBlockedTarget = currentRole !== "admin" && !!user.role && protectedStaffRoles.includes(user.role);
+    const managerBlockedTarget = (currentRole !== "admin" && !!user.role && protectedStaffRoles.includes(user.role)) || premiumBlockedTarget(user);
     if (isCurrentUser || managerBlockedTarget) return null;
     return (
       <AlertDialog>
@@ -809,7 +823,8 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
                   const RoleIcon = user.role ? roleIcons[user.role] : Shield;
                   const badgeRef = badgeRefFromEmail(user.email);
                   const isCurrentUser = user.id === currentUser?.id;
-                  const managerBlockedTarget = currentRole !== "admin" && !!user.role && protectedStaffRoles.includes(user.role);
+                  const managerBlockedTarget = (currentRole !== "admin" && !!user.role && protectedStaffRoles.includes(user.role)) || premiumBlockedTarget(user);
+                  const isPremium = premiumIds.has(user.id);
                   return (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">{user.name}</TableCell>
@@ -826,8 +841,8 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <RoleIcon className="h-4 w-4" />
-                          <Badge variant="outline" className={roleBadgeClass(user.role)}>
-                            {user.role ? roleLabels[user.role] : "No role"}
+                          <Badge variant="outline" className={isPremium ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300" : roleBadgeClass(user.role)}>
+                            {isPremium ? PREMIUM_ADMIN_TITLE : user.role ? roleLabels[user.role] : "No role"}
                           </Badge>
                         </div>
                       </TableCell>
@@ -929,7 +944,7 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
             const rowExtras = (login: EmployeeLogin) => {
               const u = users.find((x) => x.id === login.id);
               if (!u) return null;
-              const blocked = currentRole !== "admin" && !!u.role && protectedStaffRoles.includes(u.role);
+              const blocked = (currentRole !== "admin" && !!u.role && protectedStaffRoles.includes(u.role)) || premiumBlockedTarget(u);
               return (
                 <>
                   {!u.role && !blocked && (
@@ -952,7 +967,7 @@ export default function ManageUsers({ only }: { only?: "engineers" } = {}) {
                 accountSection={(userId, leave) => {
                   const recordLogin = userId ? users.find((x) => x.id === userId) ?? null : null;
                   if (!recordLogin) return <p className="text-xs text-muted-foreground">No app sign-in is linked to this record.</p>;
-                  const mayManage = currentRole === "admin" || !(recordLogin.role && protectedStaffRoles.includes(recordLogin.role));
+                  const mayManage = (currentRole === "admin" || !(recordLogin.role && protectedStaffRoles.includes(recordLogin.role))) && !premiumBlockedTarget(recordLogin);
                   const badge = badgeRefFromEmail(recordLogin.email);
                   return (
                     <div className="space-y-2">

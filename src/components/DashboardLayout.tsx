@@ -43,7 +43,7 @@ import appliedLogo from "@/assets/appliedlogo.jpeg";
 import { Button } from "@/components/ui/button";
 import { OnlineEngineersPanel } from "@/components/OnlineEngineersPanel";
 import { NotificationPanel } from "@/components/NotificationPanel";
-import { dashboardPathFor, type Role, can, canForDevice, subscribePermissionOverrides, subscribeMobileHidden, ALL_ROLES, ALL_ACTIONS, isPermissionOverridden, roleHolds, roleTitle, type DeviceType, type Action } from "@/lib/permissions";
+import { dashboardPathFor, type Role, can, canForDevice, subscribePermissionOverrides, subscribeMobileHidden, ALL_ROLES, ALL_ACTIONS, isPermissionOverridden, roleHolds, roleTitle, PREMIUM_ADMIN_TITLE, type DeviceType, type Action } from "@/lib/permissions";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
 import { useDeviceType } from "@/hooks/use-device-type";
@@ -890,7 +890,9 @@ function SidebarBrand() {
 }
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
-  const { role, profile, signOut } = useAuth();
+  const { role, profile, signOut, isOwner } = useAuth();
+  // Admin Premium is an admin account in app_owner (20261218220000), so it is named here.
+  const roleName = role ? (role === "admin" && isOwner ? PREMIUM_ADMIN_TITLE : roleTitle[role]) : "";
   const { dark, toggle: toggleDark } = useDarkMode();
   const location = useLocation();
   const navigate = useNavigate();
@@ -1084,7 +1086,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                     {profile?.name}
                   </div>
                   <div className="truncate text-2xs uppercase tracking-wider text-sidebar-foreground/50">
-                    {role ? roleTitle[role] : ""}
+                    {roleName}
                   </div>
                 </div>
               </div>
@@ -1134,7 +1136,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 showAudio={effectiveRole === "engineer" || effectiveRole === "admin"}
                 profileName={profile?.name}
                 onEditPhoto={() => setPhotoOpen(true)}
-                roleLabel={role ? roleTitle[role] : ""}
+                roleLabel={roleName}
                 dark={dark}
                 onToggleDark={toggleDark}
                 onSignOut={requestSignOut}
@@ -1189,9 +1191,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 {role && (
                   <span
                     className={`hidden sm:inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide ${roleBadgeClass[role] ?? "bg-muted text-muted-foreground"}`}
-                    aria-label={`Current role: ${roleTitle[role]}`}
+                    aria-label={`Current role: ${roleName}`}
                   >
-                    {roleTitle[role]}
+                    {roleName}
                   </span>
                 )}
                 <LiveClock />

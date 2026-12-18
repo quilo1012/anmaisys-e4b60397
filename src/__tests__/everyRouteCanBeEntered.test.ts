@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ACTIVE_ROLES, ALL_ACTIONS, defaultCan, roleDashMap, type Action, type Role } from "@/lib/permissions";
+import { ACTIVE_ROLES, ALL_ACTIONS, defaultCan, roleDashMap, PREMIUM_ONLY_ACTIONS, type Action, type Role } from "@/lib/permissions";
 
 /**
  * A route used to say who may enter twice: an `allowedRoles` list AND a `requiredAction`.
@@ -82,7 +82,10 @@ describe("every protected route", () => {
 
   it("can be entered by somebody who still has an account", () => {
     // A screen whose gate no live profile holds is dead to everyone but the owner.
+    // The premium-only screens are that on purpose: Admin Premium is the owner account
+    // (18/12/2026), so they are left out.
     const inalcancaveis = todas
+      .filter((r) => !(r.action && PREMIUM_ONLY_ACTIONS.includes(r.action as Action)))
       .filter((r) =>
         r.action
           ? !ACTIVE_ROLES.some((papel) => defaultCan(papel, r.action as Action))
