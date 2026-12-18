@@ -16,6 +16,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
+import { imageAsDataUrl } from "@/lib/brandedQr";
+import wordmarkUrl from "@/assets/applied-nutrition-white.png";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -189,11 +191,17 @@ export default function BreaksPage() {
 
   const printBadges = (rows: { name: string; dept: string | null; fob_number: string }[]) => {
     if (rows.length === 0) { toast.error("No codes to print"); return; }
+    // Opened inside the click, before anything is awaited, or the browser blocks it.
     const w = window.open("", "_blank", "width=900,height=1000");
     if (!w) { toast.error("Allow pop-ups to print the badges"); return; }
-    writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })));
-    w.focus();
-    w.print();
+    void (async () => {
+      // The print window is blank: the brand images go in as data, loaded before printing.
+      const [mark, wordmark] = await Promise.all([imageAsDataUrl("/android-chrome-192x192.png"), imageAsDataUrl(wordmarkUrl)]);
+      writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })), { mark, wordmark });
+      await Promise.all(Array.from(w.document.images, (img) => (img.complete ? null : new Promise((ok) => { img.onload = ok; img.onerror = ok; }))));
+      w.focus();
+      w.print();
+    })();
   };
 
   const failed = punches.error || employees.error || fobs.error;
