@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
+import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { codeFromScan } from "@/lib/badgeSheet";
+import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
+import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
 import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
 
 /**
@@ -25,6 +28,8 @@ import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, s
 type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number };
 type Screen =
   | { kind: "idle" }
+  | { kind: "keypad" }
+  | { kind: "camera" }
   | { kind: "busy"; fob: string }
   | { kind: "who"; fob: string; who: Who }
   | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number }
@@ -79,19 +84,28 @@ export default function BreakKioskPage() {
   // Back to the start on its own: a name left on screen is somebody else's punch waiting.
   useEffect(() => {
     if (screen.kind === "idle" || screen.kind === "busy") return;
+    // The keypad and the camera wait longer: someone is typing or holding a badge up.
+    if (screen.kind === "keypad" || screen.kind === "camera") {
+      const t = window.setTimeout(() => setScreen({ kind: "idle" }), 60_000);
+      return () => window.clearTimeout(t);
+    }
     const t = window.setTimeout(() => setScreen({ kind: "idle" }), screen.kind === "who" ? PERSON_TIMEOUT_MS : MESSAGE_TIMEOUT_MS);
     return () => window.clearTimeout(t);
   }, [screen]);
 
+  // How the code arrived — the FOB reader, the camera or the keypad — goes on the punch,
+  // so a supervisor can see when somebody keeps typing a number instead of passing a FOB.
+  const via = useRef<"fob" | "qr" | "keypad">("fob");
   const punch = useCallback(async (fob: string, who: Who, kind: PunchKind) => {
     setScreen({ kind: "busy", fob });
-    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}` });
+    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` });
     if (error) { setScreen({ kind: "error", message: error.message }); return; }
     const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number };
     setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min });
   }, [station]);
 
-  const lookUp = useCallback(async (fob: string) => {
+  const lookUp = useCallback(async (raw: string) => {
+    const fob = codeFromScan(raw);
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
     if (error) { setScreen({ kind: "error", message: error.message }); return; }
@@ -128,10 +142,11 @@ export default function BreakKioskPage() {
       if (e.key === "Enter") {
         const fob = buffer.current.trim();
         buffer.current = "";
-        if (fob.length >= 4 && screenRef.current.kind !== "busy") { e.preventDefault(); void lookUp(fob); }
+        const k = screenRef.current.kind;
+        if (fob.length >= 4 && k !== "busy" && k !== "keypad") { e.preventDefault(); via.current = "fob"; void lookUp(fob); }
         return;
       }
-      if (e.key.length === 1 && /[0-9A-Za-z]/.test(e.key)) buffer.current += e.key;
+      if (e.key.length === 1 && /[0-9A-Za-z:]/.test(e.key)) buffer.current += e.key;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -164,8 +179,19 @@ export default function BreakKioskPage() {
                 : station === "break_end" ? "Pass your FOB on the reader as you come back in. Your break ends now."
                 : "Hold your evacuation FOB on the reader to clock in, take a break or clock out."}
             </p>
+            <div className="mt-2 grid w-full max-w-xl gap-4 sm:grid-cols-2">
+              <Button type="button" variant="outline" className="h-28 rounded-2xl text-2xl font-bold" onClick={() => setScreen({ kind: "camera" })}>
+                <QrCode className="mr-3 h-9 w-9" /> Scan QR code
+              </Button>
+              <Button type="button" variant="outline" className="h-28 rounded-2xl text-2xl font-bold" onClick={() => setScreen({ kind: "keypad" })}>
+                <Keyboard className="mr-3 h-9 w-9" /> Type code
+              </Button>
+            </div>
           </div>
         )}
+
+        {screen.kind === "keypad" && <KioskKeypad onSubmit={(c) => { via.current = "keypad"; void lookUp(c); }} onCancel={() => setScreen({ kind: "idle" })} />}
+        {screen.kind === "camera" && <KioskQrScanner onRead={(t) => { via.current = "qr"; void lookUp(t); }} onCancel={() => setScreen({ kind: "idle" })} />}
 
         {screen.kind === "busy" && <Loader2 className="h-20 w-20 animate-spin text-primary" aria-label="Working" />}
 
