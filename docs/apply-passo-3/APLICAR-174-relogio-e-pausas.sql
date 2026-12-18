@@ -4,6 +4,7 @@
 -- Supabase. Não é o SQL editor do Lovable: esse é a base antiga.
 -- Cria employee_fobs, time_punches e punch_settings, e as funções do quiosque.
 -- Não lê nem escreve daily_allocations nem attendance_days.
+-- Estações: recepção = início do break, produção = fim do break (sem botões).
 -- Depois, correr VERIFY-174-relogio-e-pausas.sql.
 
 -- ================================================================
@@ -139,35 +140,34 @@ create policy punch_settings_manage on public.punch_settings
 -- ---------------------------------------------------------------------------
 -- 4. Where somebody stands
 -- ---------------------------------------------------------------------------
--- From their last punch. A clock-in with no clock-out after 16 hours is a forgotten
--- clock-out, not a shift still running: the next scan starts a new day instead of
--- refusing to let them in.
+-- Only the last 16 hours count, and only what came after the last clock-out: a punch
+-- older than that is a forgotten clock-out or a forgotten break, not one still running.
+--
+-- A break does not need a kiosk clock-in. The shift's own clock-in is usually TimeMoto
+-- (the fingerprint at the door), and the break stations — the reception (start) and the
+-- production floor (end) — must work for people who never clock in at a kiosk.
+--   'break' — the last break punch is a break_start;
+--   'in'    — a kiosk clock-in, and not on a break;
+--   'off'   — neither.
 create or replace function public.punch_state(p_employee uuid)
 returns table (state text, since timestamptz)
 language sql stable security definer set search_path = public
 as $$
-  with last as (
-    select kind, punched_at from public.time_punches
-    where employee_id = p_employee
-    order by punched_at desc, id desc limit 1
-  ), shift_start as (
-    select max(punched_at) as started from public.time_punches
-    where employee_id = p_employee and kind = 'clock_in'
+  with recent as (
+    select id, kind, punched_at from public.time_punches
+    where employee_id = p_employee and punched_at > now() - interval '16 hours'
+  ), cur as (
+    select * from recent
+    where punched_at > coalesce((select max(punched_at) from recent where kind = 'clock_out'), '-infinity'::timestamptz)
   )
   select
-    case
-      when l.kind is null or l.kind = 'clock_out' then 'off'
-      when s.started is null or s.started < now() - interval '16 hours' then 'off'
-      when l.kind = 'break_start' then 'break'
-      else 'in'
-    end,
-    case
-      when l.kind is null or l.kind = 'clock_out' or s.started is null or s.started < now() - interval '16 hours' then null
-      else l.punched_at
-    end
+    case when lb.kind = 'break_start' then 'break' when ci.t is not null then 'in' else 'off' end,
+    case when lb.kind = 'break_start' then lb.punched_at when ci.t is not null then lp.punched_at end
   from (select 1) one
-  left join last l on true
-  left join shift_start s on true;
+  left join lateral (select kind, punched_at from cur where kind in ('break_start', 'break_end')
+                     order by punched_at desc, id desc limit 1) lb on true
+  left join lateral (select max(punched_at) as t from cur where kind = 'clock_in') ci on true
+  left join lateral (select punched_at from cur order by punched_at desc, id desc limit 1) lp on true;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -226,13 +226,13 @@ begin
   select state into v_state from public.punch_state(v_emp.id);
 
   if (p_kind = 'clock_in'    and v_state <> 'off')
-  or (p_kind = 'break_start' and v_state <> 'in')
+  or (p_kind = 'break_start' and v_state = 'break')
   or (p_kind = 'break_end'   and v_state <> 'break')
   or (p_kind = 'clock_out'   and v_state = 'off') then
     raise exception '%', case
+      when p_kind = 'clock_in'    and v_state = 'break' then 'On a break: end it first'
       when p_kind = 'clock_in'    then 'Already clocked in'
-      when p_kind = 'break_start' and v_state = 'break' then 'Already on a break'
-      when p_kind = 'break_start' then 'Clock in first'
+      when p_kind = 'break_start' then 'Already on a break'
       when p_kind = 'break_end'   then 'Not on a break'
       else 'Not clocked in'
     end using errcode = 'P0001';

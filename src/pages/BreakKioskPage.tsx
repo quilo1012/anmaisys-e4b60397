@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, type PunchKind, type PunchState } from "@/lib/punches";
+import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
 
 /**
  * The break-room tablet (BLOCO 174).
@@ -16,6 +16,10 @@ import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, type PunchKind, 
  * Pass the FOB → the person's name and only the punches the database will accept →
  * tap one → a big confirmation → back to "Pass your FOB". Anything left on screen goes
  * back to the start by itself, so the next person never punches as the last one.
+ *
+ * A fixed station (`?station=break_start` at the reception, `?station=break_end` on the
+ * production floor) has no buttons: the pass of the FOB is the punch. The end of a
+ * break is then only ever recorded on the floor, not from the kitchen.
  */
 
 type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; break_limit_minutes: number };
@@ -58,6 +62,8 @@ function stateLine(who: Who, now: Date): string {
 }
 
 export default function BreakKioskPage() {
+  const [params] = useSearchParams();
+  const station = stationOf(params.get("station"));
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
   const [now, setNow] = useState(() => new Date());
   const buffer = useRef("");
@@ -77,21 +83,39 @@ export default function BreakKioskPage() {
     return () => window.clearTimeout(t);
   }, [screen]);
 
+  const punch = useCallback(async (fob: string, who: Who, kind: PunchKind) => {
+    setScreen({ kind: "busy", fob });
+    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}` });
+    if (error) { setScreen({ kind: "error", message: error.message }); return; }
+    const r = data as unknown as { punched_at: string };
+    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at });
+  }, [station]);
+
   const lookUp = useCallback(async (fob: string) => {
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
     if (error) { setScreen({ kind: "error", message: error.message }); return; }
     if (!data) { setScreen({ kind: "error", message: `FOB ${fob} is not registered. Ask your supervisor to add it.` }); return; }
-    setScreen({ kind: "who", fob, who: data as unknown as Who });
-  }, []);
-
-  const punch = async (fob: string, who: Who, kind: PunchKind) => {
-    setScreen({ kind: "busy", fob });
-    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: "break-kiosk" });
-    if (error) { setScreen({ kind: "error", message: error.message }); return; }
-    const r = data as unknown as { punched_at: string };
-    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at });
-  };
+    const who = data as unknown as Who;
+    // A fixed station punches on the pass, or says why it cannot.
+    if (station === "break_start") {
+      if (who.state === "break") {
+        setScreen({ kind: "error", message: `${who.full_name}: already on a break since ${londonTime(who.since)}. End it on the production floor.` });
+        return;
+      }
+      await punch(fob, who, "break_start");
+      return;
+    }
+    if (station === "break_end") {
+      if (who.state !== "break") {
+        setScreen({ kind: "error", message: `${who.full_name}: not on a break. Start it at the reception.` });
+        return;
+      }
+      await punch(fob, who, "break_end");
+      return;
+    }
+    setScreen({ kind: "who", fob, who });
+  }, [station, punch]);
 
   // The reader is a keyboard: digits fast, then Enter. A pause of more than a second
   // between keys starts a new number, so a stray key never glues onto the next FOB.
@@ -120,15 +144,26 @@ export default function BreakKioskPage() {
           <ArrowLeft className="h-4 w-4" /> Exit kiosk
         </Link>
         <div className="font-figure text-3xl font-bold tabular-nums">{londonTime(now.toISOString())}</div>
-        <div className="text-sm text-muted-foreground">Clock &amp; breaks</div>
+        <div className="text-sm text-muted-foreground">{STATION_LABEL[station]}</div>
       </header>
 
       <main className="flex flex-1 items-center justify-center p-6">
         {screen.kind === "idle" && (
           <div className="flex flex-col items-center gap-6 text-center">
-            <div className="rounded-full bg-primary/10 p-10"><Nfc className="h-24 w-24 text-primary" /></div>
-            <h1 className="text-5xl font-extrabold tracking-tight">Pass your FOB</h1>
-            <p className="max-w-md text-xl text-muted-foreground">Hold your evacuation FOB on the reader to clock in, take a break or clock out.</p>
+            <div className={cn("rounded-full p-10",
+              station === "break_start" ? "bg-amber-500/15" : station === "break_end" ? "bg-sky-600/15" : "bg-primary/10")}>
+              {station === "break_start" ? <Coffee className="h-24 w-24 text-amber-600" />
+                : station === "break_end" ? <Play className="h-24 w-24 text-sky-700" />
+                : <Nfc className="h-24 w-24 text-primary" />}
+            </div>
+            <h1 className="text-5xl font-extrabold tracking-tight">
+              {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
+            </h1>
+            <p className="max-w-md text-xl text-muted-foreground">
+              {station === "break_start" ? "Pass your FOB on the reader as you leave. Your break starts now."
+                : station === "break_end" ? "Pass your FOB on the reader as you come back in. Your break ends now."
+                : "Hold your evacuation FOB on the reader to clock in, take a break or clock out."}
+            </p>
           </div>
         )}
 
@@ -162,7 +197,11 @@ export default function BreakKioskPage() {
             <CheckCircle2 className="h-28 w-28 text-emerald-600" />
             <h1 className="text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
             <p className="text-3xl">{screen.name} · {londonTime(screen.at)}</p>
-            {screen.punch === "break_start" && <p className="text-xl text-muted-foreground">Pass your FOB again when you come back.</p>}
+            {screen.punch === "break_start" && (
+              <p className="text-xl text-muted-foreground">
+                {station === "break_start" ? "Pass your FOB on the production floor when you come back." : "Pass your FOB again when you come back."}
+              </p>
+            )}
           </div>
         )}
 

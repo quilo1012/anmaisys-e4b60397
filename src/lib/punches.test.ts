@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedPunches, fobNorm, personNow, whoIsInNow, type Punch } from "./punches";
+import { allowedPunches, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
 
 const at = (hm: string) => `2026-12-18T${hm}:00Z`;
 const p = (id: string, emp: string, kind: string, hm: string): Punch => ({ id, employee_id: emp, kind, punched_at: at(hm) });
@@ -38,6 +38,26 @@ describe("personNow", () => {
   });
 });
 
+describe("a break without a kiosk clock-in (TimeMoto clocks the shift)", () => {
+  it("is on a break from the reception, and gone from the list once it ends", () => {
+    const list = [p("1", "a", "break_start", "10:00")];
+    expect(personNow(list, new Date(at("10:20")), 30)).toMatchObject({ state: "break", breakMin: 20, clockedInAt: null });
+    expect(personNow([...list, p("2", "a", "break_end", "10:25")], new Date(at("10:30")), 30)).toBeNull();
+  });
+  it("forgets a break nobody ended after 16 hours", () => {
+    expect(personNow([p("1", "a", "break_start", "01:00")], new Date(at("17:01")), 30)).toBeNull();
+  });
+});
+
+describe("stations", () => {
+  it("reads the station from the address, and anything else is the full kiosk", () => {
+    expect(stationOf("break_start")).toBe("break_start");
+    expect(stationOf("break_end")).toBe("break_end");
+    expect(stationOf("x")).toBe("full");
+    expect(stationOf(null)).toBe("full");
+  });
+});
+
 describe("whoIsInNow", () => {
   it("puts whoever is over the limit first", () => {
     const list = [
@@ -51,7 +71,7 @@ describe("whoIsInNow", () => {
 
 describe("the kiosk's buttons and the FOB number", () => {
   it("offers only the punches the database will accept", () => {
-    expect(allowedPunches("off")).toEqual(["clock_in"]);
+    expect(allowedPunches("off")).toEqual(["clock_in", "break_start"]);
     expect(allowedPunches("in")).toEqual(["break_start", "clock_out"]);
     expect(allowedPunches("break")).toEqual(["break_end", "clock_out"]);
   });

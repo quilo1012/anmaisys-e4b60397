@@ -29,12 +29,27 @@ export const PUNCH_LABEL: Record<PunchKind, string> = {
   clock_out: "Clock out",
 };
 
-/** What the kiosk offers somebody, in the order the buttons are drawn. */
+/** What the kiosk offers somebody, in the order the buttons are drawn (the full kiosk). */
 export function allowedPunches(state: PunchState): PunchKind[] {
-  if (state === "off") return ["clock_in"];
+  if (state === "off") return ["clock_in", "break_start"];
   if (state === "in") return ["break_start", "clock_out"];
   return ["break_end", "clock_out"];
 }
+
+/**
+ * A kiosk can be a fixed station: the reception starts breaks, the production floor
+ * ends them. One pass of the FOB is the punch, no button, so nobody ends a break while
+ * still in the kitchen — the end is only ever recorded at the floor.
+ */
+export type Station = "full" | "break_start" | "break_end";
+export function stationOf(param: string | null | undefined): Station {
+  return param === "break_start" || param === "break_end" ? param : "full";
+}
+export const STATION_LABEL: Record<Station, string> = {
+  full: "Clock & breaks",
+  break_start: "Break start · Reception",
+  break_end: "Break end · Production",
+};
 
 export interface PersonNow {
   employee_id: string;
@@ -54,40 +69,45 @@ const ms = (iso: string) => new Date(iso).getTime();
 const byTime = (a: Punch, b: Punch) => ms(a.punched_at) - ms(b.punched_at) || a.id.localeCompare(b.id);
 
 /**
- * Where one person stands, from their punches (any order). `null` when they have no
- * shift open: never punched, clocked out, or a clock-in older than 16 hours.
+ * Where one person stands, from their punches (any order). Only the last 16 hours count,
+ * and only what came after the last clock-out. A break needs no kiosk clock-in: the
+ * shift's clock-in is usually TimeMoto. `null` when they are neither on a break nor
+ * clocked in at a kiosk.
  */
 export function personNow(punches: readonly Punch[], now: Date, breakLimitMin: number): PersonNow | null {
-  if (punches.length === 0) return null;
-  const sorted = [...punches].sort(byTime);
-  const last = sorted[sorted.length - 1];
-  if (last.kind === "clock_out") return null;
-  let startIdx = -1;
-  for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i].kind === "clock_in") { startIdx = i; break; }
-  if (startIdx < 0) return null;
-  const clockIn = sorted[startIdx];
-  if (now.getTime() - ms(clockIn.punched_at) > STALE_SHIFT_MS) return null;
+  const from = now.getTime() - STALE_SHIFT_MS;
+  const recent = [...punches].filter((p) => ms(p.punched_at) > from).sort(byTime);
+  let lastOut = -1;
+  recent.forEach((p, i) => { if (p.kind === "clock_out") lastOut = i; });
+  const cur = recent.slice(lastOut + 1);
+  if (cur.length === 0) return null;
+
+  const clockIns = cur.filter((p) => p.kind === "clock_in");
+  const breakPunches = cur.filter((p) => p.kind === "break_start" || p.kind === "break_end");
+  const lastBreak = breakPunches[breakPunches.length - 1];
+  const onBreak = lastBreak?.kind === "break_start";
+  if (!onBreak && clockIns.length === 0) return null;
 
   let total = 0;
   let breaks = 0;
   let openSince: number | null = null;
-  for (const p of sorted.slice(startIdx + 1)) {
+  for (const p of cur) {
     if (p.kind === "break_start") { openSince = ms(p.punched_at); breaks++; }
     else if (p.kind === "break_end" && openSince !== null) { total += ms(p.punched_at) - openSince; openSince = null; }
   }
-  const breakMs = openSince !== null ? Math.max(0, now.getTime() - openSince) : 0;
+  const breakMs = onBreak && openSince !== null ? Math.max(0, now.getTime() - openSince) : 0;
   total += breakMs;
   const breakMin = Math.floor(breakMs / 60000);
-  const state: PunchState = last.kind === "break_start" ? "break" : "in";
+  const last = cur[cur.length - 1];
   return {
     employee_id: last.employee_id,
-    state,
-    since: last.punched_at,
-    clockedInAt: clockIn.punched_at,
+    state: onBreak ? "break" : "in",
+    since: onBreak ? lastBreak.punched_at : last.punched_at,
+    clockedInAt: clockIns.length ? clockIns[clockIns.length - 1].punched_at : null,
     breakMin,
     breakTotalMin: Math.floor(total / 60000),
     breaks,
-    overLimit: state === "break" && breakMin >= breakLimitMin,
+    overLimit: onBreak && breakMin >= breakLimitMin,
   };
 }
 

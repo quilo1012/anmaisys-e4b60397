@@ -190,7 +190,10 @@ export default function BreaksPage() {
           description="Who is clocked in and on a break now, from the FOB kiosk. A record of its own: it does not change the board or TimeMoto."
           icon={<Timer className="h-5 w-5" />}
           actions={canKiosk ? (
-            <Button asChild variant="outline" size="sm"><Link to="/kiosk/breaks"><MonitorSmartphone className="mr-1 h-4 w-4" /> Open kiosk</Link></Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm"><Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1 h-4 w-4" /> Reception: break start</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1 h-4 w-4" /> Production: break end</Link></Button>
+            </div>
           ) : undefined}
           className="mb-0 border-b pb-3" />
 
@@ -201,7 +204,7 @@ export default function BreaksPage() {
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">Clocked in</p><p className="text-3xl font-bold">{present.length}</p></CardContent></Card>
+          <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">At work (kiosk clock-in)</p><p className="text-3xl font-bold">{present.filter((p) => p.clockedInAt).length}</p></CardContent></Card>
           <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">On a break</p><p className="text-3xl font-bold text-amber-600">{onBreak.length}</p></CardContent></Card>
           <Card className={cn(over.length > 0 && "border-destructive/50 bg-destructive/5")}><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">Over {limit} min</p><p className={cn("text-3xl font-bold", over.length > 0 && "text-destructive")}>{over.length}</p></CardContent></Card>
         </div>
@@ -218,11 +221,11 @@ export default function BreaksPage() {
             <Card>
               <CardContent className="p-0">
                 {loading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-                  : present.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Nobody is clocked in at the kiosk right now.</p>
+                  : present.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Nobody is on a break or clocked in at a kiosk right now.</p>
                   : (
                     <table className="w-full text-sm">
                       <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3">Clocked in</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Breaks this shift</th></tr>
+                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3">Clocked in (kiosk)</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Breaks this shift</th></tr>
                       </thead>
                       <tbody>
                         {present.map((p) => (
