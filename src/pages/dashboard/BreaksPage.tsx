@@ -25,7 +25,8 @@ import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch,
  * and this screen neither reads nor corrects either of those.
  */
 
-type Employee = { id: string; full_name: string; department: string | null };
+type Employee = { id: string; full_name: string; department: string | null; allowance_min: number; shift_hours: number | null; shift_start: string; has_rota: boolean };
+type Settings = { long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number };
 type Fob = { id: string; employee_id: string; fob_number: string; active: boolean; created_at: string };
 
 const WINDOW_HOURS = 20;
@@ -65,9 +66,10 @@ function useBreaksData() {
   const settings = useQuery({
     queryKey: ["punch_settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("punch_settings").select("break_limit_minutes").eq("id", true).maybeSingle();
+      const { data, error } = await supabase.from("punch_settings")
+        .select("long_shift_break_min, short_shift_break_min, long_shift_from_hours").eq("id", true).maybeSingle();
       if (error) throw error;
-      return data?.break_limit_minutes ?? 30;
+      return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10 }) as Settings;
     },
   });
   return { punches, employees, fobs, settings };
@@ -124,9 +126,11 @@ export default function BreaksPage() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
 
-  const limit = settings.data ?? 30;
   const names = useMemo(() => new Map((employees.data ?? []).map((e) => [e.id, e])), [employees.data]);
-  const present = useMemo(() => whoIsInNow(punches.data ?? [], now, limit), [punches.data, now, limit]);
+  const present = useMemo(() => whoIsInNow(punches.data ?? [], now, (id) => {
+    const e = names.get(id);
+    return { allowanceMin: e?.allowance_min ?? 60, shiftStart: e?.shift_start ?? null };
+  }), [punches.data, now, names]);
   const onBreak = present.filter((p) => p.state === "break");
   const over = present.filter((p) => p.overLimit);
 
@@ -164,16 +168,21 @@ export default function BreaksPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const [limitDraft, setLimitDraft] = useState<string>("");
-  useEffect(() => { setLimitDraft(String(limit)); }, [limit]);
+  const [draft, setDraft] = useState({ long: "", short: "", from: "" });
+  useEffect(() => {
+    if (settings.data) setDraft({ long: String(settings.data.long_shift_break_min), short: String(settings.data.short_shift_break_min), from: String(settings.data.long_shift_from_hours) });
+  }, [settings.data]);
   const saveLimit = useMutation({
     mutationFn: async () => {
-      const n = Number(limitDraft);
-      if (!Number.isInteger(n) || n < 1 || n > 240) throw new Error("Use a whole number of minutes, 1 to 240");
-      const { error } = await supabase.from("punch_settings").update({ break_limit_minutes: n, updated_at: new Date().toISOString() }).eq("id", true);
+      const long = Number(draft.long), short = Number(draft.short), from = Number(draft.from);
+      if (![long, short].every((n) => Number.isInteger(n) && n >= 1 && n <= 240)) throw new Error("Break minutes must be whole numbers, 1 to 240");
+      if (!(from >= 1 && from <= 24)) throw new Error("A long shift starts from 1 to 24 hours");
+      const { error } = await supabase.from("punch_settings").update({
+        long_shift_break_min: long, short_shift_break_min: short, long_shift_from_hours: from, updated_at: new Date().toISOString(),
+      }).eq("id", true);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("Break limit saved"); qc.invalidateQueries({ queryKey: ["punch_settings"] }); },
+    onSuccess: () => { toast.success("Break allowance saved"); qc.invalidateQueries({ queryKey: ["punch_settings"] }); qc.invalidateQueries({ queryKey: ["breaks_people"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -206,7 +215,7 @@ export default function BreaksPage() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">At work (kiosk clock-in)</p><p className="text-3xl font-bold">{present.filter((p) => p.clockedInAt).length}</p></CardContent></Card>
           <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">On a break</p><p className="text-3xl font-bold text-amber-600">{onBreak.length}</p></CardContent></Card>
-          <Card className={cn(over.length > 0 && "border-destructive/50 bg-destructive/5")}><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">Over {limit} min</p><p className={cn("text-3xl font-bold", over.length > 0 && "text-destructive")}>{over.length}</p></CardContent></Card>
+          <Card className={cn(over.length > 0 && "border-destructive/50 bg-destructive/5")}><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">Over their break allowance</p><p className={cn("text-3xl font-bold", over.length > 0 && "text-destructive")}>{over.length}</p></CardContent></Card>
         </div>
 
         <Tabs defaultValue="now">
@@ -214,7 +223,7 @@ export default function BreaksPage() {
             <TabsTrigger value="now">Now</TabsTrigger>
             <TabsTrigger value="punches">Punches</TabsTrigger>
             <TabsTrigger value="fobs">FOBs ({fobRows.length})</TabsTrigger>
-            {canManage && <TabsTrigger value="settings">Break limit</TabsTrigger>}
+            {canManage && <TabsTrigger value="settings">Break allowance</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="now">
@@ -225,7 +234,7 @@ export default function BreaksPage() {
                   : (
                     <table className="w-full text-sm">
                       <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3">Clocked in (kiosk)</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Breaks this shift</th></tr>
+                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Used / allowed this shift</th><th className="p-3 text-right">Left</th></tr>
                       </thead>
                       <tbody>
                         {present.map((p) => (
@@ -236,9 +245,14 @@ export default function BreaksPage() {
                                 ? <Badge className={cn("gap-1", p.overLimit ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black hover:bg-amber-500")}><Coffee className="h-3 w-3" /> On break since {londonTime(p.since)}</Badge>
                                 : <Badge variant="outline" className="border-emerald-600/40 text-emerald-700">Working</Badge>}
                             </td>
-                            <td className="p-3 tabular-nums">{londonTime(p.clockedInAt)}</td>
-                            <td className={cn("p-3 text-right tabular-nums", p.overLimit && "font-bold text-destructive")}>{p.state === "break" ? minutesLabel(p.breakMin) : "—"}</td>
-                            <td className="p-3 text-right tabular-nums">{p.breaks} · {minutesLabel(p.breakTotalMin)}</td>
+                            <td className="p-3 text-right tabular-nums">{p.state === "break" ? minutesLabel(p.breakMin) : "—"}</td>
+                            <td className="p-3 text-right tabular-nums">
+                              {minutesLabel(p.breakTotalMin)} / {minutesLabel(p.allowanceMin)}
+                              <div className="text-xs text-muted-foreground">{p.breaks} break{p.breaks === 1 ? "" : "s"}{names.get(p.employee_id)?.has_rota === false ? " · no rota, 1h assumed" : ""}</div>
+                            </td>
+                            <td className={cn("p-3 text-right tabular-nums", p.overLimit ? "font-bold text-destructive" : p.remainingMin <= 10 ? "text-amber-600" : "")}>
+                              {p.overLimit ? `over ${minutesLabel(-p.remainingMin)}` : minutesLabel(p.remainingMin)}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -325,15 +339,28 @@ export default function BreaksPage() {
 
           {canManage && (
             <TabsContent value="settings">
-              <Card className="max-w-md">
-                <CardHeader className="pb-2"><CardTitle className="text-base">Break limit</CardTitle></CardHeader>
+              <Card className="max-w-lg">
+                <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance per shift</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
-                  <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); saveLimit.mutate(); }}>
-                    <Input type="number" min={1} max={240} value={limitDraft} onChange={(e) => setLimitDraft(e.target.value)} className="w-28" aria-label="Break limit in minutes" />
-                    <span className="text-sm">minutes</span>
+                  <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); saveLimit.mutate(); }}>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">Long shift (12 h)</span>
+                      <Input type="number" min={1} max={240} value={draft.long} onChange={(e) => setDraft({ ...draft, long: e.target.value })} className="w-24" aria-label="Long shift break minutes" /> minutes in total
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">Short shift (8 h)</span>
+                      <Input type="number" min={1} max={240} value={draft.short} onChange={(e) => setDraft({ ...draft, short: e.target.value })} className="w-24" aria-label="Short shift break minutes" /> minutes in total
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">A shift is long from</span>
+                      <Input type="number" min={1} max={24} step="0.5" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="w-24" aria-label="Long shift from hours" /> hours
+                    </label>
                     <Button type="submit" disabled={saveLimit.isPending}>Save</Button>
                   </form>
-                  <p className="text-xs text-muted-foreground">A break that reaches this many minutes turns red on the Now list.</p>
+                  <p className="text-xs text-muted-foreground">
+                    The shift length comes from each employee's rota. The allowance is the total of all breaks in the shift; whoever goes past it turns red on the Now list.
+                    People with no rota get the short allowance. This does not change the unpaid break used for pay.
+                  </p>
                 </CardContent>
               </Card>
             </TabsContent>

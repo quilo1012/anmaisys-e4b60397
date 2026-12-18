@@ -30272,12 +30272,20 @@ create table if not exists public.time_punches (
 create index if not exists time_punches_employee_time on public.time_punches (employee_id, punched_at desc);
 create index if not exists time_punches_time on public.time_punches (punched_at desc);
 
--- One row: the break limit the panel measures against.
+-- One row: how much break a shift is entitled to, in total, across all its breaks.
+-- Decided 18/12/2026: a 12-hour shift has 1h15, an 8-hour shift 1h. A shift counts as
+-- long from `long_shift_from_hours` (10 h), so 9-hour office days get the short one.
+--
+-- Deliberately NOT shift_patterns.break_minutes: that one is the unpaid break the
+-- payroll, the overtime and the period calendar take off the hours on site, and
+-- changing it would change pay. This is only what the break panel measures against.
 create table if not exists public.punch_settings (
-  id                  boolean primary key default true check (id),
-  break_limit_minutes integer not null default 30 check (break_limit_minutes between 1 and 240),
-  updated_at          timestamptz not null default now(),
-  updated_by          uuid default auth.uid()
+  id                     boolean primary key default true check (id),
+  long_shift_break_min   integer not null default 75 check (long_shift_break_min between 1 and 240),
+  short_shift_break_min  integer not null default 60 check (short_shift_break_min between 1 and 240),
+  long_shift_from_hours  numeric(4,2) not null default 10 check (long_shift_from_hours between 1 and 24),
+  updated_at             timestamptz not null default now(),
+  updated_by             uuid default auth.uid()
 );
 insert into public.punch_settings (id) values (true) on conflict (id) do nothing;
 
@@ -30362,6 +30370,63 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- 4b. How much break this shift has, and how much is used
+-- ---------------------------------------------------------------------------
+-- The shift is the employee's rota (`shift_patterns`): its length picks the allowance,
+-- and its start (London time, an hour's grace for an early pass) is where this shift's
+-- breaks begin to count. Nobody on a rota: the short allowance, counted over 12 hours.
+create or replace function public.break_allowance(p_employee uuid)
+returns table (allowance_min integer, shift_hours numeric, shift_start timestamptz, has_rota boolean)
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  v_starts time; v_ends time; v_hours numeric; v_set record; v_day date; v_start timestamptz;
+begin
+  select * into v_set from public.punch_settings where id;
+  select sp.starts_at, sp.ends_at into v_starts, v_ends
+  from public.employees e join public.shift_patterns sp on sp.id = e.shift_pattern_id
+  where e.id = p_employee;
+  if v_starts is null or v_ends is null then
+    return query select coalesce(v_set.short_shift_break_min, 60), null::numeric, now() - interval '12 hours', false;
+    return;
+  end if;
+  v_hours := round((extract(epoch from (v_ends - v_starts)) / 3600 + 24)::numeric % 24, 2);
+  if v_hours = 0 then v_hours := 24; end if;
+  v_day := (now() at time zone 'Europe/London')::date;
+  v_start := (v_day + v_starts) at time zone 'Europe/London';
+  if v_start > now() + interval '1 hour' then
+    v_start := ((v_day - 1) + v_starts) at time zone 'Europe/London';
+  end if;
+  return query select
+    case when v_hours >= coalesce(v_set.long_shift_from_hours, 10)
+         then coalesce(v_set.long_shift_break_min, 75) else coalesce(v_set.short_shift_break_min, 60) end,
+    v_hours, v_start, true;
+end;
+$$;
+
+-- Minutes of break taken since `p_from`, the one in progress counted to now.
+create or replace function public.break_used_minutes(p_employee uuid, p_from timestamptz)
+returns integer
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  r record; v_open timestamptz; v_total interval := interval '0';
+begin
+  for r in
+    select kind, punched_at from public.time_punches
+    where employee_id = p_employee and punched_at >= p_from and kind in ('break_start', 'break_end')
+    order by punched_at, id
+  loop
+    if r.kind = 'break_start' then v_open := r.punched_at;
+    elsif v_open is not null then v_total := v_total + (r.punched_at - v_open); v_open := null;
+    end if;
+  end loop;
+  if v_open is not null then v_total := v_total + greatest(now() - v_open, interval '0'); end if;
+  return floor(extract(epoch from v_total) / 60)::integer;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- 5. The kiosk's two calls
 -- ---------------------------------------------------------------------------
 create or replace function public.kiosk_whois(p_fob text)
@@ -30371,7 +30436,7 @@ as $$
 declare
   v_emp record;
   v_state record;
-  v_limit integer;
+  v_allow record;
 begin
   if not public.can_punch_kiosk(auth.uid()) then
     raise exception 'This login cannot use the break kiosk' using errcode = '42501';
@@ -30382,10 +30447,12 @@ begin
   limit 1;
   if v_emp.id is null then return null; end if;
   select * into v_state from public.punch_state(v_emp.id);
-  select break_limit_minutes into v_limit from public.punch_settings where id;
+  select * into v_allow from public.break_allowance(v_emp.id);
   return jsonb_build_object(
     'employee_id', v_emp.id, 'full_name', v_emp.full_name,
-    'state', v_state.state, 'since', v_state.since, 'break_limit_minutes', coalesce(v_limit, 30));
+    'state', v_state.state, 'since', v_state.since,
+    'allowance_min', v_allow.allowance_min,
+    'used_min', public.break_used_minutes(v_emp.id, v_allow.shift_start));
 end;
 $$;
 
@@ -30438,7 +30505,11 @@ begin
   insert into public.time_punches (employee_id, kind, punched_at, source, fob_number, device)
   values (v_emp.id, p_kind, v_now, 'kiosk', v_fob, left(p_device, 80));
 
-  return jsonb_build_object('employee_id', v_emp.id, 'full_name', v_emp.full_name, 'kind', p_kind, 'punched_at', v_now);
+  return (
+    select jsonb_build_object('employee_id', v_emp.id, 'full_name', v_emp.full_name, 'kind', p_kind, 'punched_at', v_now,
+                              'allowance_min', a.allowance_min, 'used_min', public.break_used_minutes(v_emp.id, a.shift_start))
+    from public.break_allowance(v_emp.id) a
+  );
 end;
 $$;
 
@@ -30449,7 +30520,7 @@ $$;
 -- admin who watches breaks does not hold. The panel needs a name and a department and
 -- nothing else, so it gets exactly that, for whoever may see breaks.
 create or replace function public.breaks_people()
-returns table (id uuid, full_name text, department text)
+returns table (id uuid, full_name text, department text, allowance_min integer, shift_hours numeric, shift_start timestamptz, has_rota boolean)
 language plpgsql stable security definer set search_path = public
 as $$
 begin
@@ -30457,7 +30528,9 @@ begin
     raise exception 'Not allowed to see clock & breaks' using errcode = '42501';
   end if;
   return query
-    select e.id, e.full_name, e.department from public.employees e
+    select e.id, e.full_name, e.department, a.allowance_min, a.shift_hours, a.shift_start, a.has_rota
+    from public.employees e
+    cross join lateral public.break_allowance(e.id) a
     where e.active or e.id in (select f.employee_id from public.employee_fobs f where f.active)
     order by e.full_name;
 end;
@@ -30468,6 +30541,8 @@ revoke all on function public.can_punch_kiosk(uuid)             from public;
 revoke all on function public.can_view_breaks(uuid)             from public;
 revoke all on function public.can_manage_breaks(uuid)           from public;
 revoke all on function public.punch_state(uuid)                 from public;
+revoke all on function public.break_allowance(uuid)             from public;
+revoke all on function public.break_used_minutes(uuid, timestamptz) from public;
 revoke all on function public.kiosk_whois(text)                 from public;
 revoke all on function public.kiosk_punch(text, text, text)     from public;
 revoke all on function public.breaks_people()                   from public;
@@ -30478,7 +30553,21 @@ grant execute on function public.can_manage_breaks(uuid)        to authenticated
 grant execute on function public.kiosk_whois(text)              to authenticated;
 grant execute on function public.kiosk_punch(text, text, text)  to authenticated;
 grant execute on function public.breaks_people()                to authenticated;
--- punch_state reads anybody's punches: callable only from the two functions above.
+-- punch_state, break_allowance and break_used_minutes read anybody's rota and punches:
+-- callable only from the functions above.
+-- Supabase's default privileges grant every new function to anon and authenticated
+-- directly, which `from public` does not undo: take them back by name.
+revoke all on function public.punch_state(uuid)                     from anon, authenticated;
+revoke all on function public.break_allowance(uuid)                 from anon, authenticated;
+revoke all on function public.break_used_minutes(uuid, timestamptz) from anon, authenticated;
+revoke all on function public.fob_norm(text)                        from anon;
+revoke all on function public.can_punch_kiosk(uuid)                 from anon;
+revoke all on function public.can_view_breaks(uuid)                 from anon;
+revoke all on function public.can_manage_breaks(uuid)               from anon;
+revoke all on function public.kiosk_whois(text)                     from anon;
+revoke all on function public.kiosk_punch(text, text, text)         from anon;
+revoke all on function public.breaks_people()                       from anon;
+revoke all on public.employee_fobs, public.time_punches, public.punch_settings from anon;
 
 grant select, insert, update, delete on public.employee_fobs  to authenticated;
 grant select, delete                 on public.time_punches   to authenticated;

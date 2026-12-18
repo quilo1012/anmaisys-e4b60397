@@ -59,10 +59,20 @@ export interface PersonNow {
   clockedInAt: string | null;
   /** Minutes on the break in progress, if any. */
   breakMin: number;
-  /** Minutes of finished and current breaks since this clock-in. */
+  /** Minutes of finished and current breaks this shift. */
   breakTotalMin: number;
   breaks: number;
+  /** The shift's whole break entitlement (1h15 on a 12-hour rota, 1h on an 8-hour one). */
+  allowanceMin: number;
+  /** What is left of it; negative when the shift has taken more. */
+  remainingMin: number;
   overLimit: boolean;
+}
+
+/** How much break this person's shift has, and where the shift began (`breaks_people`). */
+export interface Allowance {
+  allowanceMin: number;
+  shiftStart?: string | null;
 }
 
 const ms = (iso: string) => new Date(iso).getTime();
@@ -74,7 +84,7 @@ const byTime = (a: Punch, b: Punch) => ms(a.punched_at) - ms(b.punched_at) || a.
  * shift's clock-in is usually TimeMoto. `null` when they are neither on a break nor
  * clocked in at a kiosk.
  */
-export function personNow(punches: readonly Punch[], now: Date, breakLimitMin: number): PersonNow | null {
+export function personNow(punches: readonly Punch[], now: Date, allowance: Allowance): PersonNow | null {
   const from = now.getTime() - STALE_SHIFT_MS;
   const recent = [...punches].filter((p) => ms(p.punched_at) > from).sort(byTime);
   let lastOut = -1;
@@ -88,16 +98,19 @@ export function personNow(punches: readonly Punch[], now: Date, breakLimitMin: n
   const onBreak = lastBreak?.kind === "break_start";
   if (!onBreak && clockIns.length === 0) return null;
 
+  // Breaks count from the start of this shift's rota, so yesterday's never eat today's.
+  const shiftFrom = allowance.shiftStart ? ms(allowance.shiftStart) : -Infinity;
   let total = 0;
   let breaks = 0;
   let openSince: number | null = null;
-  for (const p of cur) {
+  for (const p of cur.filter((x) => ms(x.punched_at) >= shiftFrom || x === lastBreak)) {
     if (p.kind === "break_start") { openSince = ms(p.punched_at); breaks++; }
     else if (p.kind === "break_end" && openSince !== null) { total += ms(p.punched_at) - openSince; openSince = null; }
   }
   const breakMs = onBreak && openSince !== null ? Math.max(0, now.getTime() - openSince) : 0;
   total += breakMs;
   const breakMin = Math.floor(breakMs / 60000);
+  const breakTotalMin = Math.floor(total / 60000);
   const last = cur[cur.length - 1];
   return {
     employee_id: last.employee_id,
@@ -105,19 +118,21 @@ export function personNow(punches: readonly Punch[], now: Date, breakLimitMin: n
     since: onBreak ? lastBreak.punched_at : last.punched_at,
     clockedInAt: clockIns.length ? clockIns[clockIns.length - 1].punched_at : null,
     breakMin,
-    breakTotalMin: Math.floor(total / 60000),
+    breakTotalMin,
     breaks,
-    overLimit: onBreak && breakMin >= breakLimitMin,
+    allowanceMin: allowance.allowanceMin,
+    remainingMin: allowance.allowanceMin - breakTotalMin,
+    overLimit: breakTotalMin > allowance.allowanceMin,
   };
 }
 
 /** Everybody with a shift open now, the ones over their break limit first. */
-export function whoIsInNow(punches: readonly Punch[], now: Date, breakLimitMin: number): PersonNow[] {
+export function whoIsInNow(punches: readonly Punch[], now: Date, allowanceOf: (employeeId: string) => Allowance): PersonNow[] {
   const byPerson = new Map<string, Punch[]>();
   for (const p of punches) byPerson.set(p.employee_id, [...(byPerson.get(p.employee_id) ?? []), p]);
   const out: PersonNow[] = [];
   for (const list of byPerson.values()) {
-    const n = personNow(list, now, breakLimitMin);
+    const n = personNow(list, now, allowanceOf(list[0].employee_id));
     if (n) out.push(n);
   }
   const rank = (p: PersonNow) => (p.overLimit ? 0 : p.state === "break" ? 1 : 2);

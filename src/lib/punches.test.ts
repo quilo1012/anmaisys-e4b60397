@@ -2,19 +2,32 @@ import { describe, it, expect } from "vitest";
 import { allowedPunches, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
 
 const at = (hm: string) => `2026-12-18T${hm}:00Z`;
+const A75 = { allowanceMin: 75 };
 const p = (id: string, emp: string, kind: string, hm: string): Punch => ({ id, employee_id: emp, kind, punched_at: at(hm) });
 
 describe("personNow", () => {
   it("is nobody before the first clock-in and after a clock-out", () => {
-    expect(personNow([], new Date(at("10:00")), 30)).toBeNull();
-    expect(personNow([p("1", "a", "clock_in", "06:00"), p("2", "a", "clock_out", "14:00")], new Date(at("15:00")), 30)).toBeNull();
+    expect(personNow([], new Date(at("10:00")), A75)).toBeNull();
+    expect(personNow([p("1", "a", "clock_in", "06:00"), p("2", "a", "clock_out", "14:00")], new Date(at("15:00")), A75)).toBeNull();
   });
 
-  it("counts the break in progress and flags it at the limit", () => {
+  it("counts the break in progress against the shift's whole allowance", () => {
     const list = [p("1", "a", "clock_in", "06:00"), p("2", "a", "break_start", "10:00")];
-    const under = personNow(list, new Date(at("10:29")), 30)!;
-    expect(under).toMatchObject({ state: "break", breakMin: 29, overLimit: false, breaks: 1 });
-    expect(personNow(list, new Date(at("10:30")), 30)!.overLimit).toBe(true);
+    expect(personNow(list, new Date(at("11:15")), A75)).toMatchObject({ state: "break", breakMin: 75, remainingMin: 0, overLimit: false });
+    expect(personNow(list, new Date(at("11:16")), A75)).toMatchObject({ remainingMin: -1, overLimit: true });
+  });
+
+  it("adds every break of the shift: 1h on an 8-hour rota is spent by 30 + 31 minutes", () => {
+    const list = [
+      p("1", "a", "break_start", "10:00"), p("2", "a", "break_end", "10:30"),
+      p("3", "a", "break_start", "13:00"),
+    ];
+    expect(personNow(list, new Date(at("13:31")), { allowanceMin: 60 })).toMatchObject({ breakTotalMin: 61, remainingMin: -1, overLimit: true });
+  });
+
+  it("does not count a break from before this shift's start", () => {
+    const list = [p("1", "a", "break_start", "05:00"), p("2", "a", "break_end", "05:40"), p("3", "a", "break_start", "08:00")];
+    expect(personNow(list, new Date(at("08:10")), { allowanceMin: 75, shiftStart: at("06:00") })).toMatchObject({ breakTotalMin: 10, breaks: 1 });
   });
 
   it("adds finished breaks to the shift's total and reads back as in", () => {
@@ -22,11 +35,11 @@ describe("personNow", () => {
       p("1", "a", "clock_in", "06:00"), p("2", "a", "break_start", "08:00"), p("3", "a", "break_end", "08:15"),
       p("4", "a", "break_start", "12:00"), p("5", "a", "break_end", "12:30"),
     ];
-    expect(personNow(list, new Date(at("13:00")), 30)).toMatchObject({ state: "in", breakMin: 0, breakTotalMin: 45, breaks: 2 });
+    expect(personNow(list, new Date(at("13:00")), A75)).toMatchObject({ state: "in", breakMin: 0, breakTotalMin: 45, breaks: 2 });
   });
 
   it("treats a clock-in older than 16 hours as a forgotten clock-out", () => {
-    expect(personNow([p("1", "a", "clock_in", "06:00")], new Date(at("22:01")), 30)).toBeNull();
+    expect(personNow([p("1", "a", "clock_in", "06:00")], new Date(at("22:01")), A75)).toBeNull();
   });
 
   it("only counts breaks since the latest clock-in", () => {
@@ -34,18 +47,18 @@ describe("personNow", () => {
       p("1", "a", "clock_in", "00:10"), p("2", "a", "break_start", "01:00"), p("3", "a", "break_end", "02:00"),
       p("4", "a", "clock_out", "05:00"), p("5", "a", "clock_in", "06:00"),
     ];
-    expect(personNow(list, new Date(at("07:00")), 30)).toMatchObject({ state: "in", breakTotalMin: 0, breaks: 0 });
+    expect(personNow(list, new Date(at("07:00")), A75)).toMatchObject({ state: "in", breakTotalMin: 0, breaks: 0 });
   });
 });
 
 describe("a break without a kiosk clock-in (TimeMoto clocks the shift)", () => {
   it("is on a break from the reception, and gone from the list once it ends", () => {
     const list = [p("1", "a", "break_start", "10:00")];
-    expect(personNow(list, new Date(at("10:20")), 30)).toMatchObject({ state: "break", breakMin: 20, clockedInAt: null });
-    expect(personNow([...list, p("2", "a", "break_end", "10:25")], new Date(at("10:30")), 30)).toBeNull();
+    expect(personNow(list, new Date(at("10:20")), A75)).toMatchObject({ state: "break", breakMin: 20, clockedInAt: null });
+    expect(personNow([...list, p("2", "a", "break_end", "10:25")], new Date(at("10:30")), A75)).toBeNull();
   });
   it("forgets a break nobody ended after 16 hours", () => {
-    expect(personNow([p("1", "a", "break_start", "01:00")], new Date(at("17:01")), 30)).toBeNull();
+    expect(personNow([p("1", "a", "break_start", "01:00")], new Date(at("17:01")), A75)).toBeNull();
   });
 });
 
@@ -65,7 +78,7 @@ describe("whoIsInNow", () => {
       p("2", "b", "clock_in", "06:00"), p("3", "b", "break_start", "09:00"),
       p("4", "c", "clock_in", "06:00"), p("5", "c", "break_start", "09:50"),
     ];
-    expect(whoIsInNow(list, new Date(at("10:00")), 30).map((x) => x.employee_id)).toEqual(["b", "c", "a"]);
+    expect(whoIsInNow(list, new Date(at("10:20")), () => ({ allowanceMin: 60 })).map((x) => x.employee_id)).toEqual(["b", "c", "a"]);
   });
 });
 
