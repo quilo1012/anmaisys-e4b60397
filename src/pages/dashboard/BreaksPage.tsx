@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2 } from "lucide-react";
+import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -38,10 +39,10 @@ function useBreaksData() {
     queryFn: async () => {
       const since = new Date(Date.now() - WINDOW_HOURS * 3600_000).toISOString();
       const { data, error } = await supabase.from("time_punches")
-        .select("id, employee_id, kind, punched_at, source")
+        .select("id, employee_id, kind, punched_at, source, device")
         .gte("punched_at", since).order("punched_at", { ascending: false }).limit(2000);
       if (error) throw error;
-      return (data ?? []) as Punch[];
+      return (data ?? []) as (Punch & { device?: string | null })[];
     },
   });
   const employees = useQuery({
@@ -186,6 +187,15 @@ export default function BreaksPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const printBadges = (rows: { name: string; dept: string | null; fob_number: string }[]) => {
+    if (rows.length === 0) { toast.error("No codes to print"); return; }
+    const w = window.open("", "_blank", "width=900,height=1000");
+    if (!w) { toast.error("Allow pop-ups to print the badges"); return; }
+    writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })));
+    w.focus();
+    w.print();
+  };
+
   const failed = punches.error || employees.error || fobs.error;
   const loading = punches.isLoading || employees.isLoading;
   const fobRows = useMemo(() => (fobs.data ?? [])
@@ -269,7 +279,7 @@ export default function BreaksPage() {
                 {(punches.data ?? []).length === 0 ? <p className="p-4 text-sm text-muted-foreground">No punches yet.</p> : (
                   <table className="w-full text-sm">
                     <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <tr><th className="p-3">Time</th><th className="p-3">Employee</th><th className="p-3">Punch</th>{canManage && <th className="p-3" />}</tr>
+                      <tr><th className="p-3">Time</th><th className="p-3">Employee</th><th className="p-3">Punch</th><th className="p-3">How</th>{canManage && <th className="p-3" />}</tr>
                     </thead>
                     <tbody>
                       {(punches.data ?? []).map((p) => (
@@ -277,6 +287,9 @@ export default function BreaksPage() {
                           <td className="p-3 tabular-nums">{londonTime(p.punched_at)}</td>
                           <td className="p-3">{names.get(p.employee_id)?.full_name ?? "Unknown"}</td>
                           <td className="p-3">{PUNCH_LABEL[p.kind as PunchKind] ?? p.kind}{p.source === "auto" && <span className="ml-1 text-xs text-muted-foreground">(at clock-out)</span>}</td>
+                          <td className={cn("p-3 text-xs", p.device?.endsWith(":keypad") ? "font-medium text-amber-700" : "text-muted-foreground")}>
+                            {p.device?.endsWith(":keypad") ? "Typed" : p.device?.endsWith(":qr") ? "QR" : p.source === "auto" ? "—" : "FOB"}
+                          </td>
                           {canManage && (
                             <td className="p-3 text-right">
                               <Button type="button" variant="ghost" size="icon" aria-label="Remove punch" title="Remove a wrong punch"
@@ -304,18 +317,32 @@ export default function BreaksPage() {
                     <EmployeePicker employees={employees.data ?? []} value={fobEmployee} onChange={setFobEmployee} exclude={withFob} />
                     <Input value={fobNumber} onChange={(e) => setFobNumber(e.target.value)} inputMode="numeric" autoComplete="off"
                       placeholder="FOB number (type it or scan it here)" className="font-figure sm:w-72" aria-label="FOB number" />
+                    <Button type="button" variant="outline" title="Make a new 10-digit code for someone without a FOB (print it as a QR badge)"
+                      onClick={() => setFobNumber(newBadgeCode(new Set((fobs.data ?? []).map((f) => f.fob_number))))}>
+                      <Wand2 className="mr-1 h-4 w-4" /> Generate code
+                    </Button>
                     <Button type="submit" disabled={addFob.isPending}>{addFob.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Add</Button>
                   </form>
-                  <p className="mt-2 text-xs text-muted-foreground">The number printed on the FOB (e.g. 2905548547). With the reader plugged in, click the box and pass the FOB.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    The number printed on the FOB (e.g. 2905548547). With the reader plugged in, click the box and pass the FOB.
+                    No FOB? Press <b>Generate code</b> and print the QR badge: the kiosk reads it with the tablet camera, or the person types the number.
+                  </p>
                 </CardContent>
               </Card>
             )}
             <Card>
               <CardContent className="p-0">
+                {fobRows.length > 0 && (
+                  <div className="flex justify-end border-b p-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => printBadges(fobRows)}>
+                      <Printer className="mr-1 h-4 w-4" /> Print all QR badges ({fobRows.length})
+                    </Button>
+                  </div>
+                )}
                 {fobRows.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No FOBs registered yet.</p> : (
                   <table className="w-full text-sm">
                     <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <tr><th className="p-3">Employee</th><th className="p-3">FOB</th><th className="p-3">Since</th>{canManage && <th className="p-3" />}</tr>
+                      <tr><th className="p-3">Employee</th><th className="p-3">FOB / code</th><th className="p-3">Since</th><th className="p-3" /></tr>
                     </thead>
                     <tbody>
                       {fobRows.map((f) => (
@@ -323,11 +350,12 @@ export default function BreaksPage() {
                           <td className="p-3 font-medium">{f.name}<div className="text-xs font-normal text-muted-foreground">{f.dept ?? ""}</div></td>
                           <td className="p-3 font-figure">{f.fob_number}</td>
                           <td className="p-3 text-muted-foreground">{new Date(f.created_at).toLocaleDateString("en-GB")}</td>
-                          {canManage && (
-                            <td className="p-3 text-right">
+                          <td className="p-3 text-right">
+                            <Button type="button" variant="ghost" size="sm" onClick={() => printBadges([f])}><Printer className="mr-1 h-4 w-4" /> QR</Button>
+                            {canManage && (
                               <Button type="button" variant="ghost" size="sm" onClick={() => { if (window.confirm(`Remove FOB ${f.fob_number} from ${f.name}?`)) removeFob.mutate(f.id); }}>Remove</Button>
-                            </td>
-                          )}
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
