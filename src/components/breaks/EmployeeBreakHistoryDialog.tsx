@@ -21,7 +21,10 @@ import { londonTime, minutesLabel, PUNCH_LABEL, type PunchKind } from "@/lib/pun
 type Row = { id: string; kind: string; punched_at: string; source: string; device: string | null; note: string | null };
 
 const LONDON_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "2-digit", month: "short" });
-const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso));
+// The working day, as breaks_report counts it: London time minus 6 hours, so a night
+// shift's 02:00 punches stay on the day the shift began.
+const SIX_H = 6 * 3600_000;
+const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(new Date(iso).getTime() - SIX_H));
 
 /** `yyyy-MM-ddTHH:mm` for a datetime-local box, in the tablet's own clock. */
 function localInput(d: Date): string {
@@ -72,6 +75,22 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
     },
   });
 
+  // The line the board had them on each day (read only).
+  const lines = useQuery({
+    queryKey: ["breaks_report", "employee", employee?.id],
+    enabled: open,
+    queryFn: async () => {
+      const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+      const { data, error } = await supabase.rpc("breaks_report", {
+        p_from: day(new Date(Date.now() - 31 * 86400_000)), p_to: day(new Date()), p_employee: employee!.id,
+      });
+      if (error) throw error;
+      const m = new Map<string, string>();
+      for (const r of data ?? []) m.set(r.work_date, [r.line ?? "Not on the board", r.shift].filter(Boolean).join(" · "));
+      return m;
+    },
+  });
+
   const days = useMemo(() => {
     const byDay = new Map<string, Row[]>();
     for (const r of history.data ?? []) byDay.set(dayKey(r.punched_at), [...(byDay.get(dayKey(r.punched_at)) ?? []), r]);
@@ -83,7 +102,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
         if (r.kind === "break_start") open = new Date(r.punched_at).getTime();
         else if (r.kind === "break_end" && open !== null) { total += new Date(r.punched_at).getTime() - open; open = null; }
       }
-      return { key, label: LONDON_DAY.format(new Date(rows[0].punched_at)), rows, breakMin: Math.floor(total / 60000), unfinished: open !== null };
+      return { key, label: LONDON_DAY.format(new Date(new Date(rows[0].punched_at).getTime() - SIX_H)), rows, breakMin: Math.floor(total / 60000), unfinished: open !== null };
     });
   }, [history.data]);
 
@@ -154,7 +173,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
               {days.map((d) => (
                 <div key={d.key} className="rounded-lg border">
                   <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2 text-sm">
-                    <span className="font-medium">{d.label}</span>
+                    <span className="font-medium">{d.label}{lines.data?.get(d.key) && <span className="ml-2 font-normal text-muted-foreground">{lines.data.get(d.key)}</span>}</span>
                     <span className={cn("tabular-nums", d.breakMin > (employee?.allowance_min ?? 60) && "font-semibold text-destructive")}>
                       Break {minutesLabel(d.breakMin)}{d.unfinished ? " + one not ended" : ""}
                     </span>

@@ -30,9 +30,13 @@ describe("an admin correction", () => {
     expect(migration).toMatch(/can_manage_breaks\(auth\.uid\(\)\)/);
     expect(migration).toMatch(/a correction needs a reason/);
   });
-  it("adds a row and never rewrites one, and never touches the board or the clock", () => {
+  it("adds a row and never rewrites one", () => {
     expect(code(migration)).not.toMatch(/update public\.time_punches/i);
-    expect(code(migration)).not.toMatch(/daily_allocations|attendance_days/i);
+  });
+  it("reads the board for the line of the day, and never writes it or the clock", () => {
+    expect(code(migration)).toMatch(/from public\.daily_allocations/);
+    expect(code(migration)).not.toMatch(/(insert into|update|delete from)\s+public\.daily_allocations/i);
+    expect(code(migration)).not.toMatch(/attendance_days/i);
   });
   it("is checked by a VERIFY that only reads", () => {
     expect(code(verify)).not.toMatch(/\b(insert|update|delete|create|alter|drop|grant)\b/i);

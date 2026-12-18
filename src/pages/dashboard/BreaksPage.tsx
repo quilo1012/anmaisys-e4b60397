@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
+import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -67,6 +68,22 @@ function useBreaksData() {
       return (data ?? []) as Fob[];
     },
   });
+  // The line each person is on today, from the Headcount board (read through
+  // breaks_report, which never writes the board). Yesterday too, for a night shift.
+  const todayLines = useQuery({
+    queryKey: ["breaks_report", "today-lines"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+      const { data, error } = await supabase.rpc("breaks_report", { p_from: day(new Date(Date.now() - 86400_000)), p_to: day(new Date()) });
+      if (error) throw error;
+      const m = new Map<string, string>();
+      for (const r of [...(data ?? [])].sort((a, b) => a.break_start.localeCompare(b.break_start))) {
+        m.set(r.employee_id, [r.line ?? "Not on the board", r.shift].filter(Boolean).join(" · "));
+      }
+      return m;
+    },
+  });
   const settings = useQuery({
     queryKey: ["punch_settings"],
     queryFn: async () => {
@@ -76,7 +93,7 @@ function useBreaksData() {
       return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10 }) as Settings;
     },
   });
-  return { punches, employees, fobs, settings };
+  return { punches, employees, fobs, settings, todayLines };
 }
 
 function EmployeePicker({ employees, value, onChange, exclude }: {
@@ -126,7 +143,7 @@ export default function BreaksPage() {
   const canManage = can(role, "breaks.manage");
   const canKiosk = can(role, "breaks.kiosk");
   const qc = useQueryClient();
-  const { punches, employees, fobs, settings } = useBreaksData();
+  const { punches, employees, fobs, settings, todayLines } = useBreaksData();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
 
@@ -277,6 +294,7 @@ export default function BreaksPage() {
         <Tabs defaultValue="now">
           <TabsList>
             <TabsTrigger value="now">Now</TabsTrigger>
+            <TabsTrigger value="byline">By line &amp; date</TabsTrigger>
             <TabsTrigger value="punches">Punches</TabsTrigger>
             <TabsTrigger value="fobs">FOBs ({fobRows.length})</TabsTrigger>
             {canManage && <TabsTrigger value="settings">Break allowance</TabsTrigger>}
@@ -295,7 +313,10 @@ export default function BreaksPage() {
                       <tbody>
                         {present.map((p) => (
                           <tr key={p.employee_id} className={cn("border-b last:border-0", p.overLimit && "bg-destructive/5")}>
-                            <td className="p-3 font-medium">{names.get(p.employee_id)?.full_name ?? "Unknown"}<div className="text-xs font-normal text-muted-foreground">{names.get(p.employee_id)?.department ?? ""}</div></td>
+                            <td className="p-3 font-medium">
+                              <button type="button" className="text-left hover:underline" onClick={() => setHistoryOf({ id: p.employee_id, preset: null })}>{names.get(p.employee_id)?.full_name ?? "Unknown"}</button>
+                              <div className="text-xs font-normal text-muted-foreground">{todayLines.data?.get(p.employee_id) ?? names.get(p.employee_id)?.department ?? ""}</div>
+                            </td>
                             <td className="p-3">
                               {p.state === "break"
                                 ? <Badge className={cn("gap-1", p.overLimit ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black hover:bg-amber-500")}><Coffee className="h-3 w-3" /> On break since {londonTime(p.since)}</Badge>
@@ -327,6 +348,10 @@ export default function BreaksPage() {
                   )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="byline">
+            <BreakReportByLine onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
           </TabsContent>
 
           <TabsContent value="punches">

@@ -8943,6 +8943,15 @@ export type Database = {
         }[]
       }
       breaks_admin_punch: { Args: { p_at: string; p_employee: string; p_kind: string; p_note: string }; Returns: Json }
+      breaks_report: {
+        Args: { p_employee?: string; p_from: string; p_to: string }
+        Returns: {
+          allowance_min: number; board_status: string | null; break_end: string | null; break_start: string; department: string | null
+          employee_id: string; end_how: string | null; end_id: string | null; end_note: string | null; full_name: string
+          line: string | null; line_kind: string | null; minutes: number; shift: string | null; start_how: string
+          start_id: string; start_note: string | null; work_date: string
+        }[]
+      }
       breaks_people: { Args: Record<PropertyKey, never>; Returns: { allowance_min: number; department: string | null; full_name: string; has_rota: boolean; id: string; shift_hours: number | null; shift_start: string }[] }
       fob_norm: { Args: { p: string }; Returns: string }
       kiosk_punch: { Args: { p_device?: string; p_fob: string; p_kind: string }; Returns: Json }
