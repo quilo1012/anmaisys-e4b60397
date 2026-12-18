@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import { allowedPunches, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
+
+const at = (hm: string) => `2026-12-18T${hm}:00Z`;
+const p = (id: string, emp: string, kind: string, hm: string): Punch => ({ id, employee_id: emp, kind, punched_at: at(hm) });
+
+describe("personNow", () => {
+  it("is nobody before the first clock-in and after a clock-out", () => {
+    expect(personNow([], new Date(at("10:00")), 30)).toBeNull();
+    expect(personNow([p("1", "a", "clock_in", "06:00"), p("2", "a", "clock_out", "14:00")], new Date(at("15:00")), 30)).toBeNull();
+  });
+
+  it("counts the break in progress and flags it at the limit", () => {
+    const list = [p("1", "a", "clock_in", "06:00"), p("2", "a", "break_start", "10:00")];
+    const under = personNow(list, new Date(at("10:29")), 30)!;
+    expect(under).toMatchObject({ state: "break", breakMin: 29, overLimit: false, breaks: 1 });
+    expect(personNow(list, new Date(at("10:30")), 30)!.overLimit).toBe(true);
+  });
+
+  it("adds finished breaks to the shift's total and reads back as in", () => {
+    const list = [
+      p("1", "a", "clock_in", "06:00"), p("2", "a", "break_start", "08:00"), p("3", "a", "break_end", "08:15"),
+      p("4", "a", "break_start", "12:00"), p("5", "a", "break_end", "12:30"),
+    ];
+    expect(personNow(list, new Date(at("13:00")), 30)).toMatchObject({ state: "in", breakMin: 0, breakTotalMin: 45, breaks: 2 });
+  });
+
+  it("treats a clock-in older than 16 hours as a forgotten clock-out", () => {
+    expect(personNow([p("1", "a", "clock_in", "06:00")], new Date(at("22:01")), 30)).toBeNull();
+  });
+
+  it("only counts breaks since the latest clock-in", () => {
+    const list = [
+      p("1", "a", "clock_in", "00:10"), p("2", "a", "break_start", "01:00"), p("3", "a", "break_end", "02:00"),
+      p("4", "a", "clock_out", "05:00"), p("5", "a", "clock_in", "06:00"),
+    ];
+    expect(personNow(list, new Date(at("07:00")), 30)).toMatchObject({ state: "in", breakTotalMin: 0, breaks: 0 });
+  });
+});
+
+describe("a break without a kiosk clock-in (TimeMoto clocks the shift)", () => {
+  it("is on a break from the reception, and gone from the list once it ends", () => {
+    const list = [p("1", "a", "break_start", "10:00")];
+    expect(personNow(list, new Date(at("10:20")), 30)).toMatchObject({ state: "break", breakMin: 20, clockedInAt: null });
+    expect(personNow([...list, p("2", "a", "break_end", "10:25")], new Date(at("10:30")), 30)).toBeNull();
+  });
+  it("forgets a break nobody ended after 16 hours", () => {
+    expect(personNow([p("1", "a", "break_start", "01:00")], new Date(at("17:01")), 30)).toBeNull();
+  });
+});
+
+describe("stations", () => {
+  it("reads the station from the address, and anything else is the full kiosk", () => {
+    expect(stationOf("break_start")).toBe("break_start");
+    expect(stationOf("break_end")).toBe("break_end");
+    expect(stationOf("x")).toBe("full");
+    expect(stationOf(null)).toBe("full");
+  });
+});
+
+describe("whoIsInNow", () => {
+  it("puts whoever is over the limit first", () => {
+    const list = [
+      p("1", "a", "clock_in", "06:00"),
+      p("2", "b", "clock_in", "06:00"), p("3", "b", "break_start", "09:00"),
+      p("4", "c", "clock_in", "06:00"), p("5", "c", "break_start", "09:50"),
+    ];
+    expect(whoIsInNow(list, new Date(at("10:00")), 30).map((x) => x.employee_id)).toEqual(["b", "c", "a"]);
+  });
+});
+
+describe("the kiosk's buttons and the FOB number", () => {
+  it("offers only the punches the database will accept", () => {
+    expect(allowedPunches("off")).toEqual(["clock_in", "break_start"]);
+    expect(allowedPunches("in")).toEqual(["break_start", "clock_out"]);
+    expect(allowedPunches("break")).toEqual(["break_end", "clock_out"]);
+  });
+
+  it("reads a padded reader number as the printed one", () => {
+    expect(fobNorm("0002905548547")).toBe("2905548547");
+    expect(fobNorm(" 2905 548547 ")).toBe("2905548547");
+    expect(fobNorm("ab12")).toBe("AB12");
+  });
+});

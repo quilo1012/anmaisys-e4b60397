@@ -141,6 +141,8 @@ const MyOvertimePage = lazyWithReload(() => import("./pages/dashboard/MyOvertime
 const FinanceClosePage = lazyWithReload(() => import("./pages/dashboard/FinanceClosePage"));
 const LeavePage = lazyWithReload(() => import("./pages/dashboard/LeavePage"));
 const MyAttendancePage = lazyWithReload(() => import("./pages/dashboard/MyAttendancePage"));
+const BreaksPage = lazyWithReload(() => import("./pages/dashboard/BreaksPage"));
+const BreakKioskPage = lazyWithReload(() => import("./pages/BreakKioskPage"));
 const MyWorkAreaPage = lazyWithReload(() => import("./pages/dashboard/MyWorkAreaPage"));
 const LinkAccountsPage = lazyWithReload(() => import("./pages/dashboard/LinkAccountsPage"));
 const PeoplePage = lazyWithReload(() => import("./pages/dashboard/PeoplePage"));
@@ -594,6 +596,22 @@ const App = () => (
                   element={
                     <ProtectedRoute requiredAction="employees.link_login">
                       <LinkAccountsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard/breaks"
+                  element={
+                    <ProtectedRoute requiredAction="breaks.view">
+                      <BreaksPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/kiosk/breaks"
+                  element={
+                    <ProtectedRoute requiredAction="breaks.kiosk">
+                      <BreakKioskPage />
                     </ProtectedRoute>
                   }
                 />

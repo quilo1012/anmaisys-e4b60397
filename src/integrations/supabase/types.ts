@@ -1669,6 +1669,24 @@ export type Database = {
           },
         ]
       }
+      employee_fobs: {
+        Row: { active: boolean; created_at: string; created_by: string | null; employee_id: string; fob_number: string; id: string }
+        Insert: { active?: boolean; created_at?: string; created_by?: string | null; employee_id: string; fob_number: string; id?: string }
+        Update: { active?: boolean; created_at?: string; created_by?: string | null; employee_id?: string; fob_number?: string; id?: string }
+        Relationships: []
+      }
+      punch_settings: {
+        Row: { break_limit_minutes: number; id: boolean; updated_at: string; updated_by: string | null }
+        Insert: { break_limit_minutes?: number; id?: boolean; updated_at?: string; updated_by?: string | null }
+        Update: { break_limit_minutes?: number; id?: boolean; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
+      time_punches: {
+        Row: { created_by: string | null; device: string | null; employee_id: string; fob_number: string | null; id: string; kind: string; punched_at: string; source: string }
+        Insert: { created_by?: string | null; device?: string | null; employee_id: string; fob_number?: string | null; id?: string; kind: string; punched_at?: string; source?: string }
+        Update: { created_by?: string | null; device?: string | null; employee_id?: string; fob_number?: string | null; id?: string; kind?: string; punched_at?: string; source?: string }
+        Relationships: []
+      }
       employees: {
         Row: {
           active: boolean
@@ -8924,6 +8942,10 @@ export type Database = {
           shift: string
         }[]
       }
+      breaks_people: { Args: Record<PropertyKey, never>; Returns: { department: string | null; full_name: string; id: string }[] }
+      fob_norm: { Args: { p: string }; Returns: string }
+      kiosk_punch: { Args: { p_device?: string; p_fob: string; p_kind: string }; Returns: Json }
+      kiosk_whois: { Args: { p_fob: string }; Returns: Json }
       my_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
       my_overtime_block: {
         Args: Record<PropertyKey, never>

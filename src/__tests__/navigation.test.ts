@@ -131,6 +131,8 @@ describe("sidebar", () => {
       "Production Control",
       "Board",
       "Employee",
+      // The same people at the break-room door: FOB punches, a record of its own.
+      "Clock & Breaks",
       // People, then what is asked of them: the two overtime rows sit under Headcount
       // because they are the same people seen from the ask, not a new subject.
       "Overtime",

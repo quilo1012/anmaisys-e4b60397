@@ -17,7 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity } from "lucide-react";
+import { Timer, ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -226,6 +226,9 @@ export const navItems: NavItem[] = [
   // /dashboard/workforce still opens for an admin who types it.
   { title: "Board", description: "Workforce Planning & Headcount", url: "/dashboard/headcount", icon: UsersRound, roles: ["admin"], group: "Production", action: "headcount.view" },
   { title: "Employee", description: "Employee Records & Information", url: "/dashboard/people", icon: Users, roles: ["manager"], group: "Production", action: "employees.view" },
+  // Clock in, breaks and clock out from the FOB kiosk (BLOCO 174): the same people,
+  // seen from the door of the break room. Its own record, not the board or TimeMoto.
+  { title: "Clock & Breaks", shortTitle: "Breaks", description: "FOB kiosk: clock in, breaks, clock out", url: "/dashboard/breaks", icon: Timer, roles: ["admin", "manager", "production_office_admin"], group: "Production", action: "breaks.view" },
   // Overtime is asked for before it is worked, and the ask is the manager's: it is
   // the one Workforce screen a manager reaches without the admin-only board, so it
   // gets a row of its own rather than living only on the board's tab bar.
@@ -773,6 +776,7 @@ export const routeTitles: Record<string, string> = {
   "/dashboard/finance-close": "Finance Close",
   "/dashboard/my-overtime": "My Overtime",
   "/dashboard/my-attendance": "My Attendance",
+  "/dashboard/breaks": "Clock & Breaks",
   "/dashboard/my-work-area": "Where I'm working",
   "/dashboard/link-accounts": "Link accounts",
   "/dashboard/audit-logs": "Audit Logs",
