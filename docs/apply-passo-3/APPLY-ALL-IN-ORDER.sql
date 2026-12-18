@@ -30555,6 +30555,19 @@ grant execute on function public.kiosk_punch(text, text, text)  to authenticated
 grant execute on function public.breaks_people()                to authenticated;
 -- punch_state, break_allowance and break_used_minutes read anybody's rota and punches:
 -- callable only from the functions above.
+-- Supabase's default privileges grant every new function to anon and authenticated
+-- directly, which `from public` does not undo: take them back by name.
+revoke all on function public.punch_state(uuid)                     from anon, authenticated;
+revoke all on function public.break_allowance(uuid)                 from anon, authenticated;
+revoke all on function public.break_used_minutes(uuid, timestamptz) from anon, authenticated;
+revoke all on function public.fob_norm(text)                        from anon;
+revoke all on function public.can_punch_kiosk(uuid)                 from anon;
+revoke all on function public.can_view_breaks(uuid)                 from anon;
+revoke all on function public.can_manage_breaks(uuid)               from anon;
+revoke all on function public.kiosk_whois(text)                     from anon;
+revoke all on function public.kiosk_punch(text, text, text)         from anon;
+revoke all on function public.breaks_people()                       from anon;
+revoke all on public.employee_fobs, public.time_punches, public.punch_settings from anon;
 
 grant select, insert, update, delete on public.employee_fobs  to authenticated;
 grant select, delete                 on public.time_punches   to authenticated;
