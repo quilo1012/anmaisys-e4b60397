@@ -29,24 +29,41 @@ export function newBadgeCode(taken: ReadonlySet<string>, random: () => number = 
   throw new Error("Could not find a free code");
 }
 
+/** Applied Nutrition navy, the sidebar's colour (`--sidebar-background`, 210 42% 15%). */
+const NAVY = "#162636";
+
 const CSS = `
-@page { margin: 10mm; }
-html, body { margin: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; }
-* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
-.badge { border: 0.4mm dashed #000; padding: 4mm; text-align: center; break-inside: avoid; }
-.badge svg { width: 38mm; height: 38mm; display: block; margin: 0 auto 2mm; }
-.name { font-size: 4.2mm; font-weight: 700; line-height: 1.15; }
-.dept { font-size: 3mm; margin-top: 0.8mm; }
-.code { font-family: "Courier New", Courier, monospace; font-size: 4mm; font-weight: 700; margin-top: 1.5mm; letter-spacing: 0.05em; }
-.hint { font-size: 2.6mm; margin-top: 1mm; }
+@page { size: A4; margin: 10mm; }
+html, body { margin: 0; background: #fff; color: #0f172a; font-family: Arial, Helvetica, sans-serif; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm 8mm; justify-content: center; }
+.badge { width: 85.6mm; height: 54mm; border: 0.3mm solid #cbd5e1; border-radius: 3mm; overflow: hidden;
+  display: flex; flex-direction: column; break-inside: avoid; page-break-inside: avoid; }
+.head { background: ${NAVY}; height: 11mm; display: flex; align-items: center; justify-content: space-between; padding: 0 4mm; }
+.head img { height: 8mm; width: auto; display: block; }
+.head span { color: #fff; font-size: 2.6mm; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.body { flex: 1; display: grid; grid-template-columns: 36mm 1fr; gap: 3mm; padding: 2.5mm 4mm 3mm; align-items: center; }
+.body svg { width: 36mm; height: 36mm; display: block; }
+.name { font-size: 4.6mm; font-weight: 800; line-height: 1.1; }
+.dept { font-size: 3mm; color: #475569; margin-top: 1mm; }
+.label { font-size: 2.3mm; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3mm; }
+.code { font-family: "Courier New", Courier, monospace; font-size: 4.4mm; font-weight: 700; letter-spacing: 0.06em; }
+.hint { font-size: 2.3mm; color: #64748b; margin-top: 2mm; line-height: 1.25; }
 `;
 
 /**
- * Writes the sheet into `d`, a blank print window. Built node by node: names are
- * people's typing, and `textContent` keeps them text.
+ * Writes the sheet into `d`, a blank print window: ID-card size badges (85.6 × 54 mm),
+ * two across an A4, the brand's navy band with the logo, a large QR at high error
+ * correction (Q) so a worn or glossy card still reads, and the code in digits.
+ *
+ * Built node by node: names are people's typing, and `textContent` keeps them text.
+ * Returns the logo images so the caller can wait for them before printing.
  */
-export function writeBadgeSheet(d: Document, people: { name: string; dept?: string | null; code: string }[]) {
+export function writeBadgeSheet(
+  d: Document,
+  people: { name: string; dept?: string | null; code: string }[],
+  opts: { logoUrl?: string } = {},
+): HTMLImageElement[] {
   d.title = "Break badges";
   const style = d.createElement("style");
   style.textContent = CSS;
@@ -54,10 +71,27 @@ export function writeBadgeSheet(d: Document, people: { name: string; dept?: stri
   const grid = d.createElement("main");
   grid.className = "grid";
   const NS = "http://www.w3.org/2000/svg";
+  const images: HTMLImageElement[] = [];
+  const text = (cls: string, value: string) => { const el = d.createElement("div"); el.className = cls; el.textContent = value; return el; };
   for (const p of people) {
     const card = d.createElement("section");
     card.className = "badge";
-    const { size, d: path } = qrPath(badgePayload(p.code));
+
+    const head = d.createElement("div");
+    head.className = "head";
+    if (opts.logoUrl) {
+      const img = d.createElement("img");
+      img.src = opts.logoUrl;
+      img.alt = "Applied Nutrition";
+      images.push(img);
+      head.appendChild(img);
+    }
+    const tag = d.createElement("span"); tag.textContent = "Break badge";
+    head.appendChild(tag);
+
+    const body = d.createElement("div");
+    body.className = "body";
+    const { size, d: path } = qrPath(badgePayload(p.code), "Q");
     const svg = d.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", `-2 -2 ${size + 4} ${size + 4}`);
     svg.setAttribute("shape-rendering", "crispEdges");
@@ -69,13 +103,15 @@ export function writeBadgeSheet(d: Document, people: { name: string; dept?: stri
     dark.setAttribute("d", path);
     dark.setAttribute("fill", "#000");
     svg.append(bg, dark);
-    const name = d.createElement("div"); name.className = "name"; name.textContent = p.name;
-    card.append(svg, name);
-    if (p.dept) { const dept = d.createElement("div"); dept.className = "dept"; dept.textContent = p.dept; card.append(dept); }
-    const code = d.createElement("div"); code.className = "code"; code.textContent = p.code;
-    const hint = d.createElement("div"); hint.className = "hint"; hint.textContent = "Break kiosk: scan this, or type the number";
-    card.append(code, hint);
+
+    const info = d.createElement("div");
+    info.append(text("name", p.name));
+    if (p.dept) info.append(text("dept", p.dept));
+    info.append(text("label", "Code"), text("code", p.code), text("hint", "Scan at the break kiosk, pass your FOB, or type the code."));
+    body.append(svg, info);
+    card.append(head, body);
     grid.appendChild(card);
   }
   d.body.appendChild(grid);
+  return images;
 }

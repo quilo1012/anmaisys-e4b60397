@@ -14,7 +14,7 @@ export function KioskKeypad({ onSubmit, onCancel }: { onSubmit: (code: string) =
     if (code.length < 4) { setError("Type the number on your FOB or badge"); return; }
     onSubmit(code);
   };
-  const key = "h-20 rounded-2xl text-3xl font-bold";
+  const key = "h-20 rounded-2xl text-3xl font-bold [&_svg]:!size-8";
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-4">
       <h1 className="text-4xl font-extrabold tracking-tight">Type your code</h1>
