@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode, Html5QrcodeScannerState } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeScannerState, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { Loader2, SwitchCamera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { qrboxFor } from "@/lib/scannerViewfinder";
@@ -38,7 +38,13 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
     setError(null);
     done.current = false;
     try {
-      scanner = new Html5Qrcode(READER_ID, { verbose: false });
+      // QR only, and the browser's own detector where it has one (Chrome on Android):
+      // faster and far better at a glossy or tilted card than the JavaScript decoder.
+      scanner = new Html5Qrcode(READER_ID, {
+        verbose: false,
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      });
     } catch (e) {
       setStarting(false);
       setError((e as Error)?.message || "Could not open the camera");
@@ -47,10 +53,11 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
     const s = scanner;
     s.start(
       { facingMode: facing },
-      { fps: 10, qrbox: qrboxFor },
+      { fps: 15, qrbox: qrboxFor },
       (text) => {
         if (done.current) return;
         done.current = true;
+        try { navigator.vibrate?.(80); } catch { /* not on every tablet */ }
         read.current(text);
       },
       () => { /* no code in frame */ },
@@ -68,8 +75,8 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
 
   return (
     <div className="flex w-full max-w-xl flex-col items-center gap-4">
-      <h1 className="text-4xl font-extrabold tracking-tight">Show your QR code</h1>
-      <p className="text-xl text-muted-foreground">Hold your badge in front of the camera.</p>
+      <h1 className="text-4xl font-extrabold tracking-tight">Show your QR badge</h1>
+      <p className="text-xl text-muted-foreground">Hold the badge flat, about a hand's width from the camera.</p>
       <div className="relative w-full overflow-hidden rounded-2xl border bg-black" style={{ aspectRatio: "4 / 3" }}>
         <div id={READER_ID} className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
         {starting && !error && (
@@ -82,7 +89,7 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
         )}
       </div>
       <div className="flex gap-3">
-        <Button type="button" size="lg" variant="outline" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+        <Button type="button" size="lg" variant="outline" className="[&_svg]:!size-5" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
           <SwitchCamera className="mr-2 h-5 w-5" /> Switch camera
         </Button>
         <Button type="button" size="lg" variant="ghost" onClick={onCancel}>Cancel</Button>

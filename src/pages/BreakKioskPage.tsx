@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
+import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
 import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
@@ -58,6 +59,9 @@ const DONE_TEXT: Record<PunchKind, string> = {
   break_end: "Break ended",
   clock_out: "Clocked out",
 };
+
+const LONDON_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
+const londonDate = (d: Date) => LONDON_DATE.format(d);
 
 function stateLine(who: Who, now: Date): string {
   if (who.state === "off") return "Not clocked in";
@@ -152,39 +156,62 @@ export default function BreakKioskPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [lookUp]);
 
+  const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" ? "bg-sky-600" : "bg-emerald-600";
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between border-b px-6 py-3">
-        <Link to="/dashboard/breaks" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Exit kiosk
-        </Link>
-        <div className="font-figure text-3xl font-bold tabular-nums">{londonTime(now.toISOString())}</div>
-        <div className="text-sm text-muted-foreground">{STATION_LABEL[station]}</div>
+    <div className="flex min-h-svh flex-col bg-muted/40 text-foreground">
+      <header className="grid grid-cols-3 items-center bg-[#162636] px-6 py-4 text-white sm:px-10">
+        <img src={brandLogo} alt="Applied Nutrition" className="h-11 w-auto sm:h-14" />
+        <div className="text-center">
+          <div className="font-figure text-4xl font-bold tabular-nums sm:text-5xl">{londonTime(now.toISOString())}</div>
+          <div className="text-sm text-white/70">{londonDate(now)}</div>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-black" : "text-white")}>
+            {STATION_LABEL[station]}
+          </span>
+          <Link to="/dashboard/breaks" className="flex items-center gap-1 text-xs text-white/50 hover:text-white">
+            <ArrowLeft className="h-3 w-3" /> Exit kiosk
+          </Link>
+        </div>
       </header>
+      <div className={cn("h-1.5", accent)} />
 
-      <main className="flex flex-1 items-center justify-center p-6">
+      <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
+        <div className="flex w-full max-w-4xl flex-col items-center rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border sm:p-12">
         {screen.kind === "idle" && (
-          <div className="flex flex-col items-center gap-6 text-center">
-            <div className={cn("rounded-full p-10",
-              station === "break_start" ? "bg-amber-500/15" : station === "break_end" ? "bg-sky-600/15" : "bg-primary/10")}>
-              {station === "break_start" ? <Coffee className="h-24 w-24 text-amber-600" />
-                : station === "break_end" ? <Play className="h-24 w-24 text-sky-700" />
-                : <Nfc className="h-24 w-24 text-primary" />}
+          <div className="flex w-full flex-col items-center gap-6 text-center">
+            <div className={cn("rounded-full p-8",
+              station === "break_start" ? "bg-amber-500/15" : station === "break_end" ? "bg-sky-600/15" : "bg-emerald-600/10")}>
+              {station === "break_start" ? <Coffee className="h-20 w-20 text-amber-600" />
+                : station === "break_end" ? <Play className="h-20 w-20 text-sky-700" />
+                : <Nfc className="h-20 w-20 text-emerald-700" />}
             </div>
-            <h1 className="text-5xl font-extrabold tracking-tight">
-              {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
-            </h1>
-            <p className="max-w-md text-xl text-muted-foreground">
-              {station === "break_start" ? "Pass your FOB on the reader as you leave. Your break starts now."
-                : station === "break_end" ? "Pass your FOB on the reader as you come back in. Your break ends now."
-                : "Hold your evacuation FOB on the reader to clock in, take a break or clock out."}
-            </p>
-            <div className="mt-2 grid w-full max-w-xl gap-4 sm:grid-cols-2">
-              <Button type="button" variant="outline" className="h-28 rounded-2xl text-2xl font-bold" onClick={() => setScreen({ kind: "camera" })}>
-                <QrCode className="mr-3 h-9 w-9" /> Scan QR code
+            <div>
+              <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
+              </h1>
+              <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
+                {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
+                  : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
+                  : "Hold your FOB on the reader to clock in, take a break or clock out."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              </span>
+              Reader ready
+            </div>
+            <div className="flex w-full max-w-xl items-center gap-4 text-sm uppercase tracking-widest text-muted-foreground">
+              <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
+            </div>
+            <div className="grid w-full max-w-xl gap-4 sm:grid-cols-2">
+              <Button type="button" className="h-24 rounded-2xl bg-[#162636] text-xl font-bold text-white hover:bg-[#22384d] [&_svg]:!size-8" onClick={() => setScreen({ kind: "camera" })}>
+                <QrCode className="mr-3 h-8 w-8" /> Scan QR badge
               </Button>
-              <Button type="button" variant="outline" className="h-28 rounded-2xl text-2xl font-bold" onClick={() => setScreen({ kind: "keypad" })}>
-                <Keyboard className="mr-3 h-9 w-9" /> Type code
+              <Button type="button" variant="outline" className="h-24 rounded-2xl text-xl font-bold [&_svg]:!size-8" onClick={() => setScreen({ kind: "keypad" })}>
+                <Keyboard className="mr-3 h-8 w-8" /> Type code
               </Button>
             </div>
           </div>
@@ -208,7 +235,7 @@ export default function BreakKioskPage() {
                 const Icon = ICON[k];
                 return (
                   <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
-                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm", TONE[k])}>
+                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm [&_svg]:!size-10", TONE[k])}>
                     <Icon className="mr-3 h-10 w-10" /> {PUNCH_LABEL[k]}
                   </Button>
                 );
@@ -249,7 +276,11 @@ export default function BreakKioskPage() {
             <Button type="button" size="lg" variant="outline" onClick={() => setScreen({ kind: "idle" })}>OK</Button>
           </div>
         )}
+        </div>
       </main>
+      <footer className="pb-4 text-center text-xs text-muted-foreground">
+        Applied Nutrition · Clock &amp; breaks · Something wrong? Ask your supervisor.
+      </footer>
     </div>
   );
 }
