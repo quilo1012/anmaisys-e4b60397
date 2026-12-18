@@ -19,9 +19,10 @@ describe("break badges", () => {
   it("prints a name as text, never as markup", () => {
     writeBadgeSheet(document, [{ name: "<b>Ana</b>", dept: "Gel", code: "1234567890" }]);
     const card = document.querySelector(".badge")!;
-    expect(card.querySelector(".name")!.textContent).toBe("<b>Ana</b>");
     expect(card.querySelector("b")).toBeNull();
+    const texts = Array.from(card.querySelectorAll("text"), (t) => t.textContent);
+    expect(texts).toContain("<b>Ana</b>");
+    expect(texts).toContain("1234567890");
     expect(card.querySelector("svg path")!.getAttribute("d")).toBeTruthy();
-    expect(card.querySelector(".code")!.textContent).toBe("1234567890");
   });
 });

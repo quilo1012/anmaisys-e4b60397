@@ -17,7 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Timer, ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity } from "lucide-react";
+import { Timer, ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity, QrCode } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -282,6 +282,8 @@ export const navItems: NavItem[] = [
   // and the Permissions page can put the row back for a role without touching this
   // file. Same treatment /dashboard/workforce and Control Center already have.
   { title: "My Attendance", shortTitle: "Attendance", url: "/dashboard/my-attendance", icon: CalendarCheck, roles: ["employee"], group: "Production", action: "attendance.view_own" },
+  // My Break Badge (BLOCO 176): the employee's own kiosk code as a badge and QR.
+  { title: "My Break Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" },
   // "Where I'm working" is OFF the employee login: owner's request, 24/11/2026. The row
   // is deleted rather than given `roles: []`, because it shared `attendance.view_own`
   // with My Attendance — a Permissions-page override of that action for `employee`
@@ -787,6 +789,7 @@ export const routeTitles: Record<string, string> = {
   "/dashboard/finance-close": "Finance Close",
   "/dashboard/my-overtime": "My Overtime",
   "/dashboard/my-attendance": "My Attendance",
+  "/dashboard/my-break-badge": "My Break Badge",
   "/dashboard/breaks": "Clock & Breaks",
   "/dashboard/my-work-area": "Where I'm working",
   "/dashboard/link-accounts": "Link accounts",

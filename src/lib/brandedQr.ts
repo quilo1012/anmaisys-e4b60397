@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 /**
  * A QR with the Applied Nutrition mark in the middle (BLOCO 175).
  *
- * Round dots for the data, rounded squares for the three corner finders, and the AN
+ * Square modules (the default, as on the printed badge) or round dots, and the AN
  * mark on a white tile in the centre. The code is made at error-correction level H —
  * about 30 % of it can be lost and it still reads — and the tile covers well under
  * that (a fifth of the width, so about 4 % of the area), so the mark never costs a scan.
@@ -55,7 +55,9 @@ export function brandedQrModel(payload: string): BrandedQrModel {
 }
 
 /** The QR as an `<svg>` element of `d`, with `logoHref` (a data: URL) in the middle. */
-export function brandedQrSvg(d: Document, payload: string, logoHref?: string | null): SVGSVGElement {
+export type QrStyle = "square" | "dots";
+
+export function brandedQrSvg(d: Document, payload: string, logoHref?: string | null, style: QrStyle = "square"): SVGSVGElement {
   const m = brandedQrModel(payload);
   const total = m.size + QUIET * 2;
   const svg = d.createElementNS(NS, "svg") as SVGSVGElement;
@@ -69,20 +71,40 @@ export function brandedQrSvg(d: Document, payload: string, logoHref?: string | n
   svg.appendChild(el("rect", { x: -QUIET, y: -QUIET, width: total, height: total, fill: "#fff" }));
 
   let path = "";
-  for (const [x, y] of m.dots) {
-    // A circle of radius 0.45 centred in the module, as two arcs.
-    const cx = x + 0.5, cy = y + 0.5, r = 0.45;
-    path += `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+  if (style === "dots") {
+    for (const [x, y] of m.dots) {
+      // A circle of radius 0.45 centred in the module, as two arcs.
+      const cx = x + 0.5, cy = y + 0.5, r = 0.45;
+      path += `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+    }
+  } else {
+    // Classic square modules, a run per row: the plain look of a printed QR.
+    const dark = new Set(m.dots.map(([x, y]) => y * m.size + x));
+    for (let y = 0; y < m.size; y++) {
+      let x = 0;
+      while (x < m.size) {
+        if (!dark.has(y * m.size + x)) { x++; continue; }
+        const start = x;
+        while (x < m.size && dark.has(y * m.size + x)) x++;
+        path += `M${start} ${y}h${x - start}v1h${start - x}z`;
+      }
+    }
+    svg.setAttribute("shape-rendering", "crispEdges");
   }
-  svg.appendChild(el("path", { d: path, fill: QR_INK }));
+  svg.appendChild(el("path", { d: path, fill: style === "dots" ? QR_INK : "#000" }));
 
   for (const [fx, fy] of m.finders) {
-    svg.appendChild(el("rect", { x: fx + 0.5, y: fy + 0.5, width: 6, height: 6, rx: 1.8, fill: "none", stroke: QR_INK, "stroke-width": 1 }));
-    svg.appendChild(el("rect", { x: fx + 2, y: fy + 2, width: 3, height: 3, rx: 0.9, fill: BRAND_NAVY }));
+    if (style === "dots") {
+      svg.appendChild(el("rect", { x: fx + 0.5, y: fy + 0.5, width: 6, height: 6, rx: 1.8, fill: "none", stroke: QR_INK, "stroke-width": 1 }));
+      svg.appendChild(el("rect", { x: fx + 2, y: fy + 2, width: 3, height: 3, rx: 0.9, fill: BRAND_NAVY }));
+    } else {
+      svg.appendChild(el("path", { d: `M${fx} ${fy}h7v7h-7zM${fx + 1} ${fy + 1}v5h5v-5z`, fill: "#000", "fill-rule": "evenodd" }));
+      svg.appendChild(el("rect", { x: fx + 2, y: fy + 2, width: 3, height: 3, fill: "#000" }));
+    }
   }
 
   const { x, y, w } = m.logo;
-  svg.appendChild(el("rect", { x, y, width: w, height: w, rx: w * 0.2, fill: "#fff" }));
+  svg.appendChild(el("rect", { x, y, width: w, height: w, rx: style === "dots" ? w * 0.2 : 0, fill: "#fff" }));
   const pad = w * 0.08;
   if (logoHref) {
     const img = el("image", { x: x + pad, y: y + pad, width: w - pad * 2, height: w - pad * 2, preserveAspectRatio: "xMidYMid meet" });

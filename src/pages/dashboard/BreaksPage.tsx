@@ -196,7 +196,7 @@ export default function BreaksPage() {
     if (!w) { toast.error("Allow pop-ups to print the badges"); return; }
     void (async () => {
       // The print window is blank: the brand images go in as data, loaded before printing.
-      const [mark, wordmark] = await Promise.all([imageAsDataUrl("/android-chrome-192x192.png"), imageAsDataUrl(wordmarkUrl)]);
+      const [mark, wordmark] = await Promise.all([imageAsDataUrl("/android-chrome-512x512.png"), imageAsDataUrl(wordmarkUrl)]);
       writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })), { mark, wordmark });
       await Promise.all(Array.from(w.document.images, (img) => (img.complete ? null : new Promise((ok) => { img.onload = ok; img.onerror = ok; }))));
       w.focus();
