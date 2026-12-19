@@ -25,9 +25,10 @@ describe("myBreakView", () => {
     expect(v.leftMin).toBe(47);
   });
 
-  it("says over when the shift's breaks pass the allowance", () => {
-    const v = myBreakView({ ...base, state: "break", since: "2026-12-18T22:00:00Z", used_min: 80, breaks: 3 }, new Date(), new Date());
-    expect(v.over).toBe(true);
-    expect(v.leftMin).toBe(-5);
+  it("three breaks: inside the tolerance up to 90, over past it", () => {
+    const inside = myBreakView({ ...base, state: "break", since: "2026-12-18T22:00:00Z", used_min: 80, breaks: 3 }, new Date(), new Date());
+    expect(inside).toMatchObject({ over: false, standing: "tolerance", toleranceMin: 15, leftMin: -5 });
+    const past = myBreakView({ ...base, state: "break", since: "2026-12-18T22:00:00Z", used_min: 91, breaks: 3 }, new Date(), new Date());
+    expect(past).toMatchObject({ over: true, standing: "over", leftMin: -16 });
   });
 });

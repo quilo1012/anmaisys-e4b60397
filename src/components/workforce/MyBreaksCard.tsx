@@ -49,16 +49,20 @@ export function MyBreaksCard() {
             : "Not on a break"}
         </p>
         <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div className={cn("h-full rounded-full", v.over ? "bg-destructive" : "bg-primary")} style={{ width: `${pct}%` }} />
+          <div className={cn("h-full rounded-full", v.over ? "bg-destructive" : v.standing === "tolerance" ? "bg-amber-500" : "bg-primary")} style={{ width: `${pct}%` }} />
         </div>
         <div className="flex flex-wrap justify-between gap-2 text-sm">
           <span>Used {minutesLabel(v.usedMin)} of {minutesLabel(v.allowanceMin)}</span>
-          <span className={cn("font-semibold", v.over && "text-destructive")}>
-            {v.over ? `Over by ${minutesLabel(-v.leftMin)}` : `${minutesLabel(v.leftMin)} left`}
+          <span className={cn("font-semibold", v.over ? "text-destructive" : v.standing === "tolerance" && "text-amber-600")}>
+            {v.over
+              ? `Over by ${minutesLabel(v.usedMin - v.allowanceMin - v.toleranceMin)}`
+              : v.standing === "tolerance"
+                ? `In tolerance: ${minutesLabel(v.allowanceMin + v.toleranceMin - v.usedMin)} to go`
+                : `${minutesLabel(v.leftMin)} left`}
           </span>
         </div>
         <p className="text-xs text-muted-foreground">
-          {v.breaks === 1 ? "1 break" : `${v.breaks} breaks`} this shift
+          {v.breaks === 1 ? "1 break" : `${v.breaks} breaks`} this shift · tolerance {v.toleranceMin} min (5 min per break, up to 3)
         </p>
       </CardContent>
     </Card>

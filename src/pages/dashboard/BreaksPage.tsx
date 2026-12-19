@@ -21,6 +21,7 @@ import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
 import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
+import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/breakRule";
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
@@ -383,7 +384,7 @@ export default function BreaksPage() {
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <StatCard icon={Users} tone="emerald" label="At work" value={present.filter((p) => p.clockedInAt).length} hint="Clocked in at a kiosk" />
           <StatCard icon={Coffee} tone="amber" label="On a break" value={onBreak.length} hint={onBreak.length ? "Right now" : "Nobody right now"} />
-          <StatCard icon={AlertTriangle} tone="navy" label="Over allowance" value={over.length} hint="Past this shift's break minutes" alert={over.length > 0} />
+          <StatCard icon={AlertTriangle} tone="navy" label="Over the limit" value={over.length} hint="Past the allowance + 5 min per break" alert={over.length > 0} />
           <StatCard icon={Nfc} tone="navy" label="FOBs active" value={fobRows.length} hint="People who can use the kiosk" />
         </div>
 
@@ -436,7 +437,9 @@ export default function BreaksPage() {
                               <div className="text-xs text-muted-foreground">{p.breaks} break{p.breaks === 1 ? "" : "s"}{names.get(p.employee_id)?.has_rota === false ? " · no rota, 1h assumed" : ""}</div>
                             </td>
                             <td className={cn("p-3 text-right tabular-nums", p.overLimit ? "font-bold text-destructive" : p.remainingMin <= 10 ? "text-amber-600" : "")}>
-                              {p.overLimit ? `over ${minutesLabel(-p.remainingMin)}` : minutesLabel(p.remainingMin)}
+                              {p.overLimit
+                                ? `over ${minutesLabel(-p.remainingMin - toleranceMin(p.breaks))}`
+                                : p.remainingMin < 0 ? `in tolerance (+${minutesLabel(-p.remainingMin)})` : minutesLabel(p.remainingMin)}
                             </td>
                             <td className="whitespace-nowrap p-3 text-right">
                               {canManage && p.state === "break" && (
@@ -629,7 +632,8 @@ export default function BreaksPage() {
                     <Button type="submit" disabled={saveLimit.isPending}>Save</Button>
                   </form>
                   <p className="text-xs text-muted-foreground">
-                    The shift length comes from each employee's rota. The allowance is the total of all breaks in the shift; whoever goes past it turns red on the Now list.
+                    The shift length comes from each employee's rota. The allowance is the total of all breaks in the shift. Each break taken adds {TOLERANCE_PER_BREAK_MIN} min
+                    of tolerance, up to {TOLERATED_BREAKS} breaks ({TOLERANCE_PER_BREAK_MIN * TOLERATED_BREAKS} min): past the allowance but inside the tolerance shows amber, past both turns red on the Now list.
                     People with no rota get the short allowance. This does not change the unpaid break used for pay.
                   </p>
                 </CardContent>

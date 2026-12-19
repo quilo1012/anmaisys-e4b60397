@@ -14,7 +14,9 @@ describe("personNow", () => {
   it("counts the break in progress against the shift's whole allowance", () => {
     const list = [p("1", "a", "clock_in", "06:00"), p("2", "a", "break_start", "10:00")];
     expect(personNow(list, new Date(at("11:15")), A75)).toMatchObject({ state: "break", breakMin: 75, remainingMin: 0, overLimit: false });
-    expect(personNow(list, new Date(at("11:16")), A75)).toMatchObject({ remainingMin: -1, overLimit: true });
+    // One break earns 5 min of tolerance: red only past 80 (owner's rule, 19/12/2026).
+    expect(personNow(list, new Date(at("11:16")), A75)).toMatchObject({ remainingMin: -1, overLimit: false });
+    expect(personNow(list, new Date(at("11:21")), A75)).toMatchObject({ remainingMin: -6, overLimit: true });
   });
 
   it("adds every break of the shift: 1h on an 8-hour rota is spent by 30 + 31 minutes", () => {
@@ -22,7 +24,9 @@ describe("personNow", () => {
       p("1", "a", "break_start", "10:00"), p("2", "a", "break_end", "10:30"),
       p("3", "a", "break_start", "13:00"),
     ];
-    expect(personNow(list, new Date(at("13:31")), { allowanceMin: 60 })).toMatchObject({ breakTotalMin: 61, remainingMin: -1, overLimit: true });
+    // Two breaks earn 10 min of tolerance: 61 of 60 is not over yet (owner's rule, 19/12/2026).
+    expect(personNow(list, new Date(at("13:31")), { allowanceMin: 60 })).toMatchObject({ breakTotalMin: 61, breaks: 2, remainingMin: -1, overLimit: false });
+    expect(personNow(list, new Date(at("13:41")), { allowanceMin: 60 })).toMatchObject({ breakTotalMin: 71, remainingMin: -11, overLimit: true });
   });
 
   it("does not count a break from before this shift's start", () => {

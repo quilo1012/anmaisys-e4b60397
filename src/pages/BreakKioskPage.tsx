@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
 import { createFobReader } from "@/lib/fobReader";
+import { breakStanding, toleranceMin } from "@/lib/breakRule";
 import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
@@ -35,14 +36,14 @@ import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN,
  * seconds asks for the PIN that was set when it was locked.
  */
 
-type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number };
+type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number; breaks?: number };
 type Screen =
   | { kind: "idle" }
   | { kind: "keypad" }
   | { kind: "camera" }
   | { kind: "busy"; fob: string }
   | { kind: "who"; fob: string; who: Who }
-  | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number }
+  | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number; breaks: number }
   | { kind: "error"; message: string }
   | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
   | { kind: "unlock"; error?: string };
@@ -83,6 +84,17 @@ const DONE_TEXT: Record<PunchKind, string> = {
 
 const LONDON_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
 const londonDate = (d: Date) => LONDON_DATE.format(d);
+
+/** After a break ends: what was used, against the allowance and the tolerance (`breakRule`). */
+function doneBreakLine(used: number, allowance: number, breaks: number): string {
+  const head = `Break used: ${minutesLabel(used)} of ${minutesLabel(allowance)}`;
+  const tol = toleranceMin(breaks);
+  switch (breakStanding(used, allowance, breaks)) {
+    case "within": return `${head} · ${minutesLabel(allowance - used)} left`;
+    case "tolerance": return `${head} — within the ${tol} min tolerance`;
+    default: return `${head} — ${minutesLabel(used - allowance - tol)} over the limit (${tol} min tolerance counted)`;
+  }
+}
 
 function stateLine(who: Who, now: Date): string {
   if (who.state === "off") return "Not clocked in";
@@ -218,10 +230,11 @@ export default function BreakKioskPage() {
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` });
     if (error) { fail(kioskErrorText(error.message)); return; }
-    const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number };
+    // `breaks` arrives from BLOCO 186; before it, no tolerance is counted.
+    const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number; breaks?: number };
     lastDone.current = { code: passKey(fob), at: Date.now() };
     kioskBeep("ok");
-    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min });
+    setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min, breaks: r.breaks ?? 0 });
   }, [station, fail]);
 
   const lookUp = useCallback(async (raw: string) => {
@@ -452,14 +465,14 @@ export default function BreakKioskPage() {
             <h1 className="text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
             <p className="text-3xl">{screen.name} · {londonTime(screen.at)}</p>
             {(screen.punch === "break_start" || screen.punch === "break_end") && (
-              <p className={cn("text-2xl font-semibold", screen.used > screen.allowance ? "text-destructive" : "")}>
+              <p className={cn("text-2xl font-semibold",
+                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "over" && "text-destructive",
+                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-amber-600")}>
                 {screen.punch === "break_start"
                   ? (screen.allowance - screen.used > 0
                       ? `You have ${minutesLabel(screen.allowance - screen.used)} of break left this shift`
                       : "You have no break time left this shift")
-                  : screen.used > screen.allowance
-                    ? `Break used: ${minutesLabel(screen.used)} of ${minutesLabel(screen.allowance)} — over by ${minutesLabel(screen.used - screen.allowance)}`
-                    : `Break used: ${minutesLabel(screen.used)} of ${minutesLabel(screen.allowance)} · ${minutesLabel(screen.allowance - screen.used)} left`}
+                  : doneBreakLine(screen.used, screen.allowance, screen.breaks)}
               </p>
             )}
             {screen.punch === "break_start" && (

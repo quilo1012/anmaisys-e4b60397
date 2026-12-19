@@ -7,7 +7,8 @@ import { resolve } from "node:path";
  * reads only their own FOB) BLOCO 179–180 (the kiosk login)
  * BLOCO 181 (one kiosk PIN, set by the office), BLOCO 184 (a break ends at the production
  * kiosk) and BLOCO 185 (the review: internal break helpers closed to the API, the PIN
- * throttled on the server), 19/12/2026.
+ * throttled on the server) and BLOCO 186 (the kiosk counts the breaks, for the
+ * 5-min-per-break tolerance), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -27,6 +28,8 @@ const cases = [
   { n: 184, paste: "APLICAR-184-fim-do-break-so-na-producao.sql", migration: "20261219130000_a_break_ends_at_the_production_kiosk.sql" },
   // The Clock & breaks review (BLOCO 185).
   { n: 185, paste: "APLICAR-185-breaks-fechar-funcoes-internas-e-pin.sql", migration: "20261219140000_breaks_internals_closed_and_pin_throttled.sql" },
+  // The kiosk counts the breaks (BLOCO 186).
+  { n: 186, paste: "APLICAR-186-kiosk-conta-os-breaks.sql", migration: "20261219160000_the_kiosk_counts_the_breaks.sql" },
 ];
 
 for (const c of cases) {
@@ -44,10 +47,26 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until BLOCO 184, and BLOCO 184 until BLOCO 185 (the review).
-describe("BLOCO 185 is the last block", () => {
+// BLOCO 181 was the last block until BLOCO 184, 184 until 185 (the review), 185 until 186.
+describe("BLOCO 186 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[6].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[7].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("the kiosk counts the breaks (BLOCO 186)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[7].migration)));
+  const p184 = code(read(resolve(root, "supabase/migrations", cases[5].migration)));
+  it("both kiosk answers carry the shift's break count", () => {
+    expect(sql.match(/'breaks', public\.break_count\(v_emp\.id, (v_allow|a)\.shift_start\)/g)?.length).toBe(2);
+  });
+  it("the helper stays closed to the API", () => {
+    expect(sql).toContain("revoke all on function public.break_count(uuid, timestamptz) from public, anon, authenticated;");
+    expect(sql).not.toMatch(/grant [^;]*break_count/);
+  });
+  it("kiosk_punch keeps BLOCO 184's rule: a break ends at the production kiosk", () => {
+    expect(p184).toContain("End your break at the production kiosk");
+    expect(sql).toContain("raise exception 'End your break at the production kiosk' using errcode = '42501';");
   });
 });
 

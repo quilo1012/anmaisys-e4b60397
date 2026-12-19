@@ -1,3 +1,4 @@
+import { isOverBreakLimit } from "./breakRule";
 /**
  * The break trail by date and line (BLOCO 175).
  *
@@ -41,7 +42,7 @@ export const countedMinutes = (r: ReportRow) => (breakState(r) === "forgotten" ?
 export const NOT_ON_BOARD = "Not on the board";
 export const lineOf = (r: ReportRow) => r.line ?? NOT_ON_BOARD;
 
-export interface PersonDay { employee_id: string; totalMin: number; allowanceMin: number; over: boolean; forgotten: number }
+export interface PersonDay { employee_id: string; totalMin: number; allowanceMin: number; breaks: number; over: boolean; forgotten: number }
 export interface LineGroup { line: string; shifts: string[]; rows: ReportRow[] }
 export interface DayGroup { date: string; lines: LineGroup[]; breaks: number; people: number; overPeople: number; forgotten: number; byPerson: Map<string, PersonDay> }
 
@@ -53,10 +54,11 @@ export function groupReport(rows: readonly ReportRow[]): DayGroup[] {
     .map(([date, list]) => {
       const byPerson = new Map<string, PersonDay>();
       for (const r of list) {
-        const p = byPerson.get(r.employee_id) ?? { employee_id: r.employee_id, totalMin: 0, allowanceMin: r.allowance_min, over: false, forgotten: 0 };
+        const p = byPerson.get(r.employee_id) ?? { employee_id: r.employee_id, totalMin: 0, allowanceMin: r.allowance_min, breaks: 0, over: false, forgotten: 0 };
         p.totalMin += countedMinutes(r);
+        p.breaks++;
         if (breakState(r) === "forgotten") p.forgotten++;
-        p.over = p.totalMin > p.allowanceMin;
+        p.over = isOverBreakLimit(p.totalMin, p.allowanceMin, p.breaks);
         byPerson.set(r.employee_id, p);
       }
       const lines = new Map<string, ReportRow[]>();
