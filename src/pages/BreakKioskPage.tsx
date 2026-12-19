@@ -9,7 +9,7 @@ import { createFobReader } from "@/lib/fobReader";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
-import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
+import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
 import { useAuth } from "@/contexts/AuthContext";
 import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
@@ -93,7 +93,17 @@ export default function BreakKioskPage() {
   // A kiosk login (BLOCO 179) has nothing behind the kiosk to go back to: it signs out.
   const { role, signOut } = useAuth();
   const tabletLogin = role === "kiosk";
-  const station = effectiveStation(lock, stationOf(params.get("station")));
+  // BLOCO 184: a kiosk login given a station on Clock & breaks is that station, whatever
+  // the tablet's lock or address says — the server holds it to it (a break ends only at
+  // the production kiosk).
+  const [loginStation, setLoginStation] = useState<Station | null>(null);
+  useEffect(() => {
+    if (!tabletLogin) return;
+    supabase.rpc("my_kiosk_station").then(({ data, error }) => {
+      if (!error && (data === "break_start" || data === "break_end")) setLoginStation(data);
+    });
+  }, [tabletLogin]);
+  const station = loginStation ?? effectiveStation(lock, stationOf(params.get("station")));
   const wrongPins = useRef(0);
   const pausedUntil = useRef(0);
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
