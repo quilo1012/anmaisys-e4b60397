@@ -1,4 +1,4 @@
--- My Break Badge (BLOCO 176): an employee reads their own FOB code, and only theirs.
+-- My Break Badge (BLOCO 177): an employee reads their own FOB code, and only theirs.
 --
 -- The badge's code is the one the break kiosk already knows: `employee_fobs.fob_number`
 -- for the employee's active FOB. Until now only people who see breaks (`breaks.view`)

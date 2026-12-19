@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 
 /**
- * A QR with the Applied Nutrition mark in the middle (BLOCO 175).
+ * A QR with the Applied Nutrition mark in the middle (BLOCO 176).
  *
  * Square modules (the default, as on the printed badge) or round dots, and the AN
  * mark on a white tile in the centre. The code is made at error-correction level H —

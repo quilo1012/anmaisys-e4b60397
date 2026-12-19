@@ -1,7 +1,7 @@
--- BLOCO 175 — My breaks. Colar no SQL Editor do projeto AN Maintenance (apblxaaktftinstoidvp).
--- O mesmo que supabase/migrations/20261218230000_my_break_status.sql.
+-- BLOCO 176 — My breaks. Colar no SQL Editor do projeto AN Maintenance (apblxaaktftinstoidvp).
+-- O mesmo que supabase/migrations/20261219000000_my_break_status.sql.
 
--- My breaks (BLOCO 175): an employee sees their own break, and nobody else's.
+-- My breaks (BLOCO 176): an employee sees their own break, and nobody else's.
 --
 -- The Clock & Breaks panel is for supervisors (`breaks.view`): it lists everybody who is
 -- on a break. An employee needs one line — am I on a break, since when, how much of the

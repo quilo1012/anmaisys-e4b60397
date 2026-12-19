@@ -4,7 +4,7 @@ import { breakBadgeSvg, type BadgeArt } from "@/lib/breakBadge";
  * The QR badges for the break kiosk (BLOCO 174): one card per employee with their name,
  * a QR of their code and the code in digits, to print and cut out.
  *
- * BLOCO 174 printed `ANFOB:<code>` in the QR. Since BLOCO 176 (the Break Badge) the QR
+ * BLOCO 174 printed `ANFOB:<code>` in the QR. Since BLOCO 177 (the Break Badge) the QR
  * holds the bare code, as the owner asked: exactly what the FOB reader and the keypad
  * give the kiosk. Badges already printed with the prefix keep working — `codeFromScan`
  * still strips it — so nothing has to be reprinted.
@@ -43,7 +43,7 @@ html, body { margin: 0; background: #fff; }
 export type BadgeBrand = BadgeArt;
 
 /**
- * Writes the sheet into `d`, a blank print window: two Break Badges across (BLOCO 176,
+ * Writes the sheet into `d`, a blank print window: two Break Badges across (BLOCO 177,
  * `breakBadge`), the same card the employee sees on My Break Badge. Built node by node:
  * names are people's typing, and SVG `textContent` keeps them text.
  */

@@ -282,7 +282,7 @@ export const navItems: NavItem[] = [
   // and the Permissions page can put the row back for a role without touching this
   // file. Same treatment /dashboard/workforce and Control Center already have.
   { title: "My Attendance", shortTitle: "Attendance", url: "/dashboard/my-attendance", icon: CalendarCheck, roles: ["employee"], group: "Production", action: "attendance.view_own" },
-  // My Break Badge (BLOCO 176): the employee's own kiosk code as a badge and QR.
+  // My Break Badge (BLOCO 177): the employee's own kiosk code as a badge and QR.
   { title: "My Break Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" },
   // "Where I'm working" is OFF the employee login: owner's request, 24/11/2026. The row
   // is deleted rather than given `roles: []`, because it shared `attendance.view_own`

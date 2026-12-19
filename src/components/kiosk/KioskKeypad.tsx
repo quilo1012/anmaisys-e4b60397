@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 /**
  * Big on-screen number pad for the break kiosk (BLOCO 174): a tablet has no keyboard,
  * and the employee types the number printed on their FOB or badge. Also the PIN pad
- * that locks and unlocks the tablet (BLOCO 175), where the digits are hidden.
+ * that locks and unlocks the tablet (BLOCO 176), where the digits are hidden.
  */
 export function KioskKeypad({
   onSubmit,
@@ -39,7 +39,7 @@ export function KioskKeypad({
     if (masked) setCode("");
   };
   const shown = error ?? outerError ?? null;
-  const key = "h-20 rounded-2xl text-3xl font-bold";
+  const key = "h-20 rounded-2xl text-3xl font-bold [&_svg]:!size-8";
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-4">
       <h1 className="text-4xl font-extrabold tracking-tight">{title}</h1>

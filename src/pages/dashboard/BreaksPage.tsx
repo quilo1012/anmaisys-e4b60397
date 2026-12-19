@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer } from "lucide-react";
+import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
+import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -61,9 +64,25 @@ function useBreaksData() {
     queryKey: ["employee_fobs"],
     queryFn: async () => {
       const { data, error } = await supabase.from("employee_fobs")
-        .select("id, employee_id, fob_number, active, created_at").eq("active", true);
+        .select("id, employee_id, fob_number, active, created_at").order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Fob[];
+    },
+  });
+  // The line each person is on today, from the Headcount board (read through
+  // breaks_report, which never writes the board). Yesterday too, for a night shift.
+  const todayLines = useQuery({
+    queryKey: ["breaks_report", "today-lines"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+      const { data, error } = await supabase.rpc("breaks_report", { p_from: day(new Date(Date.now() - 86400_000)), p_to: day(new Date()) });
+      if (error) throw error;
+      const m = new Map<string, string>();
+      for (const r of [...(data ?? [])].sort((a, b) => a.break_start.localeCompare(b.break_start))) {
+        m.set(r.employee_id, [r.line ?? "Not on the board", r.shift].filter(Boolean).join(" · "));
+      }
+      return m;
     },
   });
   const settings = useQuery({
@@ -75,7 +94,7 @@ function useBreaksData() {
       return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10 }) as Settings;
     },
   });
-  return { punches, employees, fobs, settings };
+  return { punches, employees, fobs, settings, todayLines };
 }
 
 function EmployeePicker({ employees, value, onChange, exclude }: {
@@ -125,7 +144,7 @@ export default function BreaksPage() {
   const canManage = can(role, "breaks.manage");
   const canKiosk = can(role, "breaks.kiosk");
   const qc = useQueryClient();
-  const { punches, employees, fobs, settings } = useBreaksData();
+  const { punches, employees, fobs, settings, todayLines } = useBreaksData();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
 
@@ -140,13 +159,17 @@ export default function BreaksPage() {
   // FOB form
   const [fobEmployee, setFobEmployee] = useState("");
   const [fobNumber, setFobNumber] = useState("");
-  const withFob = useMemo(() => new Set((fobs.data ?? []).map((f) => f.employee_id)), [fobs.data]);
+  const liveFobs = useMemo(() => (fobs.data ?? []).filter((f) => f.active), [fobs.data]);
+  const withFob = useMemo(() => new Set(liveFobs.map((f) => f.employee_id)), [liveFobs]);
+  const [historyOf, setHistoryOf] = useState<{ id: string; preset: PunchKind | null } | null>(null);
+  const [fobSearch, setFobSearch] = useState("");
+  const [showDisabled, setShowDisabled] = useState(false);
   const addFob = useMutation({
     mutationFn: async () => {
       const n = fobNorm(fobNumber);
       if (!fobEmployee) throw new Error("Pick an employee");
       if (!n) throw new Error("Type or scan the FOB number");
-      const owner = (fobs.data ?? []).find((f) => f.fob_number === n);
+      const owner = liveFobs.find((f) => f.fob_number === n);
       if (owner) throw new Error(`FOB ${n} already belongs to ${names.get(owner.employee_id)?.full_name ?? "someone"}`);
       const { error } = await supabase.from("employee_fobs").insert({ employee_id: fobEmployee, fob_number: n });
       if (error) throw error;
@@ -154,12 +177,37 @@ export default function BreaksPage() {
     onSuccess: () => { toast.success("FOB registered"); setFobEmployee(""); setFobNumber(""); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const removeFob = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("employee_fobs").update({ active: false }).eq("id", id);
+  // Disable / enable keeps the row, so who held a FOB on a given day stays answerable.
+  const setFobActive = useMutation({
+    mutationFn: async ({ id, active, employeeId, number }: { id: string; active: boolean; employeeId: string; number: string }) => {
+      if (active) {
+        if (withFob.has(employeeId)) throw new Error(`${names.get(employeeId)?.full_name ?? "This person"} already has a live FOB. Disable that one first.`);
+        const owner = liveFobs.find((f) => f.fob_number === number);
+        if (owner) throw new Error(`FOB ${number} is now with ${names.get(owner.employee_id)?.full_name ?? "someone else"}`);
+      }
+      const { error } = await supabase.from("employee_fobs").update({ active }).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("FOB removed"); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },
+    onSuccess: (_d, v) => { toast.success(v.active ? "FOB enabled" : "FOB disabled: it no longer works at the kiosk"); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // A new number for the same person (lost FOB, new badge): the old row is switched off
+  // and a new one added, never rewritten.
+  const changeFob = useMutation({
+    mutationFn: async ({ id, employeeId, raw }: { id: string; employeeId: string; raw: string }) => {
+      const n = fobNorm(raw);
+      if (!n) throw new Error("Type the new number");
+      const owner = liveFobs.find((f) => f.fob_number === n);
+      if (owner) throw new Error(`FOB ${n} already belongs to ${names.get(owner.employee_id)?.full_name ?? "someone"}`);
+      const off = await supabase.from("employee_fobs").update({ active: false }).eq("id", id);
+      if (off.error) throw off.error;
+      const { error } = await supabase.from("employee_fobs").insert({ employee_id: employeeId, fob_number: n });
+      if (error) {
+        await supabase.from("employee_fobs").update({ active: true }).eq("id", id);
+        throw error;
+      }
+    },
+    onSuccess: () => { toast.success("New number saved; the old one no longer works"); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   const removePunch = useMutation({
@@ -189,7 +237,7 @@ export default function BreaksPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const printBadges = (rows: { name: string; dept: string | null; fob_number: string }[]) => {
+  const printBadges = async (rows: { name: string; dept: string | null; fob_number: string }[]) => {
     if (rows.length === 0) { toast.error("No codes to print"); return; }
     // Opened inside the click, before anything is awaited, or the browser blocks it.
     const w = window.open("", "_blank", "width=900,height=1000");
@@ -206,9 +254,20 @@ export default function BreaksPage() {
 
   const failed = punches.error || employees.error || fobs.error;
   const loading = punches.isLoading || employees.isLoading;
-  const fobRows = useMemo(() => (fobs.data ?? [])
+  const allFobRows = useMemo(() => (fobs.data ?? [])
     .map((f) => ({ ...f, name: names.get(f.employee_id)?.full_name ?? "Unknown", dept: names.get(f.employee_id)?.department ?? null }))
-    .sort((a, b) => a.name.localeCompare(b.name)), [fobs.data, names]);
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)), [fobs.data, names]);
+  const fobRows = useMemo(() => allFobRows.filter((f) => f.active), [allFobRows]);
+  const shownFobRows = useMemo(() => {
+    const q = fobSearch.trim().toLowerCase();
+    return allFobRows
+      .filter((f) => showDisabled || f.active)
+      .filter((f) => !q || f.name.toLowerCase().includes(q) || f.fob_number.includes(q) || (f.dept ?? "").toLowerCase().includes(q));
+  }, [allFobRows, fobSearch, showDisabled]);
+  const historyEmployee = historyOf ? (() => {
+    const e = names.get(historyOf.id);
+    return { id: historyOf.id, full_name: e?.full_name ?? "Employee", allowance_min: e?.allowance_min ?? 60 };
+  })() : null;
 
   return (
     <DashboardLayout>
@@ -239,6 +298,7 @@ export default function BreaksPage() {
         <Tabs defaultValue="now">
           <TabsList>
             <TabsTrigger value="now">Now</TabsTrigger>
+            <TabsTrigger value="byline">By line &amp; date</TabsTrigger>
             <TabsTrigger value="punches">Punches</TabsTrigger>
             <TabsTrigger value="fobs">FOBs ({fobRows.length})</TabsTrigger>
             {canManage && <TabsTrigger value="settings">Break allowance</TabsTrigger>}
@@ -252,12 +312,15 @@ export default function BreaksPage() {
                   : (
                     <table className="w-full text-sm">
                       <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Used / allowed this shift</th><th className="p-3 text-right">Left</th></tr>
+                        <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Used / allowed this shift</th><th className="p-3 text-right">Left</th><th className="p-3" /></tr>
                       </thead>
                       <tbody>
                         {present.map((p) => (
                           <tr key={p.employee_id} className={cn("border-b last:border-0", p.overLimit && "bg-destructive/5")}>
-                            <td className="p-3 font-medium">{names.get(p.employee_id)?.full_name ?? "Unknown"}<div className="text-xs font-normal text-muted-foreground">{names.get(p.employee_id)?.department ?? ""}</div></td>
+                            <td className="p-3 font-medium">
+                              <button type="button" className="text-left hover:underline" onClick={() => setHistoryOf({ id: p.employee_id, preset: null })}>{names.get(p.employee_id)?.full_name ?? "Unknown"}</button>
+                              <div className="text-xs font-normal text-muted-foreground">{todayLines.data?.get(p.employee_id) ?? names.get(p.employee_id)?.department ?? ""}</div>
+                            </td>
                             <td className="p-3">
                               {p.state === "break"
                                 ? <Badge className={cn("gap-1", p.overLimit ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black hover:bg-amber-500")}><Coffee className="h-3 w-3" /> On break since {londonTime(p.since)}</Badge>
@@ -271,6 +334,17 @@ export default function BreaksPage() {
                             <td className={cn("p-3 text-right tabular-nums", p.overLimit ? "font-bold text-destructive" : p.remainingMin <= 10 ? "text-amber-600" : "")}>
                               {p.overLimit ? `over ${minutesLabel(-p.remainingMin)}` : minutesLabel(p.remainingMin)}
                             </td>
+                            <td className="whitespace-nowrap p-3 text-right">
+                              {canManage && p.state === "break" && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => setHistoryOf({ id: p.employee_id, preset: "break_end" })}
+                                  title="End a break somebody forgot to end, with a reason">
+                                  <Square className="mr-1 h-3.5 w-3.5" /> End break
+                                </Button>
+                              )}
+                              <Button type="button" variant="ghost" size="sm" onClick={() => setHistoryOf({ id: p.employee_id, preset: null })}>
+                                <History className="mr-1 h-4 w-4" /> History
+                              </Button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -278,6 +352,10 @@ export default function BreaksPage() {
                   )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="byline">
+            <BreakReportByLine onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
           </TabsContent>
 
           <TabsContent value="punches">
@@ -293,10 +371,14 @@ export default function BreaksPage() {
                       {(punches.data ?? []).map((p) => (
                         <tr key={p.id} className="border-b last:border-0">
                           <td className="p-3 tabular-nums">{londonTime(p.punched_at)}</td>
-                          <td className="p-3">{names.get(p.employee_id)?.full_name ?? "Unknown"}</td>
+                          <td className="p-3">
+                            <button type="button" className="text-left hover:underline" onClick={() => setHistoryOf({ id: p.employee_id, preset: null })}>
+                              {names.get(p.employee_id)?.full_name ?? "Unknown"}
+                            </button>
+                          </td>
                           <td className="p-3">{PUNCH_LABEL[p.kind as PunchKind] ?? p.kind}{p.source === "auto" && <span className="ml-1 text-xs text-muted-foreground">(at clock-out)</span>}</td>
                           <td className={cn("p-3 text-xs", p.device?.endsWith(":keypad") ? "font-medium text-amber-700" : "text-muted-foreground")}>
-                            {p.device?.endsWith(":keypad") ? "Typed" : p.device?.endsWith(":qr") ? "QR" : p.source === "auto" ? "—" : "FOB"}
+                            {p.source === "admin" ? "Admin" : p.device?.endsWith(":keypad") ? "Typed" : p.device?.endsWith(":qr") ? "QR" : p.source === "auto" ? "—" : "FOB"}
                           </td>
                           {canManage && (
                             <td className="p-3 text-right">
@@ -326,7 +408,7 @@ export default function BreaksPage() {
                     <Input value={fobNumber} onChange={(e) => setFobNumber(e.target.value)} inputMode="numeric" autoComplete="off"
                       placeholder="FOB number (type it or scan it here)" className="font-figure sm:w-72" aria-label="FOB number" />
                     <Button type="button" variant="outline" title="Make a new 10-digit code for someone without a FOB (print it as a QR badge)"
-                      onClick={() => setFobNumber(newBadgeCode(new Set((fobs.data ?? []).map((f) => f.fob_number))))}>
+                      onClick={() => setFobNumber(newBadgeCode(new Set(liveFobs.map((f) => f.fob_number))))}>
                       <Wand2 className="mr-1 h-4 w-4" /> Generate code
                     </Button>
                     <Button type="submit" disabled={addFob.isPending}>{addFob.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Add</Button>
@@ -340,29 +422,52 @@ export default function BreaksPage() {
             )}
             <Card>
               <CardContent className="p-0">
-                {fobRows.length > 0 && (
-                  <div className="flex justify-end border-b p-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => printBadges(fobRows)}>
-                      <Printer className="mr-1 h-4 w-4" /> Print all QR badges ({fobRows.length})
-                    </Button>
+                <div className="flex flex-wrap items-center gap-3 border-b p-3">
+                  <div className="relative min-w-[220px] flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input value={fobSearch} onChange={(e) => setFobSearch(e.target.value)} placeholder="Search name, department or code" className="h-9 pl-9" aria-label="Search FOBs" />
                   </div>
-                )}
-                {fobRows.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No FOBs registered yet.</p> : (
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Switch checked={showDisabled} onCheckedChange={setShowDisabled} aria-label="Show disabled FOBs" /> Show disabled
+                  </label>
+                  <Button type="button" variant="outline" size="sm" disabled={fobRows.length === 0} onClick={() => void printBadges(fobRows)}>
+                    <Printer className="mr-1 h-4 w-4" /> Print all QR badges ({fobRows.length})
+                  </Button>
+                </div>
+                {shownFobRows.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{allFobRows.length === 0 ? "No FOBs registered yet." : "Nothing matches."}</p> : (
                   <table className="w-full text-sm">
                     <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <tr><th className="p-3">Employee</th><th className="p-3">FOB / code</th><th className="p-3">Since</th><th className="p-3" /></tr>
+                      <tr><th className="p-3">Employee</th><th className="p-3">FOB / code</th><th className="p-3">Status</th><th className="p-3">Since</th><th className="p-3" /></tr>
                     </thead>
                     <tbody>
-                      {fobRows.map((f) => (
-                        <tr key={f.id} className="border-b last:border-0">
+                      {shownFobRows.map((f) => (
+                        <tr key={f.id} className={cn("border-b last:border-0", !f.active && "text-muted-foreground")}>
                           <td className="p-3 font-medium">{f.name}<div className="text-xs font-normal text-muted-foreground">{f.dept ?? ""}</div></td>
                           <td className="p-3 font-figure">{f.fob_number}</td>
+                          <td className="p-3">
+                            {f.active
+                              ? <Badge variant="outline" className="border-emerald-600/40 text-emerald-700">Active</Badge>
+                              : <Badge variant="outline" className="text-muted-foreground">Disabled</Badge>}
+                          </td>
                           <td className="p-3 text-muted-foreground">{new Date(f.created_at).toLocaleDateString("en-GB")}</td>
-                          <td className="p-3 text-right">
-                            <Button type="button" variant="ghost" size="sm" onClick={() => printBadges([f])}><Printer className="mr-1 h-4 w-4" /> QR</Button>
-                            {canManage && (
-                              <Button type="button" variant="ghost" size="sm" onClick={() => { if (window.confirm(`Remove FOB ${f.fob_number} from ${f.name}?`)) removeFob.mutate(f.id); }}>Remove</Button>
+                          <td className="whitespace-nowrap p-3 text-right">
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setHistoryOf({ id: f.employee_id, preset: null })}><History className="mr-1 h-4 w-4" /> History</Button>
+                            {f.active && <Button type="button" variant="ghost" size="sm" onClick={() => void printBadges([f])}><Printer className="mr-1 h-4 w-4" /> QR</Button>}
+                            {canManage && f.active && (
+                              <Button type="button" variant="ghost" size="sm" title="Give this person a new number (lost FOB, new badge)"
+                                onClick={() => { const v = window.prompt(`New FOB or code number for ${f.name}:`, ""); if (v) changeFob.mutate({ id: f.id, employeeId: f.employee_id, raw: v }); }}>
+                                <Pencil className="mr-1 h-4 w-4" /> Change
+                              </Button>
                             )}
+                            {canManage && (f.active
+                              ? <Button type="button" variant="ghost" size="sm" className="text-destructive"
+                                  onClick={() => { if (window.confirm(`Disable FOB ${f.fob_number} (${f.name})? It stops working at the kiosk at once.`)) setFobActive.mutate({ id: f.id, active: false, employeeId: f.employee_id, number: f.fob_number }); }}>
+                                  <Ban className="mr-1 h-4 w-4" /> Disable
+                                </Button>
+                              : <Button type="button" variant="ghost" size="sm"
+                                  onClick={() => setFobActive.mutate({ id: f.id, active: true, employeeId: f.employee_id, number: f.fob_number })}>
+                                  <RotateCcw className="mr-1 h-4 w-4" /> Enable
+                                </Button>)}
                           </td>
                         </tr>
                       ))}
@@ -403,6 +508,7 @@ export default function BreaksPage() {
           )}
         </Tabs>
       </div>
+      <EmployeeBreakHistoryDialog employee={historyEmployee} preset={historyOf?.preset ?? null} canManage={canManage} onClose={() => setHistoryOf(null)} />
     </DashboardLayout>
   );
 }

@@ -8,11 +8,11 @@ import { londonTime, minutesLabel } from "@/lib/punches";
 import { myBreakView, type MyBreakStatus } from "@/lib/myBreak";
 
 /**
- * My breaks (BLOCO 175): the employee's own break, from the kiosk punches.
+ * My breaks (BLOCO 176): the employee's own break, from the kiosk punches.
  *
  * Reads `my_break_status()`, which answers only for the signed-in person's record: the
  * supervisors' Clock & Breaks list stays behind `breaks.view`. Silent until the
- * function exists (BLOCO 175 not pasted yet) and for a login with no record.
+ * function exists (BLOCO 176 not pasted yet) and for a login with no record.
  */
 export function MyBreaksCard() {
   const q = useQuery({

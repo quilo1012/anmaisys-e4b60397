@@ -16,7 +16,7 @@ import { badgeSize, breakBadgePng, breakBadgeSvg, isBadgeCode, type BadgeLayout 
 import wordmarkUrl from "@/assets/applied-nutrition-white.png";
 
 /**
- * My Break Badge (BLOCO 176): the employee's own Break Badge on their phone.
+ * My Break Badge (BLOCO 177): the employee's own Break Badge on their phone.
  *
  * The code is their existing one — `employee_fobs.fob_number` of their active FOB, the
  * number the break kiosk already knows. It is read under RLS: `employee_fobs_read_own`

@@ -1,5 +1,5 @@
 /**
- * Locking a break-kiosk tablet to its station (BLOCO 175).
+ * Locking a break-kiosk tablet to its station (BLOCO 176).
  *
  * A tablet stands at one place: the reception starts breaks, the production floor ends
  * them. Unlocked, anybody can tap "Exit kiosk" or change `?station=` and end a break

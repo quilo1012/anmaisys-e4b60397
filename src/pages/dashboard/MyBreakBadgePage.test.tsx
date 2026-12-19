@@ -1,5 +1,5 @@
 /**
- * My Break Badge (BLOCO 176): draws the signed-in employee's own code, asks only for
+ * My Break Badge (BLOCO 177): draws the signed-in employee's own code, asks only for
  * their own FOB row, and draws nothing that is not a 10-digit code.
  */
 import React from "react";

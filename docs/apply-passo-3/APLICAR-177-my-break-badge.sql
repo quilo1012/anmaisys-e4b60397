@@ -1,7 +1,7 @@
--- BLOCO 176 — My Break Badge: cada funcionário lê só o próprio FOB. Colar no SQL Editor do AN Maintenance (apblxaaktftinstoidvp).
--- O mesmo que supabase/migrations/20261218233000_my_break_badge_reads_own_fob.sql.
+-- BLOCO 177 — My Break Badge: cada funcionário lê só o próprio FOB. Colar no SQL Editor do AN Maintenance (apblxaaktftinstoidvp).
+-- O mesmo que supabase/migrations/20261219003000_my_break_badge_reads_own_fob.sql.
 
--- My Break Badge (BLOCO 176): an employee reads their own FOB code, and only theirs.
+-- My Break Badge (BLOCO 177): an employee reads their own FOB code, and only theirs.
 --
 -- The badge's code is the one the break kiosk already knows: `employee_fobs.fob_number`
 -- for the employee's active FOB. Until now only people who see breaks (`breaks.view`)

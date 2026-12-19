@@ -1,7 +1,7 @@
 import { brandedQrSvg } from "@/lib/brandedQr";
 
 /**
- * The Applied Nutrition Break Badge (BLOCO 176): one card, drawn the same everywhere —
+ * The Applied Nutrition Break Badge (BLOCO 177): one card, drawn the same everywhere —
  * on the employee's phone (My Break Badge), in the PNG they download, and on the sheet
  * the office prints.
  *

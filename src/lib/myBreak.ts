@@ -1,5 +1,5 @@
 /**
- * My breaks (BLOCO 175): what `my_break_status()` answers, read for the employee's card.
+ * My breaks (BLOCO 176): what `my_break_status()` answers, read for the employee's card.
  *
  * The database counts the minutes when it answers; the card ticks between answers, so a
  * break in progress keeps adding up without asking the server every second. Only a

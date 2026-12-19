@@ -141,7 +141,7 @@ describe("sidebar", () => {
       // read together, and come last because they are about one person. Where I'm
       // working left the menu on 24/11/2026 (owner's request).
       "My Attendance",
-      // Their break code as a badge (BLOCO 176), last of the self-service rows.
+      // Their break code as a badge (BLOCO 177), last of the self-service rows.
       "My Break Badge",
     ]);
   });

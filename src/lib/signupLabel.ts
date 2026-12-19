@@ -24,8 +24,8 @@ import QRCode from "qrcode";
  */
 
 /** The QR's dark modules as one SVG path, a run of squares per row. */
-export function qrPath(payload: string): { size: number; d: string } {
-  const qr = QRCode.create(payload, { errorCorrectionLevel: "M" });
+export function qrPath(payload: string, level: "L" | "M" | "Q" | "H" = "M"): { size: number; d: string } {
+  const qr = QRCode.create(payload, { errorCorrectionLevel: level });
   const { size, data } = qr.modules;
   let d = "";
   for (let y = 0; y < size; y++) {

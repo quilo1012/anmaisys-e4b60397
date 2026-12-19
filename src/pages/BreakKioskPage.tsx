@@ -26,7 +26,7 @@ import { effectiveStation, lockKiosk, MAX_PIN, MIN_PIN, readKioskLock, unlockKio
  * production floor) has no buttons: the pass of the FOB is the punch. The end of a
  * break is then only ever recorded on the floor, not from the kitchen.
  *
- * BLOCO 175: the tablet can be locked to its station (`kioskLock`). Locked, the address
+ * BLOCO 176: the tablet can be locked to its station (`kioskLock`). Locked, the address
  * no longer chooses the station and "Exit kiosk" is gone; holding the clock for three
  * seconds asks for the PIN that was set when it was locked. The screen wears the
  * Applied Nutrition navy and mark, in light colours whatever theme the login uses, so
@@ -291,10 +291,10 @@ export default function BreakKioskPage() {
                 : "Hold your evacuation FOB on the reader to clock in, take a break or clock out."}
             </p>
             <div className="mt-2 grid w-full max-w-xl gap-4 sm:grid-cols-2">
-              <Button type="button" variant="outline" className="h-28 rounded-2xl border-2 border-slate-200 text-2xl font-bold text-[#0E338B] hover:border-[#0E338B] hover:bg-blue-50" onClick={() => setScreen({ kind: "camera" })}>
+              <Button type="button" variant="outline" className="h-28 rounded-2xl border-2 border-slate-200 text-2xl font-bold text-[#0E338B] hover:border-[#0E338B] hover:bg-blue-50 [&_svg]:!size-9" onClick={() => setScreen({ kind: "camera" })}>
                 <QrCode className="mr-3 h-9 w-9" /> Scan QR code
               </Button>
-              <Button type="button" variant="outline" className="h-28 rounded-2xl border-2 border-slate-200 text-2xl font-bold text-[#0E338B] hover:border-[#0E338B] hover:bg-blue-50" onClick={() => setScreen({ kind: "keypad" })}>
+              <Button type="button" variant="outline" className="h-28 rounded-2xl border-2 border-slate-200 text-2xl font-bold text-[#0E338B] hover:border-[#0E338B] hover:bg-blue-50 [&_svg]:!size-9" onClick={() => setScreen({ kind: "keypad" })}>
                 <Keyboard className="mr-3 h-9 w-9" /> Type code
               </Button>
             </div>
@@ -319,7 +319,7 @@ export default function BreakKioskPage() {
                 const Icon = ICON[k];
                 return (
                   <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
-                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm", TONE[k])}>
+                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm [&_svg]:!size-10", TONE[k])}>
                     <Icon className="mr-3 h-10 w-10" /> {PUNCH_LABEL[k]}
                   </Button>
                 );

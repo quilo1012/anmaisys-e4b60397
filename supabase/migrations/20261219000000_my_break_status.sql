@@ -1,4 +1,4 @@
--- My breaks (BLOCO 175): an employee sees their own break, and nobody else's.
+-- My breaks (BLOCO 176): an employee sees their own break, and nobody else's.
 --
 -- The Clock & Breaks panel is for supervisors (`breaks.view`): it lists everybody who is
 -- on a break. An employee needs one line — am I on a break, since when, how much of the

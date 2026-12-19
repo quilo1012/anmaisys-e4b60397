@@ -1682,9 +1682,9 @@ export type Database = {
         Relationships: []
       }
       time_punches: {
-        Row: { created_by: string | null; device: string | null; employee_id: string; fob_number: string | null; id: string; kind: string; punched_at: string; source: string }
-        Insert: { created_by?: string | null; device?: string | null; employee_id: string; fob_number?: string | null; id?: string; kind: string; punched_at?: string; source?: string }
-        Update: { created_by?: string | null; device?: string | null; employee_id?: string; fob_number?: string | null; id?: string; kind?: string; punched_at?: string; source?: string }
+        Row: { created_by: string | null; device: string | null; employee_id: string; fob_number: string | null; id: string; kind: string; note: string | null; punched_at: string; source: string }
+        Insert: { created_by?: string | null; device?: string | null; employee_id: string; fob_number?: string | null; id?: string; kind: string; note?: string | null; punched_at?: string; source?: string }
+        Update: { created_by?: string | null; device?: string | null; employee_id?: string; fob_number?: string | null; id?: string; kind?: string; note?: string | null; punched_at?: string; source?: string }
         Relationships: []
       }
       employees: {
@@ -8940,6 +8940,16 @@ export type Database = {
           on_date: string
           overtime_request_id: string
           shift: string
+        }[]
+      }
+      breaks_admin_punch: { Args: { p_at: string; p_employee: string; p_kind: string; p_note: string }; Returns: Json }
+      breaks_report: {
+        Args: { p_employee?: string; p_from: string; p_to: string }
+        Returns: {
+          allowance_min: number; board_status: string | null; break_end: string | null; break_start: string; department: string | null
+          employee_id: string; end_how: string | null; end_id: string | null; end_note: string | null; full_name: string
+          line: string | null; line_kind: string | null; minutes: number; shift: string | null; start_how: string
+          start_id: string; start_note: string | null; work_date: string
         }[]
       }
       breaks_people: { Args: Record<PropertyKey, never>; Returns: { allowance_min: number; department: string | null; full_name: string; has_rota: boolean; id: string; shift_hours: number | null; shift_start: string }[] }
