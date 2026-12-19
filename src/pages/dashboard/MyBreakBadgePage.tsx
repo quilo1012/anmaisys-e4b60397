@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -12,7 +12,7 @@ import { LoadFailed } from "@/components/portal/LoadFailed";
 import { useMyEmployee } from "@/hooks/useOvertimeRequests";
 import { isSharedTabletSession } from "@/lib/sharedTabletSession";
 import { imageAsDataUrl } from "@/lib/brandedQr";
-import { badgeSize, breakBadgePng, breakBadgeSvg, isBadgeCode, type BadgeLayout } from "@/lib/breakBadge";
+import { badgeSize, breakBadgePng, breakBadgeQrSvg, breakBadgeSvg, isBadgeCode, saveBadgeImage, type BadgeLayout } from "@/lib/breakBadge";
 import wordmarkUrl from "@/assets/applied-nutrition-white.png";
 
 /**
@@ -26,6 +26,10 @@ import wordmarkUrl from "@/assets/applied-nutrition-white.png";
  * The QR holds exactly the 10 digits. A code that is not 10 digits is not drawn: the
  * page says so and sends the person to their supervisor, instead of a badge that would
  * not match the rule.
+ *
+ * Saving: "Download Badge" saves the whole card and "Download QR code" just the QR with
+ * the code under it. On a phone both open the share sheet, so "Save Image" puts the
+ * picture in Photos; elsewhere they download a PNG.
  *
  * Wallet passes: there is no Apple Wallet pass certificate or Google Wallet issuer for
  * this project, so no wallet button is shown. Add one only together with that setup.
@@ -73,7 +77,7 @@ export default function MyBreakBadgePage() {
 
   const holder = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<null | "badge" | "qr">(null);
   const code = fob.data ?? null;
   const name = me.data?.full_name ?? "";
   const ready = !!name && isBadgeCode(code) && art.isSuccess;
@@ -90,27 +94,26 @@ export default function MyBreakBadgePage() {
     return () => { box.replaceChildren(); svgRef.current = null; };
   }, [ready, name, code, art.data, layout]);
 
-  const download = async () => {
-    if (!svgRef.current || !code) return;
-    setSaving(true);
+  const save = async (what: "badge" | "qr") => {
+    if (!code || !isBadgeCode(code)) return;
+    setSaving(what);
     try {
-      const copy = svgRef.current.cloneNode(true) as SVGSVGElement;
-      const { w, h } = badgeSize(layout);
-      copy.setAttribute("width", String(w));
-      copy.setAttribute("height", String(h));
-      const blob = await breakBadgePng(copy, 3);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `break-badge-${code}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      let svg: SVGSVGElement;
+      if (what === "badge") {
+        if (!svgRef.current) return;
+        svg = svgRef.current.cloneNode(true) as SVGSVGElement;
+        const { w, h } = badgeSize(layout);
+        svg.setAttribute("width", String(w));
+        svg.setAttribute("height", String(h));
+      } else {
+        svg = breakBadgeQrSvg(document, code, art.data?.mark);
+      }
+      const blob = await breakBadgePng(svg, what === "badge" ? 3 : 2);
+      await saveBadgeImage(blob, what === "badge" ? `break-badge-${code}.png` : `break-badge-qr-${code}.png`);
     } catch (e) {
-      toast.error((e as Error).message || "Could not save the badge");
+      toast.error((e as Error).message || "Could not save the picture");
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
@@ -133,12 +136,17 @@ export default function MyBreakBadgePage() {
         <div ref={holder} className={layout === "portrait" ? "mx-auto w-full max-w-sm drop-shadow-sm" : "mx-auto w-full max-w-2xl drop-shadow-sm"} data-testid="my-break-badge">
           {!art.isSuccess && <Skeleton className={layout === "portrait" ? "aspect-[640/1000] w-full rounded-2xl" : "aspect-[1050/640] w-full rounded-2xl"} />}
         </div>
-        <div className="flex justify-center">
-          <Button type="button" size="lg" onClick={() => void download()} disabled={!ready || saving}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+        <div className="flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-center">
+          <Button type="button" size="lg" onClick={() => void save("badge")} disabled={!ready || saving !== null}>
+            {saving === "badge" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             Download Badge
           </Button>
+          <Button type="button" size="lg" variant="outline" onClick={() => void save("qr")} disabled={!ready || saving !== null}>
+            {saving === "qr" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
+            Download QR code
+          </Button>
         </div>
+        <p className="text-center text-xs text-muted-foreground">On your phone, choose "Save Image" to keep it in Photos.</p>
       </div>
     );
   }
