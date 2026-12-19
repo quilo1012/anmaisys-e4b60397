@@ -8,7 +8,8 @@ import { resolve } from "node:path";
  * BLOCO 181 (one kiosk PIN, set by the office), BLOCO 184 (a break ends at the production
  * kiosk) and BLOCO 185 (the review: internal break helpers closed to the API, the PIN
  * throttled on the server) and BLOCO 186 (the kiosk counts the breaks, for the
- * 5-min-per-break tolerance), 19/12/2026.
+ * 5-min-per-break tolerance) and BLOCO 187 (one tablet inside production starts and
+ * ends breaks), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -30,6 +31,8 @@ const cases = [
   { n: 185, paste: "APLICAR-185-breaks-fechar-funcoes-internas-e-pin.sql", migration: "20261219140000_breaks_internals_closed_and_pin_throttled.sql" },
   // The kiosk counts the breaks (BLOCO 186).
   { n: 186, paste: "APLICAR-186-kiosk-conta-os-breaks.sql", migration: "20261219160000_the_kiosk_counts_the_breaks.sql" },
+  // One tablet inside production (BLOCO 187).
+  { n: 187, paste: "APLICAR-187-um-kiosk-na-producao.sql", migration: "20261219200000_one_production_kiosk_starts_and_ends.sql" },
 ];
 
 for (const c of cases) {
@@ -47,10 +50,33 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until BLOCO 184, 184 until 185 (the review), 185 until 186.
-describe("BLOCO 186 is the last block", () => {
+// BLOCO 181 was the last block until 184, 184 until 185 (the review), 185 until 186, 186 until 187.
+describe("BLOCO 187 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[7].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[8].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("one tablet inside production starts and ends breaks (BLOCO 187)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[8].migration)));
+  const p186 = code(read(resolve(root, "supabase/migrations", cases[7].migration)));
+  it("the station list and its setter take 'breaks'", () => {
+    expect(sql).toContain("check (station in ('break_start', 'break_end', 'breaks'))");
+    expect(sql).toContain("if p_station not in ('break_start', 'break_end', 'breaks') then");
+  });
+  it("counts 'breaks' as a production kiosk for BLOCO 184's rule", () => {
+    expect(sql).toContain("where station in ('break_end', 'breaks')");
+    expect(sql).toContain("not in ('break_end', 'breaks') then");
+  });
+  it("never ends a break within 2 minutes of its start", () => {
+    expect(sql).toMatch(/p_kind = 'break_end' and v_since is not null and v_now - v_since < interval '2 minutes'/);
+  });
+  it("keeps BLOCO 186's break count and the rest of kiosk_punch", () => {
+    expect(sql).toContain("'breaks', public.break_count(v_emp.id, a.shift_start))");
+    for (const line of ["raise exception 'This FOB is not registered to anyone' using errcode = 'P0002';", "perform pg_advisory_xact_lock(hashtext('time_punches:' || v_emp.id::text));"]) {
+      expect(p186).toContain(line);
+      expect(sql).toContain(line);
+    }
   });
 });
 

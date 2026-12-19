@@ -11,7 +11,7 @@ import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
-import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
+import { allowedPunches, autoPunch, londonTime, MIN_BREAK_BEFORE_END_MIN, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
 import { useAuth } from "@/contexts/AuthContext";
 import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
@@ -116,7 +116,7 @@ export default function BreakKioskPage() {
   useEffect(() => {
     if (!tabletLogin) return;
     supabase.rpc("my_kiosk_station").then(({ data, error }) => {
-      if (!error && (data === "break_start" || data === "break_end")) setLoginStation(data);
+      if (!error && (data === "break_start" || data === "break_end" || data === "breaks")) setLoginStation(data);
     });
   }, [tabletLogin]);
   const station = loginStation ?? effectiveStation(lock, stationOf(params.get("station")));
@@ -254,6 +254,15 @@ export default function BreakKioskPage() {
       await punch(fob, who, "break_start");
       return;
     }
+    if (station === "breaks") {
+      const does = autoPunch(who.state, who.since, new Date());
+      if (does === "too_soon") {
+        fail(`${who.full_name}: your break started at ${londonTime(who.since)}. Pass again after ${MIN_BREAK_BEFORE_END_MIN} minutes to end it.`);
+        return;
+      }
+      await punch(fob, who, does);
+      return;
+    }
     if (station === "break_end") {
       if (who.state !== "break") {
         fail(`${who.full_name}: not on a break. Start it at the reception.`);
@@ -312,7 +321,7 @@ export default function BreakKioskPage() {
     return () => window.clearInterval(t);
   }, [screen.kind]);
 
-  const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" ? "bg-sky-600" : "bg-emerald-600";
+  const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" || station === "breaks" ? "bg-sky-600" : "bg-emerald-600";
   return (
     <div className="flex min-h-svh flex-col bg-muted/40 text-foreground"
       // On an iPad, Safari lets a page take the focus only from a touch. One touch
@@ -364,7 +373,7 @@ export default function BreakKioskPage() {
           ) : (
             <div className="flex items-center gap-3 text-xs">
               <button type="button" className="flex items-center gap-1 text-white/70 hover:text-white"
-                onClick={() => { void checkCentralPin(); setScreen({ kind: "lock", step: "station", station: station === "full" ? "break_start" : station }); }}>
+                onClick={() => { void checkCentralPin(); setScreen({ kind: "lock", step: "station", station: station === "full" ? "breaks" : station }); }}>
                 <LockOpen className="h-3 w-3" /> Lock tablet
               </button>
               {tabletLogin ? (
@@ -388,18 +397,20 @@ export default function BreakKioskPage() {
         {screen.kind === "idle" && (
           <div className="flex w-full flex-col items-center gap-6 text-center">
             <div className={cn("rounded-full p-8",
-              station === "break_start" ? "bg-amber-500/15" : station === "break_end" ? "bg-sky-600/15" : "bg-emerald-600/10")}>
+              station === "break_start" ? "bg-amber-500/15" : station === "break_end" || station === "breaks" ? "bg-sky-600/15" : "bg-emerald-600/10")}>
               {station === "break_start" ? <Coffee className="h-20 w-20 text-amber-600" />
                 : station === "break_end" ? <Play className="h-20 w-20 text-sky-700" />
+                : station === "breaks" ? <Coffee className="h-20 w-20 text-sky-700" />
                 : <Nfc className="h-20 w-20 text-emerald-700" />}
             </div>
             <div>
               <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
+                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : station === "breaks" ? "Break out · Break in" : "Pass your FOB"}
               </h1>
               <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
                 {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
                   : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
+                  : station === "breaks" ? "Pass your FOB as you leave the floor and again when you are back, ready to work. The system knows which."
                   : "Hold your FOB on the reader to clock in, take a break or clock out."}
               </p>
             </div>
@@ -477,7 +488,9 @@ export default function BreakKioskPage() {
             )}
             {screen.punch === "break_start" && (
               <p className="text-xl text-muted-foreground">
-                {station === "break_start" ? "Pass your FOB on the production floor when you come back." : "Pass your FOB again when you come back."}
+                {station === "break_start" ? "Pass your FOB on the production floor when you come back."
+                  : station === "breaks" ? "Pass your FOB here again when you are back, hands washed and in your coat, hairnet and beard cover."
+                  : "Pass your FOB again when you come back."}
               </p>
             )}
           </div>
@@ -498,12 +511,12 @@ export default function BreakKioskPage() {
               Pick the one job this tablet does. Locked, nobody can switch it or leave the kiosk without the PIN.
               {centralPin ? " It unlocks with the office's kiosk PIN, set on Clock & breaks." : ""}
             </p>
-            <div className="grid w-full gap-4 sm:grid-cols-2">
-              {(["break_start", "break_end"] as const).map((s) => (
+            <div className="grid w-full gap-4 sm:grid-cols-3">
+              {(["breaks", "break_start", "break_end"] as const).map((s) => (
                 <button key={s} type="button" onClick={() => setScreen({ ...screen, station: s })}
                   className={cn("flex h-32 flex-col items-center justify-center gap-2 rounded-2xl border-2 text-2xl font-bold transition",
                     screen.station === s ? "border-[#162636] bg-muted" : "border-border text-muted-foreground hover:border-foreground/40")}>
-                  {s === "break_start" ? <Coffee className="h-9 w-9 text-amber-600" /> : <Play className="h-9 w-9 text-sky-700" />}
+                  {s === "break_start" ? <Coffee className="h-9 w-9 text-amber-600" /> : s === "breaks" ? <Coffee className="h-9 w-9 text-sky-700" /> : <Play className="h-9 w-9 text-sky-700" />}
                   {STATION_LABEL[s]}
                 </button>
               ))}
