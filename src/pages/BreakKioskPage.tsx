@@ -188,12 +188,9 @@ export default function BreakKioskPage() {
     if (!data) { setScreen({ kind: "error", message: `FOB ${fob} is not registered. Ask your supervisor to add it.` }); return; }
     const who = data as unknown as Who;
     // A fixed station punches on the pass, or says why it cannot.
+    // The reception (19/12/2026): the pass starts a break, or ends the one in progress.
     if (station === "break_start") {
-      if (who.state === "break") {
-        setScreen({ kind: "error", message: `${who.full_name}: already on a break since ${londonTime(who.since)}. End it on the production floor.` });
-        return;
-      }
-      await punch(fob, who, "break_start");
+      await punch(fob, who, who.state === "break" ? "break_end" : "break_start");
       return;
     }
     if (station === "break_end") {
@@ -327,10 +324,10 @@ export default function BreakKioskPage() {
             </div>
             <div>
               <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
+                {station === "break_start" ? "Start or end your break" : station === "break_end" ? "Back from break" : "Pass your FOB"}
               </h1>
               <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
-                {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
+                {station === "break_start" ? "Hold your FOB on the reader as you leave, and again when you come back."
                   : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
                   : "Hold your FOB on the reader to clock in, take a break or clock out."}
               </p>
@@ -402,7 +399,7 @@ export default function BreakKioskPage() {
             )}
             {screen.punch === "break_start" && (
               <p className="text-xl text-muted-foreground">
-                {station === "break_start" ? "Pass your FOB on the production floor when you come back." : "Pass your FOB again when you come back."}
+                Pass your FOB again when you come back.
               </p>
             )}
           </div>

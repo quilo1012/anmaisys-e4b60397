@@ -37,9 +37,14 @@ export function allowedPunches(state: PunchState): PunchKind[] {
 }
 
 /**
- * A kiosk can be a fixed station: the reception starts breaks, the production floor
- * ends them. One pass of the FOB is the punch, no button, so nobody ends a break while
- * still in the kitchen — the end is only ever recorded at the floor.
+ * A kiosk can be a fixed station. One pass of the FOB is the punch, no button.
+ *
+ * - `break_start`, the reception: the pass starts a break, or ends it if the person is
+ *   already on one (owner's decision, 19/12/2026 — until then the reception only
+ *   started breaks and the end had to be recorded on the production floor).
+ * - `break_end`, the production floor: the pass only ends a break.
+ *
+ * The key stays `break_start` so tablets already locked to the reception keep working.
  */
 export type Station = "full" | "break_start" | "break_end";
 export function stationOf(param: string | null | undefined): Station {
@@ -47,7 +52,7 @@ export function stationOf(param: string | null | undefined): Station {
 }
 export const STATION_LABEL: Record<Station, string> = {
   full: "Clock & breaks",
-  break_start: "Break start · Reception",
+  break_start: "Breaks · Reception",
   break_end: "Break end · Production",
 };
 
