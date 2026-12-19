@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 
 /**
  * BLOCO 176 (My breaks: `my_break_status()`), BLOCO 177 (My Break Badge: an employee
- * reads only their own FOB) and BLOCO 179–180 (the kiosk login), 19/12/2026.
+ * reads only their own FOB) BLOCO 179–180 (the kiosk login)
+ * and BLOCO 181 (one kiosk PIN, set by the office), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -19,6 +20,7 @@ const cases = [
   // The kiosk login (BLOCO 179–180): the role, then what it may do, in two runs.
   { n: 179, paste: "APLICAR-179-login-do-kiosk.sql", migration: "20261219090000_a_kiosk_login.sql" },
   { n: 180, paste: "APLICAR-180-login-do-kiosk-so-o-kiosk.sql", migration: "20261219090100_a_kiosk_login_holds_the_kiosk_only.sql" },
+  { n: 181, paste: "APLICAR-181-pin-unico-do-kiosk.sql", migration: "20261219100000_one_kiosk_pin.sql" },
 ];
 
 for (const c of cases) {
@@ -36,9 +38,32 @@ for (const c of cases) {
   });
 }
 
-describe("BLOCO 180 is the last block", () => {
+describe("BLOCO 181 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[3].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[4].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("the one kiosk PIN", () => {
+  const pin = code(read(resolve(root, "supabase/migrations", cases[4].migration)));
+  it("keeps only a bcrypt hash, in a table nobody can read", () => {
+    expect(pin).toMatch(/alter table public\.kiosk_pin enable row level security/);
+    expect(pin).toMatch(/revoke all on table public\.kiosk_pin from authenticated/);
+    expect(pin).not.toMatch(/create policy/i);
+    expect(pin).not.toMatch(/grant [^;]*on table public\.kiosk_pin/i);
+    expect(pin).toMatch(/extensions\.crypt\(p_pin, extensions\.gen_salt\('bf'\)\)/);
+  });
+  it("only whoever manages breaks sets it, and only the kiosk checks it", () => {
+    expect(pin).toMatch(/breaks_set_kiosk_pin[\s\S]*?can_manage_breaks\(auth\.uid\(\)\)/);
+    expect(pin).toMatch(/kiosk_unlock[\s\S]*?can_punch_kiosk\(auth\.uid\(\)\)/);
+    expect(pin).toMatch(/'\^\[0-9\]\{4,8\}\$'/);
+  });
+  it("hands back true or false, never the hash", () => {
+    expect(pin).toMatch(/function public\.kiosk_unlock\(p_pin text\)\s*returns boolean/);
+    expect(pin).not.toMatch(/returns (text|setof|table)/i);
+    for (const fn of ["breaks_set_kiosk_pin(text)", "kiosk_pin_is_set()", "kiosk_unlock(text)"]) {
+      expect(pin).toContain(`revoke all on function public.${fn} from anon`);
+    }
   });
 });
 

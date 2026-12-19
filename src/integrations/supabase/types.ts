@@ -8956,6 +8956,9 @@ export type Database = {
       fob_norm: { Args: { p: string }; Returns: string }
       kiosk_punch: { Args: { p_device?: string; p_fob: string; p_kind: string }; Returns: Json }
       kiosk_whois: { Args: { p_fob: string }; Returns: Json }
+      kiosk_pin_is_set: { Args: Record<PropertyKey, never>; Returns: boolean }
+      kiosk_unlock: { Args: { p_pin: string }; Returns: boolean }
+      breaks_set_kiosk_pin: { Args: { p_pin: string | null }; Returns: undefined }
       my_break_status: { Args: Record<PropertyKey, never>; Returns: Json }
       my_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
       my_overtime_block: {
