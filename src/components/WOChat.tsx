@@ -8,6 +8,7 @@ import { MessageCircle, Send, Loader2, Image as ImageIcon } from "lucide-react";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage, getWOPhotoUrl } from "@/hooks/useWOPhotos";
+import { holdAppReload } from "@/hooks/useAppUpdater";
 import { toast } from "sonner";
 
 /**
@@ -64,6 +65,8 @@ export function WOChat({ workOrderId }: { workOrderId: string }) {
     // The path is what gets stored. `wo-photos` is private, so a URL built now would be
     // dead on arrival — the signature has to be asked for at read time, per message.
     const path = `chat/${workOrderId}/${Date.now()}_${file.name}`;
+    // A new build must not reload the page mid-send (see useAppUpdater, 19/12/2026).
+    const release = holdAppReload();
     try {
       const compressed = await compressImage(file);
       const { error } = await supabase.storage.from("wo-photos").upload(path, compressed);
@@ -77,6 +80,7 @@ export function WOChat({ workOrderId }: { workOrderId: string }) {
         description: (err as { message?: string })?.message ?? "Try again.",
       });
     } finally {
+      release();
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
     }
