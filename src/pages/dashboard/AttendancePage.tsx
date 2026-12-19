@@ -28,7 +28,7 @@ import { ReadFailed } from "@/components/workforce/ReadFailed";
 import { ClockCoverageNote } from "@/components/workforce/ClockCoverageNote";
 import { ClockReconciliation } from "@/components/workforce/ClockReconciliation";
 import { earlyFinishesFromClock, followsClock, type BoardDay } from "@/lib/clockToBoard";
-import { parseTimeMotoWorkbook, dropDaysNotWorkedYet, matchNames, mergeClockRowsPerDay, settlementsFor, type TimeMotoParse } from "@/lib/timeMotoSheet";
+import { parseTimeMotoWorkbook, dropDaysNotWorkedYet, matchNames, mergeClockRowsPerDay, settlementsFor, timeMotoIdsToFill, type TimeMotoParse } from "@/lib/timeMotoSheet";
 import { saveSettlement } from "@/lib/saveSettlement";
 import { splitAbsences } from "@/lib/absenceKind";
 
@@ -185,9 +185,9 @@ export default function AttendancePage() {
   const { data: roster = [], isError: rosterErr, refetch: refetchRoster } = useQuery({
     queryKey: ["attendance-roster"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("employees").select("id, full_name, department, sheet_aliases").eq("active", true);
+      const { data, error } = await supabase.from("employees").select("id, full_name, department, sheet_aliases, timemoto_user_id").eq("active", true);
       if (error) throw error;
-      return (data ?? []) as { id: string; full_name: string; department: string | null; sheet_aliases: string | null }[];
+      return (data ?? []) as { id: string; full_name: string; department: string | null; sheet_aliases: string | null; timemoto_user_id: string | null }[];
     },
   });
 
@@ -301,7 +301,7 @@ export default function AttendancePage() {
    * of the unsettled list and into the count in the same breath.
    */
   const match = useMemo(
-    () => (preview ? matchNames(preview.names, roster, assigned) : { matched: [], unmatched: [] }),
+    () => (preview ? matchNames(preview.names, roster, assigned, preview.userIdByName) : { matched: [], unmatched: [] }),
     [preview, roster, assigned],
   );
 
@@ -404,8 +404,19 @@ export default function AttendancePage() {
         if (!saved.ok) toast.error(`Could not save the TimeMoto name for one employee: ${saved.message}`);
         else if (saved.renamed) renamed++;
       }
-      if (renamed > 0) qc.invalidateQueries({ queryKey: ["attendance-roster"] });
+      // The TimeMoto user ID is the employee number (BLOCO 189). When the file carries
+      // it, people who have none yet get theirs; the database never overwrites one and
+      // never gives one ID to two people. A failure here does not undo the import.
+      const idPairs = timeMotoIdsToFill(match.matched, preview.userIdByName ?? {}, roster);
+      let idsSet = 0;
+      if (idPairs.length) {
+        const { data: filled, error: idErr } = await (supabase as any).rpc("attendance_fill_timemoto_ids", { p_pairs: idPairs });
+        if (idErr) toast.error(`Imported, but the TimeMoto IDs could not be saved: ${idErr.message}`);
+        else idsSet = Number((filled as { set?: number } | null)?.set ?? 0);
+      }
+      if (renamed > 0 || idsSet > 0) qc.invalidateQueries({ queryKey: ["attendance-roster"] });
       toast.success(`Imported ${rows.length} day${rows.length === 1 ? "" : "s"}`
+        + (idsSet ? ` · ${idsSet} TimeMoto ID${idsSet === 1 ? "" : "s"} saved` : "")
         + (boardMarked ? ` · ${boardMarked} early finish${boardMarked === 1 ? "" : "es"} copied to the board` : ""));
       if (boardMarked) qc.invalidateQueries({ queryKey: ["headcount-allocations"] });
       // Marked as chosen: the default-period query writes `from`/`to` from a

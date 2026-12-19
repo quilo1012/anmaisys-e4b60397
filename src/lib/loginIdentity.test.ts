@@ -119,7 +119,10 @@ describe("an employee badge number", () => {
   it("is not a word, a line, or a number on its own", () => {
     expect(resolveIdentity("line3", []).kind).toBe("unknown");
     expect(resolveIdentity("daniel", []).kind).toBe("unknown");
-    expect(resolveIdentity("12345", []).kind).toBe("unknown");
+    // The TimeMoto user ID is the employee number now (BLOCO 189): digits alone sign in.
+    expect(resolveIdentity("62", [])).toEqual({ kind: "employee", employee_ref: "62" });
+    expect(resolveIdentity("4", [])).toEqual({ kind: "employee", employee_ref: "4" });
+    expect(resolveIdentity("1234567", []).kind).toBe("unknown");
     expect(resolveIdentity("E 045", []).kind).toBe("unknown");
   });
 });

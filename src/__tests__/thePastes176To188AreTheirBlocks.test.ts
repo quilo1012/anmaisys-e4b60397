@@ -9,7 +9,8 @@ import { resolve } from "node:path";
  * kiosk) and BLOCO 185 (the review: internal break helpers closed to the API, the PIN
  * throttled on the server) and BLOCO 186 (the kiosk counts the breaks, for the
  * 5-min-per-break tolerance) and BLOCO 187 (one tablet inside production starts and
- * ends breaks) and BLOCO 188 (the TimeMoto ID works at the kiosk until a FOB), 19/12/2026.
+ * ends breaks) and BLOCO 188 (the TimeMoto ID works at the kiosk until a FOB) and BLOCO 189 (the TimeMoto ID is the
+ * employee number), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -35,6 +36,8 @@ const cases = [
   { n: 187, paste: "APLICAR-187-um-kiosk-na-producao.sql", migration: "20261219200000_one_production_kiosk_starts_and_ends.sql" },
   // The TimeMoto ID until a FOB (BLOCO 188).
   { n: 188, paste: "APLICAR-188-id-timemoto-ate-ter-fob.sql", migration: "20261219210000_timemoto_id_until_a_fob.sql" },
+  // The TimeMoto user ID is the employee number (BLOCO 189).
+  { n: 189, paste: "APLICAR-189-id-timemoto-e-o-numero.sql", migration: "20261219230000_timemoto_id_is_the_number.sql" },
 ];
 
 for (const c of cases) {
@@ -52,10 +55,10 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until 184, then 185, 186, 187, and 187 until 188.
-describe("BLOCO 188 is the last block", () => {
+// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, and 188 until 189.
+describe("BLOCO 189 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[9].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[10].migration)).trimEnd())).toBe(true);
   });
 });
 
@@ -189,5 +192,22 @@ describe("what an employee may read", () => {
     expect(code(badge)).toMatch(/for select to authenticated/);
     expect(code(badge)).toMatch(/using \(employee_id = public\.my_employee_id\(\)\)/);
     expect(code(badge)).not.toMatch(/for (all|insert|update|delete)/i);
+  });
+});
+
+describe("the TimeMoto ID is the employee number (BLOCO 189)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[10].migration)));
+  it("keeps employee_ref equal to the TimeMoto ID, and the old number once", () => {
+    expect(sql).toMatch(/before insert or update of timemoto_user_id, employee_ref on public\.employees/);
+    expect(sql).toMatch(/if v_old is not null and new\.previous_employee_ref is null then\s+new\.previous_employee_ref := v_old;/);
+    expect(sql).toMatch(/new\.employee_ref := v_id;/);
+    // A record with no TimeMoto ID keeps its number.
+    expect(sql).toMatch(/if v_id is null then\s+return new;/);
+  });
+  it("the import only fills IDs that are missing, never one a live colleague holds", () => {
+    expect(sql).toContain("public.has_action(auth.uid(), 'workforce.manage', array['admin']::public.app_role[])");
+    expect(sql).toMatch(/'reason', 'has another TimeMoto ID'/);
+    expect(sql).toMatch(/'reason', 'ID belongs to someone else'/);
+    expect(sql).toContain("revoke all on function public.attendance_fill_timemoto_ids(jsonb) from public, anon;");
   });
 });
