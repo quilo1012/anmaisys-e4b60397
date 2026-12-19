@@ -224,7 +224,7 @@ export default function BreaksPage() {
   const [historyOf, setHistoryOf] = useState<{ id: string; preset: PunchKind | null } | null>(null);
   const [fobSearch, setFobSearch] = useState("");
   const [showDisabled, setShowDisabled] = useState(false);
-  // BLOCO 182: the people just given a code in one go, kept so their badges can be printed.
+  // The people just given a code in one go, kept so their badges can be printed.
   const [justGiven, setJustGiven] = useState<{ name: string; dept: string | null; fob_number: string }[]>([]);
   const addFob = useMutation({
     mutationFn: async () => {
@@ -303,16 +303,24 @@ export default function BreaksPage() {
   const giveEveryoneACode = useMutation({
     mutationFn: async () => {
       const rows = codesForEveryone(withoutCode, fobs.data ?? []);
-      // In slices, so one long list is never one huge request.
+      const asBadge = (r: { employee_id: string; fob_number: string }) =>
+        ({ name: names.get(r.employee_id)?.full_name ?? "Unknown", dept: names.get(r.employee_id)?.department ?? null, fob_number: r.fob_number });
+      // In slices, so one long list is never one huge request. A slice that fails does
+      // not hide the ones already saved: those people have codes now, so their badges
+      // are still offered for printing, and the message says how many are missing.
+      const saved: typeof rows = [];
       for (let i = 0; i < rows.length; i += 100) {
-        const { error } = await supabase.from("employee_fobs").insert(rows.slice(i, i + 100));
-        if (error) throw error;
+        const slice = rows.slice(i, i + 100);
+        const { error } = await supabase.from("employee_fobs").insert(slice);
+        if (error) return { made: saved.map(asBadge), missing: rows.length - saved.length, error: error.message };
+        saved.push(...slice);
       }
-      return rows.map((r) => ({ name: names.get(r.employee_id)?.full_name ?? "Unknown", dept: names.get(r.employee_id)?.department ?? null, fob_number: r.fob_number }));
+      return { made: saved.map(asBadge), missing: 0, error: null as string | null };
     },
-    onSuccess: (made) => {
+    onSuccess: ({ made, missing, error }) => {
       setJustGiven(made);
-      toast.success(`${made.length} people have a code now. Print their badges below.`);
+      if (missing > 0) toast.error(`${made.length} people got a code; ${missing} did not (${error}). Press the button again for the rest.`);
+      else toast.success(`${made.length} people have a code now. Print their badges below.`);
       qc.invalidateQueries({ queryKey: ["employee_fobs"] });
     },
     onError: (e: Error) => { toast.error(e.message); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },

@@ -15,7 +15,7 @@ function typeAtWindow(s: string) {
   for (const ch of s) { fireEvent.keyDown(window, { key: ch }); vi.advanceTimersByTime(8); }
 }
 
-describe("the kiosk takes the FOB reader however it ends a number (BLOCO 182)", () => {
+describe("the kiosk takes the FOB reader however it ends a number", () => {
   beforeEach(() => { vi.useFakeTimers(); rpc.mockClear(); localStorage.clear(); });
   afterEach(() => { vi.useRealTimers(); });
 

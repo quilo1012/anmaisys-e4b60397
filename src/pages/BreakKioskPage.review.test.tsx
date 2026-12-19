@@ -1,0 +1,67 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { render, act, fireEvent, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+type Rpc = (fn: string, args?: unknown) => Promise<{ data: unknown; error: { message: string } | null }>;
+const rpc = vi.fn<Rpc>();
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (fn: string, args?: unknown) => rpc(fn, args) } }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "kiosk", signOut: vi.fn() }) }));
+vi.mock("@/components/kiosk/KioskQrScanner", () => ({ KioskQrScanner: () => null }));
+
+import BreakKioskPage from "./BreakKioskPage";
+
+const who = { employee_id: "e1", full_name: "Gustavo Braz", state: "in", since: null, allowance_min: 75, used_min: 0 };
+const calls = (fn: string) => rpc.mock.calls.filter((c) => c[0] === fn).length;
+
+async function pass(code: string) {
+  for (const ch of code) { fireEvent.keyDown(window, { key: ch }); vi.advanceTimersByTime(8); }
+  fireEvent.keyDown(window, { key: "Enter" });
+  await act(async () => {});
+  await act(async () => {});
+}
+
+describe("the kiosk after the review (19/12/2026)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rpc.mockReset();
+    localStorage.clear();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const open = (station = "break_start") =>
+    render(<MemoryRouter initialEntries={[`/kiosk/breaks?station=${station}`]}><BreakKioskPage /></MemoryRouter>);
+
+  it("the same FOB passed again straight after a punch is ignored, not turned into 'Already on a break'", async () => {
+    rpc.mockImplementation(async (fn) => {
+      if (fn === "kiosk_whois") return { data: who, error: null };
+      if (fn === "kiosk_punch") return { data: { punched_at: new Date().toISOString(), allowance_min: 75, used_min: 0 }, error: null };
+      return { data: false, error: null };
+    });
+    open();
+    await pass("3870125");
+    expect(calls("kiosk_punch")).toBe(1);
+    expect(screen.getByText("Break started")).toBeTruthy();
+    vi.advanceTimersByTime(1500);
+    await pass("0003870125"); // the same FOB, read with leading zeros
+    expect(calls("kiosk_whois")).toBe(1);
+    expect(calls("kiosk_punch")).toBe(1);
+    expect(screen.getByText("Break started")).toBeTruthy();
+  });
+
+  it("a dropped connection reads as one, not as 'Failed to fetch'", async () => {
+    rpc.mockImplementation(async (fn) => fn === "kiosk_whois" ? { data: null, error: { message: "TypeError: Failed to fetch" } } : { data: false, error: null });
+    open();
+    await pass("3870125");
+    expect(screen.getByRole("alert").textContent).toContain("No connection. Check the tablet's wifi");
+  });
+
+  it("says so on the start screen when the tablet is offline", async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    open();
+    expect(screen.getByText("Reader ready")).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new Event("offline")); });
+    expect(screen.getByText(/No connection — check the tablet's wifi/)).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(screen.getByText("Reader ready")).toBeTruthy();
+  });
+});

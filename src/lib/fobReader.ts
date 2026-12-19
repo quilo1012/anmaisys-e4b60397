@@ -1,5 +1,5 @@
 /**
- * What a USB FOB reader types, turned into one code (BLOCO 182).
+ * What a USB FOB reader types, turned into one code (19/12/2026, no SQL).
  *
  * A 125 kHz reader is a keyboard: it types the FOB's number very fast and usually
  * presses Enter. Not every reader ends the same way, though — some press Tab, some

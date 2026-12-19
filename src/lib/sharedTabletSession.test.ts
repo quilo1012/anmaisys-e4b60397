@@ -32,7 +32,7 @@ describe("isSharedTabletSession", () => {
   });
 });
 
-describe("a kiosk login stays signed in like a line tablet (BLOCO 183)", () => {
+describe("a kiosk login stays signed in like a line tablet", () => {
   const memory = () => {
     const m = new Map<string, string>();
     return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } };

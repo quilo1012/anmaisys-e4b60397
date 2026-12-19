@@ -5,7 +5,9 @@ import { resolve } from "node:path";
 /**
  * BLOCO 176 (My breaks: `my_break_status()`), BLOCO 177 (My Break Badge: an employee
  * reads only their own FOB) BLOCO 179–180 (the kiosk login)
- * and BLOCO 181 (one kiosk PIN, set by the office), 19/12/2026.
+ * BLOCO 181 (one kiosk PIN, set by the office), BLOCO 184 (a break ends at the production
+ * kiosk) and BLOCO 185 (the review: internal break helpers closed to the API, the PIN
+ * throttled on the server), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -23,6 +25,8 @@ const cases = [
   { n: 181, paste: "APLICAR-181-pin-unico-do-kiosk.sql", migration: "20261219100000_one_kiosk_pin.sql" },
   // A break ends only at the production kiosk (BLOCO 184).
   { n: 184, paste: "APLICAR-184-fim-do-break-so-na-producao.sql", migration: "20261219130000_a_break_ends_at_the_production_kiosk.sql" },
+  // The Clock & breaks review (BLOCO 185).
+  { n: 185, paste: "APLICAR-185-breaks-fechar-funcoes-internas-e-pin.sql", migration: "20261219140000_breaks_internals_closed_and_pin_throttled.sql" },
 ];
 
 for (const c of cases) {
@@ -40,10 +44,26 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until BLOCO 184 (a break ends at the production kiosk).
-describe("BLOCO 184 is the last block", () => {
+// BLOCO 181 was the last block until BLOCO 184, and BLOCO 184 until BLOCO 185 (the review).
+describe("BLOCO 185 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[5].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[6].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("the review's closings (BLOCO 185)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[6].migration)));
+  it("closes the three unchecked helpers to every API role", () => {
+    for (const fn of ["punch_state(uuid)", "break_allowance(uuid)", "break_used_minutes(uuid, timestamptz)"]) {
+      expect(sql).toContain(`revoke all on function public.${fn} from public, anon, authenticated;`);
+    }
+    expect(sql).not.toMatch(/grant [^;]*(punch_state|break_allowance|break_used_minutes)/);
+  });
+  it("pauses the PIN for a minute after five wrong tries, and a new PIN starts clean", () => {
+    expect(sql).toMatch(/function public\.kiosk_unlock\(p_pin text\)\s*returns boolean\s*language plpgsql volatile/);
+    expect(sql).toMatch(/paused_until > now\(\)[\s\S]*?return false/);
+    expect(sql).toMatch(/>= 5 then now\(\) \+ interval '1 minute'/);
+    expect(sql).toMatch(/wrong_tries = 0, paused_until = null;\s*end;/);
   });
 });
 
