@@ -23,6 +23,7 @@ import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
 import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
 import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/breakRule";
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
+import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
@@ -507,6 +508,7 @@ export default function BreaksPage() {
           </TabsContent>
 
           <TabsContent value="fobs" className="space-y-3">
+            <TimeMotoIdsCard people={employees.data ?? []} withFob={withFob} canManage={canManage} />
             {canManage && (
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Nfc className="h-4 w-4" /> Register a FOB</CardTitle></CardHeader>

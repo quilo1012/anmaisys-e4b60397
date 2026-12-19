@@ -9,7 +9,7 @@ import { resolve } from "node:path";
  * kiosk) and BLOCO 185 (the review: internal break helpers closed to the API, the PIN
  * throttled on the server) and BLOCO 186 (the kiosk counts the breaks, for the
  * 5-min-per-break tolerance) and BLOCO 187 (one tablet inside production starts and
- * ends breaks), 19/12/2026.
+ * ends breaks) and BLOCO 188 (the TimeMoto ID works at the kiosk until a FOB), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -33,6 +33,8 @@ const cases = [
   { n: 186, paste: "APLICAR-186-kiosk-conta-os-breaks.sql", migration: "20261219160000_the_kiosk_counts_the_breaks.sql" },
   // One tablet inside production (BLOCO 187).
   { n: 187, paste: "APLICAR-187-um-kiosk-na-producao.sql", migration: "20261219200000_one_production_kiosk_starts_and_ends.sql" },
+  // The TimeMoto ID until a FOB (BLOCO 188).
+  { n: 188, paste: "APLICAR-188-id-timemoto-ate-ter-fob.sql", migration: "20261219210000_timemoto_id_until_a_fob.sql" },
 ];
 
 for (const c of cases) {
@@ -50,10 +52,35 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until 184, 184 until 185 (the review), 185 until 186, 186 until 187.
-describe("BLOCO 187 is the last block", () => {
+// BLOCO 181 was the last block until 184, then 185, 186, 187, and 187 until 188.
+describe("BLOCO 188 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[8].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[9].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("the TimeMoto ID works at the kiosk until a FOB (BLOCO 188)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[9].migration)));
+  it("a live FOB comes first; an ID counts only for someone with no live FOB", () => {
+    expect(sql).toMatch(/select e\.id, e\.full_name, 1 as pick[\s\S]*?f\.active and e\.active and f\.fob_number = code\.c/);
+    expect(sql).toMatch(/and not exists \(select 1 from public\.employee_fobs f where f\.employee_id = e\.id and f\.active\)/);
+    expect(sql).toMatch(/order by x\.pick\s+limit 1/);
+  });
+  it("both kiosk functions find people through it", () => {
+    expect(sql.match(/from public\.kiosk_person\(p_fob\) k;/g)?.length).toBe(2);
+  });
+  it("the helper is closed to the API; one live employee per ID", () => {
+    expect(sql).toContain("revoke all on function public.kiosk_person(text) from public, anon, authenticated;");
+    expect(sql).not.toMatch(/grant [^;]*kiosk_person/);
+    expect(sql).toMatch(/create unique index if not exists employees_timemoto_id_live_unique[\s\S]*?where active and timemoto_user_id is not null/);
+  });
+  it("only whoever manages breaks sets an ID, never one that is a live FOB's number", () => {
+    expect(sql).toMatch(/breaks_set_timemoto_id[\s\S]*?can_manage_breaks\(auth\.uid\(\)\)/);
+    expect(sql).toContain("is the number of a live FOB");
+  });
+  it("kiosk_punch keeps BLOCO 187's 2-minute guard and production-kiosk rule", () => {
+    expect(sql).toMatch(/v_now - v_since < interval '2 minutes'/);
+    expect(sql).toContain("where station in ('break_end', 'breaks')");
   });
 });
 

@@ -243,7 +243,7 @@ export default function BreakKioskPage() {
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
     if (error) { fail(kioskErrorText(error.message)); return; }
-    if (!data) { fail(`FOB ${fob} is not registered. Ask your supervisor to add it.`); return; }
+    if (!data) { fail(`${fob} is not a registered FOB or TimeMoto ID. Ask your supervisor to add it.`); return; }
     const who = data as unknown as Who;
     // A fixed station punches on the pass, or says why it cannot.
     if (station === "break_start") {
@@ -442,7 +442,8 @@ export default function BreakKioskPage() {
           </div>
         )}
 
-        {screen.kind === "keypad" && <KioskKeypad onSubmit={(c) => { via.current = "keypad"; void lookUp(c); }} onCancel={() => setScreen({ kind: "idle" })} />}
+        {screen.kind === "keypad" && <KioskKeypad minLength={1} title="Type your code" placeholder="FOB number or TimeMoto ID"
+          hint="No FOB yet? Type your TimeMoto user ID." onSubmit={(c) => { via.current = "keypad"; void lookUp(c); }} onCancel={() => setScreen({ kind: "idle" })} />}
         {screen.kind === "camera" && <KioskQrScanner onRead={(t) => { via.current = "qr"; void lookUp(t); }} onCancel={() => setScreen({ kind: "idle" })} />}
 
         {screen.kind === "busy" && <Loader2 className="h-20 w-20 animate-spin text-primary" aria-label="Working" />}
