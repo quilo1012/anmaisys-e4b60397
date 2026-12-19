@@ -1,3 +1,4 @@
+import { isOverBreakLimit } from "./breakRule";
 /**
  * Clock in, breaks and clock out from the FOB kiosk (BLOCO 174), read into who is where.
  *
@@ -122,7 +123,8 @@ export function personNow(punches: readonly Punch[], now: Date, allowance: Allow
     breaks,
     allowanceMin: allowance.allowanceMin,
     remainingMin: allowance.allowanceMin - breakTotalMin,
-    overLimit: breakTotalMin > allowance.allowanceMin,
+    // Over only past the allowance plus 5 min per break taken (`breakRule`).
+    overLimit: isOverBreakLimit(breakTotalMin, allowance.allowanceMin, breaks),
   };
 }
 

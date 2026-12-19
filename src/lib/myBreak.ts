@@ -6,6 +6,7 @@
  * break in progress moves: a finished one is a fixed number.
  */
 import type { PunchState } from "@/lib/punches";
+import { breakStanding, toleranceMin, type BreakStanding } from "@/lib/breakRule";
 
 export interface MyBreakStatus {
   employee_id: string;
@@ -26,7 +27,12 @@ export interface MyBreakView {
   allowanceMin: number;
   /** What is left; negative when the shift has taken more than its allowance. */
   leftMin: number;
+  /** Past the allowance plus 5 min per break taken (`breakRule`). */
   over: boolean;
+  /** Within the allowance, inside the tolerance, or over. */
+  standing: BreakStanding;
+  /** Tolerance earned by the breaks taken so far. */
+  toleranceMin: number;
   breaks: number;
   since: string | null;
 }
@@ -43,7 +49,9 @@ export function myBreakView(s: MyBreakStatus, answeredAt: Date, now: Date): MyBr
     usedMin,
     allowanceMin: s.allowance_min,
     leftMin,
-    over: leftMin < 0,
+    over: breakStanding(usedMin, s.allowance_min, s.breaks) === "over",
+    standing: breakStanding(usedMin, s.allowance_min, s.breaks),
+    toleranceMin: toleranceMin(s.breaks),
     breaks: s.breaks,
     since: s.since,
   };

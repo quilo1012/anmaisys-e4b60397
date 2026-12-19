@@ -19,13 +19,21 @@ describe("the break trail by date and line", () => {
     ]);
   });
 
-  it("adds a person's breaks across the day, wherever they were, and flags them over the allowance", () => {
-    const [day] = groupReport([
+  it("adds a person's breaks across the day, wherever they were; 5 min of tolerance per break before it is over", () => {
+    // 76 min in two breaks: past the 75 but inside 75 + 10, so not over (owner's rule, 19/12/2026).
+    const [inside] = groupReport([
       row({ minutes: 45 }),
       row({ line: "Line 3", minutes: 31, break_start: "2026-12-17T14:00:00Z" }),
     ]);
-    expect(day.byPerson.get("a")).toMatchObject({ totalMin: 76, over: true });
-    expect(day.overPeople).toBe(1);
+    expect(inside.byPerson.get("a")).toMatchObject({ totalMin: 76, breaks: 2, over: false });
+    expect(inside.overPeople).toBe(0);
+    // 86 min in two breaks: past 85, over.
+    const [past] = groupReport([
+      row({ minutes: 45 }),
+      row({ line: "Line 3", minutes: 41, break_start: "2026-12-17T14:00:00Z" }),
+    ]);
+    expect(past.byPerson.get("a")).toMatchObject({ totalMin: 86, breaks: 2, over: true });
+    expect(past.overPeople).toBe(1);
   });
 
   it("keeps people off the board, last, and lines in natural order", () => {
