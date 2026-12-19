@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { isOverBreakLimit } from "@/lib/breakRule";
 import { cn } from "@/lib/utils";
 import { londonTime, minutesLabel, PUNCH_LABEL, type PunchKind } from "@/lib/punches";
 
@@ -98,11 +99,12 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
       const asc = [...rows].sort((a, b) => a.punched_at.localeCompare(b.punched_at));
       let open: number | null = null;
       let total = 0;
+      let breaks = 0;
       for (const r of asc) {
-        if (r.kind === "break_start") open = new Date(r.punched_at).getTime();
+        if (r.kind === "break_start") { open = new Date(r.punched_at).getTime(); breaks++; }
         else if (r.kind === "break_end" && open !== null) { total += new Date(r.punched_at).getTime() - open; open = null; }
       }
-      return { key, label: LONDON_DAY.format(new Date(new Date(rows[0].punched_at).getTime() - SIX_H)), rows, breakMin: Math.floor(total / 60000), unfinished: open !== null };
+      return { key, label: LONDON_DAY.format(new Date(new Date(rows[0].punched_at).getTime() - SIX_H)), rows, breakMin: Math.floor(total / 60000), breaks, unfinished: open !== null };
     });
   }, [history.data]);
 
@@ -174,7 +176,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
                 <div key={d.key} className="rounded-lg border">
                   <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2 text-sm">
                     <span className="font-medium">{d.label}{lines.data?.get(d.key) && <span className="ml-2 font-normal text-muted-foreground">{lines.data.get(d.key)}</span>}</span>
-                    <span className={cn("tabular-nums", d.breakMin > (employee?.allowance_min ?? 60) && "font-semibold text-destructive")}>
+                    <span className={cn("tabular-nums", isOverBreakLimit(d.breakMin, employee?.allowance_min ?? 60, d.breaks) && "font-semibold text-destructive")}>
                       Break {minutesLabel(d.breakMin)}{d.unfinished ? " + one not ended" : ""}
                     </span>
                   </div>
