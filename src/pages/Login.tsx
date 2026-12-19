@@ -44,6 +44,7 @@ import { classifyLoginFailure, NOT_ACTIVATED_MESSAGE } from "@/lib/loginFailure"
 import { useSignupInviteCode } from "@/hooks/useSignupInvite";
 import { signupPath } from "@/lib/signupQr";
 import { rememberLineTablet, wasLineTablet } from "@/lib/lineTabletDevice";
+import { rememberKioskLogin } from "@/lib/sharedTabletSession";
 import { useDeviceType } from "@/hooks/use-device-type";
 import { safeNextPath } from "@/lib/loginReturn";
 import { AppLoading } from "@/components/AppLoading";
@@ -447,6 +448,10 @@ export default function Login() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data: roleResult } = await supabase.rpc("get_user_role", { _user_id: user.id });
+        // A kiosk login is a place, like a line tablet: it keeps the same silent
+        // re-login, so a dropped or revoked session never leaves the break kiosk on the
+        // sign-in screen with nobody there who knows the password (BLOCO 183).
+        if (roleResult === "kiosk") rememberKioskLogin(await supabase.auth.getSession().then((r) => r.data.session?.refresh_token));
         logAuditEvent("login", "user", user.id, {
           role: roleResult || "unknown",
           mode: matchedTablet ? "tablet" : "staff",

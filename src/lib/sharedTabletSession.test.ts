@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSharedTabletSession, TABLET_CRED_KEY } from "./sharedTabletSession";
+import { isSharedTabletSession, rememberKioskLogin, TABLET_CRED_KEY } from "./sharedTabletSession";
 
 const store = (value: string | null) => ({ getItem: () => value });
 const throws = { getItem: () => { throw new Error("blocked"); } };
@@ -29,5 +29,23 @@ describe("isSharedTabletSession", () => {
 
   it("reads the key the login and the auth context already agree on", () => {
     expect(TABLET_CRED_KEY).toBe("an_tablet_cred");
+  });
+});
+
+describe("a kiosk login stays signed in like a line tablet (BLOCO 183)", () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } };
+  };
+  it("keeps the refresh token, never a password, under the tablet key", () => {
+    const store = memory();
+    expect(rememberKioskLogin("rt-123", store)).toBe(true);
+    expect(JSON.parse(store.getItem(TABLET_CRED_KEY)!)).toEqual({ accountId: "kiosk", refresh_token: "rt-123" });
+    expect(isSharedTabletSession(store)).toBe(true);
+  });
+  it("stores nothing without a token", () => {
+    const store = memory();
+    expect(rememberKioskLogin(undefined, store)).toBe(false);
+    expect(isSharedTabletSession(store)).toBe(false);
   });
 });

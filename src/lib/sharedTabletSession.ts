@@ -42,3 +42,23 @@ export function isSharedTabletSession(storage?: Pick<Storage, "getItem"> | null)
     return false;
   }
 }
+
+/**
+ * A kiosk login (role `kiosk`) stays signed in the way a line tablet does (BLOCO 183).
+ *
+ * The break kiosk sits on a wall with nobody beside it who knows its password, so a
+ * session dropped by the server, the network or the browser must come back by itself.
+ * The same key a line tablet uses carries the refresh token — never the password —
+ * and `AuthContext` already renews it, recovers from it on boot and after an implicit
+ * sign-out, and wipes it on an explicit sign-out. `accountId: "kiosk"` marks whose it is.
+ */
+export function rememberKioskLogin(refreshToken: string | null | undefined, storage?: Pick<Storage, "setItem"> | null): boolean {
+  const store = storage ?? (typeof localStorage !== "undefined" ? localStorage : null);
+  if (!store || !refreshToken) return false;
+  try {
+    store.setItem(TABLET_CRED_KEY, JSON.stringify({ accountId: "kiosk", refresh_token: refreshToken }));
+    return true;
+  } catch {
+    return false;
+  }
+}
