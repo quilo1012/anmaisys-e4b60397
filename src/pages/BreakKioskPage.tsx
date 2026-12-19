@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
+import { createFobReader } from "@/lib/fobReader";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
@@ -44,6 +45,9 @@ type Screen =
   | { kind: "error"; message: string }
   | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
   | { kind: "unlock"; error?: string };
+
+/** The screens where a pass of the FOB means something. */
+const listening = (k: Screen["kind"]) => k !== "busy" && k !== "keypad" && k !== "lock" && k !== "unlock" && k !== "camera";
 
 const UNLOCK_HOLD_MS = 3000;
 const MAX_WRONG_PINS = 5;
@@ -94,8 +98,11 @@ export default function BreakKioskPage() {
   const pausedUntil = useRef(0);
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
   const [now, setNow] = useState(() => new Date());
-  const buffer = useRef("");
-  const lastKey = useRef(0);
+  const reader = useRef(createFobReader());
+  // An invisible box that holds the focus, so the reader's typing always lands on this
+  // page (never the address bar) and Android hands it over even as text, not keys.
+  // inputMode "none": the tablet's on-screen keyboard never opens for it.
+  const catcher = useRef<HTMLInputElement>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
@@ -200,30 +207,69 @@ export default function BreakKioskPage() {
     setScreen({ kind: "who", fob, who });
   }, [station, punch]);
 
-  // The reader is a keyboard: digits fast, then Enter. A pause of more than a second
-  // between keys starts a new number, so a stray key never glues onto the next FOB.
+  // The reader is a keyboard (BLOCO 182, `fobReader`): digits fast, then Enter, Tab or
+  // nothing at all — the same FOB, tablet and reader work on the evacuation system, so
+  // the kiosk takes every ending that one does.
+  const send = useCallback((code: string | null) => {
+    if (!code || !listening(screenRef.current.kind)) return;
+    via.current = "fob";
+    void lookUp(code);
+  }, [lookUp]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = Date.now();
-      if (t - lastKey.current > 1000) buffer.current = "";
-      lastKey.current = t;
-      if (e.key === "Enter") {
-        const fob = buffer.current.trim();
-        buffer.current = "";
-        const k = screenRef.current.kind;
-        if (fob.length >= 4 && k !== "busy" && k !== "keypad" && k !== "lock" && k !== "unlock") { e.preventDefault(); via.current = "fob"; void lookUp(fob); }
+      if (!listening(screenRef.current.kind)) { reader.current.reset(); return; }
+      // Typed into the catcher, the characters arrive through its input event instead.
+      const intoCatcher = e.target === catcher.current;
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        if (intoCatcher && catcher.current?.value) {
+          send(reader.current.text(catcher.current.value, Date.now()));
+          catcher.current.value = "";
+        }
+        send(reader.current.key(e.key, Date.now()));
         return;
       }
-      if (e.key.length === 1 && /[0-9A-Za-z:]/.test(e.key)) buffer.current += e.key;
+      if (!intoCatcher) send(reader.current.key(e.key, Date.now()));
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lookUp]);
+    const quiet = window.setInterval(() => send(reader.current.due(Date.now())), 100);
+    return () => { window.removeEventListener("keydown", onKey); window.clearInterval(quiet); };
+  }, [send]);
+
+  // Keep the catcher focused whenever the page is waiting for a FOB and nothing else
+  // (a button, the keypad) has the focus.
+  useEffect(() => {
+    if (!listening(screen.kind)) return;
+    const grab = () => {
+      const a = document.activeElement;
+      if (catcher.current && (a === null || a === document.body)) catcher.current.focus({ preventScroll: true });
+    };
+    grab();
+    const t = window.setInterval(grab, 1000);
+    return () => window.clearInterval(t);
+  }, [screen.kind]);
 
   const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" ? "bg-sky-600" : "bg-emerald-600";
   return (
     <div className="flex min-h-svh flex-col bg-muted/40 text-foreground">
+      <input
+        ref={catcher}
+        aria-hidden="true"
+        tabIndex={-1}
+        inputMode="none"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-testid="fob-catcher"
+        className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
+        onInput={(e) => {
+          const box = e.currentTarget;
+          send(reader.current.text(box.value, Date.now()));
+          box.value = "";
+        }}
+      />
       <header className="grid grid-cols-3 items-center bg-[#162636] px-6 py-4 text-white sm:px-10">
         <img src={brandLogo} alt="Applied Nutrition" className="h-11 w-auto sm:h-14" />
         <button
