@@ -10,7 +10,7 @@ const all = read(resolve(dir, "APPLY-ALL-IN-ORDER.sql"));
 const paste = read(resolve(dir, "APLICAR-162-itouch-um-poll-de-cada-vez.sql"));
 const verify = read(resolve(dir, "VERIFY-162-itouch-um-poll-de-cada-vez.sql"));
 const migration = read(resolve(root, "supabase/migrations/20261111220000_intouch_poll_one_at_a_time.sql"));
-const block = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-- BLOCO 162\n/.test(b))!;
+const block = all.split(/\n(?=-- =+\n-- BLOCO \d+[A-Za-z]?\n)/).find((b) => /^-- =+\n-- BLOCO 162\n/.test(b))!;
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("BLOCO 162", () => {

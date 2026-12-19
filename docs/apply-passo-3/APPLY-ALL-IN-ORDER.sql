@@ -21204,8 +21204,8 @@ notify pgrst, 'reload schema';
 
 
 -- ================================================================
--- BLOCO 164
--- 20261126120000_employee_announcements.sql
+-- BLOCO 162B
+-- 20261126074500_sku_fill_times_candidates.sql
 -- ================================================================
 -- Prepared for AN Maintenance production only. Not applied by this session.
 -- Candidate values only: imported data must not replace approved production standards.
@@ -28697,6 +28697,10 @@ FROM jsonb_to_recordset($fill_seed$[
 AS seed(machine_name text, sku_code text, product_description text, imported_current_seconds numeric,
         suggested_seconds numeric, median_seconds numeric, sample_shifts integer);
 
+-- ================================================================
+-- BLOCO 164
+-- 20261126120000_employee_announcements.sql
+-- ================================================================
 -- Employee Announcements. BLOCO 164.
 --
 -- WHERE THIS COMES FROM. On 27/10/2026 the Lovable agent built a "Company Updates" back end
@@ -29504,12 +29508,19 @@ update public.notifications n
 notify pgrst, 'reload schema';
 
 
+-- ================================================================
+-- BLOCO 165B
+-- 20261126223000_sku_fill_times_register.sql
+-- ================================================================
 -- Fill time per line: the same managers who approve may register a SKU the CSV did not carry.
 GRANT INSERT (machine_name, sku_code, product_description, approved_seconds, time_basis, units_per_cycle) ON public.sku_fill_times TO authenticated;
 CREATE POLICY "SKU managers register fill times" ON public.sku_fill_times FOR INSERT TO authenticated
   WITH CHECK (public.has_role(auth.uid(), 'admin') OR public.has_role(auth.uid(), 'manager') OR public.has_role(auth.uid(), 'production_office_admin'));
 
+-- ================================================================
+-- BLOCO 165C
 -- 20261127080000_fill_speed_matrix_overrides.sql
+-- ================================================================
 -- Shared Fill speed matrix corrections (line/machine + pack key -> fill time in seconds).
 CREATE TABLE public.fill_speed_matrix_overrides (
   matrix_key text PRIMARY KEY,
@@ -29531,6 +29542,10 @@ CREATE POLICY "Matrix managers remove" ON public.fill_speed_matrix_overrides FOR
   USING (public.has_role(auth.uid(), 'admin') OR public.has_role(auth.uid(), 'manager') OR public.has_role(auth.uid(), 'production_office_admin'));
 
 -- PASTE INTO: AN Maintenance (apblxaaktftinstoidvp) -> Supabase dashboard -> SQL Editor. Run once.
+-- ================================================================
+-- BLOCO 165D
+-- 20261127210000_fill_shift_hours.sql
+-- ================================================================
 -- Factory shift hours used by Fill speed matrix and Line deviation (one row, London time).
 CREATE TABLE public.fill_shift_hours (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -29551,6 +29566,10 @@ CREATE POLICY "Shift hours change" ON public.fill_shift_hours FOR UPDATE TO auth
   WITH CHECK (public.has_role(auth.uid(), 'admin') OR public.has_role(auth.uid(), 'manager') OR public.has_role(auth.uid(), 'production_office_admin'));
 INSERT INTO public.fill_shift_hours (id, day_start, day_end) VALUES (1, 6, 18) ON CONFLICT (id) DO NOTHING;
 
+-- ================================================================
+-- BLOCO 165E
+-- (no file in supabase/migrations: 04/12/2026, off-plan output never receives a second target)
+-- ================================================================
 -- 04/12/2026: off-plan output never receives a second target.
 create or replace function public.sync_items_target_from_rag()
 returns trigger
@@ -29592,6 +29611,10 @@ $$;
 comment on function public.sync_items_target_from_rag() is
   'Distribui rag_weekly_entries.plan_qty apenas pelos itens planeados. Itens manual_sku guardam producao fora do plano e nunca recebem target; actual_qty nao e alterado.';
 
+-- ================================================================
+-- BLOCO 165F
+-- 20261207203000_payslip_review_notices.sql
+-- ================================================================
 -- Publish hours-only payslip drafts for review. Never marks pay approved or paid.
 -- Each selected person is announced once per period; the existing notification_push
 -- trigger handles phones with enabled push. No new function deployment is required.
@@ -29669,6 +29692,10 @@ revoke all on function public.publish_payslip_reviews(uuid, uuid[]) from public,
 grant execute on function public.publish_payslip_reviews(uuid, uuid[]) to authenticated;
 notify pgrst, 'reload schema';
 
+-- ================================================================
+-- BLOCO 165G
+-- (no file in supabase/migrations: 09/12/2026, Finance Close comments)
+-- ================================================================
 -- 09/12/2026: Finance Close comments, one per employee and payroll period.
 create table public.finance_close_comments (
   id uuid primary key default gen_random_uuid(),
@@ -29702,6 +29729,7 @@ comment on table public.finance_close_comments is 'One Finance Close comment per
 notify pgrst, 'reload schema';
 
 
+-- ================================================================
 -- BLOCO 168
 -- 20261215111800_quality_gates_follow_root_cause.sql
 -- Quality ceilings follow the current effective root cause, not the points charge.

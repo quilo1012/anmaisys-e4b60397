@@ -26,6 +26,9 @@ describe("Gel Machine row", () => {
 
   it("says where the 0.60 g figure came from", () => {
     expect(gel?.rows[0].basis).toContain("0.60 g gel sachets");
-    expect(gel?.rows[0].note).toBeUndefined();
+    // 26/11 (f8f128ef): the row gained "2 sachets per cycle" with fillsPerCycle: 2, as the
+    // capsule rows carry theirs. A note is fine; repeating the old "0.6 kg tubs" is not.
+    expect(gel?.rows[0].note ?? "").not.toMatch(/kg|tub/i);
+    expect(gel?.rows[0].fillsPerCycle).toBe(2);
   });
 });
