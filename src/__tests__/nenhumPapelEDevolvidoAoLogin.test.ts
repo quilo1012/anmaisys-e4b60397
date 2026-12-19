@@ -23,7 +23,13 @@ describe("para onde vai cada papel", () => {
   });
 
   it("cada destino é uma rota do dashboard", () => {
-    for (const r of ALL_ROLES) expect(roleDashMap[r]).toMatch(/^\/dashboard\//);
+    // A exceção é o tablet do quiosque (BLOCO 179): o seu quadro é o próprio quiosque.
+    for (const r of ALL_ROLES) {
+      if (r === "kiosk") expect(roleDashMap[r]).toBe("/kiosk/breaks");
+      else expect(roleDashMap[r]).toMatch(/^\/dashboard\//);
+    }
+    const app = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
+    expect(app).toContain('path="/kiosk/breaks"');
   });
 
   it("sem papel ainda é o ecrã de entrada", () => {

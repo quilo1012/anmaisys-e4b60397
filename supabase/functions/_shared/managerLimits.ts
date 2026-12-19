@@ -34,6 +34,9 @@ export const ROLES_ONLY_ADMIN_MAY_TOUCH = [
   "quality_supervisor",
   "planner",
   "warehouse",
+  // The break-kiosk tablet login (BLOCO 179): a manager setting its password could
+  // sign a tablet in as anything they like, so only an admin touches it.
+  "kiosk",
   "viewer",
 ] as const;
 
@@ -49,6 +52,7 @@ const LABELS: Record<ProtectedRole, string> = {
   quality_supervisor: "QC Supervisor",
   planner: "Planner",
   warehouse: "Warehouse",
+  kiosk: "Kiosk tablet",
   viewer: "Viewer",
 };
 

@@ -21,7 +21,7 @@ import { activateLogin } from "@/lib/activateLogin";
 import { useAuth } from "@/contexts/AuthContext";
 import { SignupSettingsCard } from "@/components/SignupSettingsCard";
 import { LeaderLinePicker } from "@/components/LeaderLinePicker";
-import { UserPlus, Shield, Wrench as WrenchIcon, HardHat, Pencil, Trash2, Loader2, KeyRound, RefreshCw, Users as UsersIcon, Check, Package, Hand, BadgeCheck } from "lucide-react";
+import { UserPlus, Shield, Wrench as WrenchIcon, HardHat, Pencil, Trash2, Loader2, KeyRound, RefreshCw, Users as UsersIcon, Check, Package, Hand, BadgeCheck, Tablet } from "lucide-react";
 import { badgeRefFromEmail, isEmployeeAccount } from "@/lib/employeeAccounts";
 import { LinkEmployeeRecord } from "@/components/workforce/LinkEmployeeRecord";
 import { EmployeeLoginsWithRecords } from "@/components/workforce/EmployeeLoginsWithRecords";
@@ -46,7 +46,7 @@ interface Engineer {
   labor_rate?: number | null;
 }
 
-const roleLabels: Record<AppRole, string> = { admin: "Admin", manager: "Manager", supervisor: "Supervisor", quality_supervisor: "Supervisor QC", maintenance_manager: "Maintenance Manager", planner: "Planner", engineer: "Engineer", co_engineer: "Co-Engineer", operator: "Operator", viewer: "Viewer", warehouse: "Warehouse Admin", production_office_admin: "Production Office Admin", employee: "Employee" };
+const roleLabels: Record<AppRole, string> = { admin: "Admin", manager: "Manager", supervisor: "Supervisor", quality_supervisor: "Supervisor QC", maintenance_manager: "Maintenance Manager", planner: "Planner", engineer: "Engineer", co_engineer: "Co-Engineer", operator: "Operator", viewer: "Viewer", warehouse: "Warehouse Admin", production_office_admin: "Production Office Admin", employee: "Employee", kiosk: "Kiosk tablet" };
 const roleIcons: Record<AppRole, React.ComponentType<{ className?: string }>> = {
   admin: Shield,
   manager: Shield,
@@ -61,6 +61,7 @@ const roleIcons: Record<AppRole, React.ComponentType<{ className?: string }>> = 
   warehouse: Package,
   production_office_admin: Shield,
   employee: Hand,
+  kiosk: Tablet,
 };
 
 // The nine profiles a person is given today, in authority order. `supervisor`,

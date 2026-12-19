@@ -130,6 +130,13 @@ export function ProtectedRoute({ children, allowedRoles, requiredAction }: Prote
     return <AppLoading label="Loading permissions…" />;
   }
 
+  // A kiosk tablet (BLOCO 179) lives on the kiosk. Any other address — typed, a
+  // bookmark, the browser's Back — goes back there, without an "Access denied" page
+  // with a link to try.
+  if (role === "kiosk" && !isOwner && !location.pathname.startsWith("/kiosk/")) {
+    return <Navigate to={roleDashMap.kiosk} replace />;
+  }
+
   // Role loaded — evaluate access.
   // Rules (unified with Permissions Matrix):
   //   1. the owner account always passes — the break-glass valve. The admin ROLE no

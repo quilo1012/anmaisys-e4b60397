@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
- * BLOCO 176 (My breaks: `my_break_status()`) and BLOCO 177 (My Break Badge: an employee
- * reads only their own FOB), 19/12/2026.
+ * BLOCO 176 (My breaks: `my_break_status()`), BLOCO 177 (My Break Badge: an employee
+ * reads only their own FOB) and BLOCO 179–180 (the kiosk login), 19/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -16,6 +16,9 @@ const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim(
 const cases = [
   { n: 176, paste: "APLICAR-176-my-breaks.sql", migration: "20261219050000_my_break_status.sql" },
   { n: 177, paste: "APLICAR-177-my-break-badge.sql", migration: "20261219050100_my_break_badge_reads_own_fob.sql" },
+  // The kiosk login (BLOCO 179–180): the role, then what it may do, in two runs.
+  { n: 179, paste: "APLICAR-179-login-do-kiosk.sql", migration: "20261219090000_a_kiosk_login.sql" },
+  { n: 180, paste: "APLICAR-180-login-do-kiosk-so-o-kiosk.sql", migration: "20261219090100_a_kiosk_login_holds_the_kiosk_only.sql" },
 ];
 
 for (const c of cases) {
@@ -33,9 +36,9 @@ for (const c of cases) {
   });
 }
 
-describe("BLOCO 177 is the last block", () => {
+describe("BLOCO 180 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[1].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[3].migration)).trimEnd())).toBe(true);
   });
 });
 

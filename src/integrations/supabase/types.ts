@@ -9605,6 +9605,7 @@ export type Database = {
         | "quality_supervisor"
         | "production_office_admin"
         | "employee"
+        | "kiosk"
       machine_category: "line_fixed" | "line_mobile" | "support"
       mobile_asset_type: "printer" | "bag_sealer"
       po_status: "draft" | "sent" | "received" | "cancelled"
@@ -9793,6 +9794,7 @@ export const Constants = {
         "quality_supervisor",
         "production_office_admin",
         "employee",
+        "kiosk",
       ],
       machine_category: ["line_fixed", "line_mobile", "support"],
       mobile_asset_type: ["printer", "bag_sealer"],
