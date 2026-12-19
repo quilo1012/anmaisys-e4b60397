@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard } from "lucide-react";
+import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard, Lock, LockOpen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
 import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
+import { effectiveStation, lockKiosk, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
 /**
  * The break-room tablet (BLOCO 174).
@@ -24,6 +25,11 @@ import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, s
  * A fixed station (`?station=break_start` at the reception, `?station=break_end` on the
  * production floor) has no buttons: the pass of the FOB is the punch. The end of a
  * break is then only ever recorded on the floor, not from the kitchen.
+ *
+ * BLOCO 176: each tablet can be locked to its station (`kioskLock`) — the reception's
+ * to Break start, the floor's to Break end. Locked, the address no longer chooses the
+ * station, "Exit kiosk" is gone and Back stays on the page; holding the clock for three
+ * seconds asks for the PIN that was set when it was locked.
  */
 
 type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number };
@@ -34,7 +40,13 @@ type Screen =
   | { kind: "busy"; fob: string }
   | { kind: "who"; fob: string; who: Who }
   | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
+  | { kind: "unlock"; error?: string };
+
+const UNLOCK_HOLD_MS = 3000;
+const MAX_WRONG_PINS = 5;
+const WRONG_PIN_PAUSE_MS = 60_000;
 
 const PERSON_TIMEOUT_MS = 15_000;
 const MESSAGE_TIMEOUT_MS = 4_000;
@@ -72,7 +84,10 @@ function stateLine(who: Who, now: Date): string {
 
 export default function BreakKioskPage() {
   const [params] = useSearchParams();
-  const station = stationOf(params.get("station"));
+  const [lock, setLock] = useState<KioskLock | null>(() => readKioskLock());
+  const station = effectiveStation(lock, stationOf(params.get("station")));
+  const wrongPins = useRef(0);
+  const pausedUntil = useRef(0);
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
   const [now, setNow] = useState(() => new Date());
   const buffer = useRef("");
@@ -88,14 +103,45 @@ export default function BreakKioskPage() {
   // Back to the start on its own: a name left on screen is somebody else's punch waiting.
   useEffect(() => {
     if (screen.kind === "idle" || screen.kind === "busy") return;
-    // The keypad and the camera wait longer: someone is typing or holding a badge up.
-    if (screen.kind === "keypad" || screen.kind === "camera") {
+    // The keypad, the camera and the PIN pads wait longer: someone is typing or holding a badge up.
+    if (screen.kind === "keypad" || screen.kind === "camera" || screen.kind === "lock" || screen.kind === "unlock") {
       const t = window.setTimeout(() => setScreen({ kind: "idle" }), 60_000);
       return () => window.clearTimeout(t);
     }
     const t = window.setTimeout(() => setScreen({ kind: "idle" }), screen.kind === "who" ? PERSON_TIMEOUT_MS : MESSAGE_TIMEOUT_MS);
     return () => window.clearTimeout(t);
   }, [screen]);
+
+  // A locked tablet stays on this page: the browser's Back button lands here again.
+  useEffect(() => {
+    if (!lock) return;
+    window.history.pushState(null, "", window.location.href);
+    const stay = () => window.history.pushState(null, "", window.location.href);
+    window.addEventListener("popstate", stay);
+    return () => window.removeEventListener("popstate", stay);
+  }, [lock]);
+
+  // Holding the clock: the way into the PIN pad on a locked tablet. Nothing on screen
+  // says so, so a passer-by has no button to try.
+  const hold = useRef<number | null>(null);
+  const startHold = () => {
+    if (!lock) return;
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = window.setTimeout(() => { hold.current = null; setScreen({ kind: "unlock" }); }, UNLOCK_HOLD_MS);
+  };
+  const endHold = () => { if (hold.current) { window.clearTimeout(hold.current); hold.current = null; } };
+  const tryUnlock = async (pin: string) => {
+    if (Date.now() < pausedUntil.current) { setScreen({ kind: "unlock", error: "Too many wrong PINs. Wait a minute and try again." }); return; }
+    if (await unlockKiosk(pin)) { wrongPins.current = 0; setLock(null); setScreen({ kind: "idle" }); return; }
+    wrongPins.current += 1;
+    if (wrongPins.current >= MAX_WRONG_PINS) {
+      wrongPins.current = 0;
+      pausedUntil.current = Date.now() + WRONG_PIN_PAUSE_MS;
+      setScreen({ kind: "unlock", error: "Too many wrong PINs. Wait a minute and try again." });
+      return;
+    }
+    setScreen({ kind: "unlock", error: "Wrong PIN" });
+  };
 
   // How the code arrived — the FOB reader, the camera or the keypad — goes on the punch,
   // so a supervisor can see when somebody keeps typing a number instead of passing a FOB.
@@ -147,7 +193,7 @@ export default function BreakKioskPage() {
         const fob = buffer.current.trim();
         buffer.current = "";
         const k = screenRef.current.kind;
-        if (fob.length >= 4 && k !== "busy" && k !== "keypad") { e.preventDefault(); via.current = "fob"; void lookUp(fob); }
+        if (fob.length >= 4 && k !== "busy" && k !== "keypad" && k !== "lock" && k !== "unlock") { e.preventDefault(); via.current = "fob"; void lookUp(fob); }
         return;
       }
       if (e.key.length === 1 && /[0-9A-Za-z:]/.test(e.key)) buffer.current += e.key;
@@ -161,17 +207,38 @@ export default function BreakKioskPage() {
     <div className="flex min-h-svh flex-col bg-muted/40 text-foreground">
       <header className="grid grid-cols-3 items-center bg-[#162636] px-6 py-4 text-white sm:px-10">
         <img src={brandLogo} alt="Applied Nutrition" className="h-11 w-auto sm:h-14" />
-        <div className="text-center">
+        <button
+          type="button"
+          className="mx-auto select-none text-center focus:outline-none"
+          onPointerDown={startHold}
+          onPointerUp={endHold}
+          onPointerLeave={endHold}
+          onPointerCancel={endHold}
+          onContextMenu={(e) => e.preventDefault()}
+          aria-label={lock ? "Clock. Hold for three seconds to unlock this tablet" : "Clock"}
+        >
           <div className="font-figure text-4xl font-bold tabular-nums sm:text-5xl">{londonTime(now.toISOString())}</div>
           <div className="text-sm text-white/70">{londonDate(now)}</div>
-        </div>
+        </button>
         <div className="flex flex-col items-end gap-1">
           <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-black" : "text-white")}>
             {STATION_LABEL[station]}
           </span>
-          <Link to="/dashboard/breaks" className="flex items-center gap-1 text-xs text-white/50 hover:text-white">
-            <ArrowLeft className="h-3 w-3" /> Exit kiosk
-          </Link>
+          {lock ? (
+            <span className="flex items-center gap-1 text-xs text-white/60" title="This tablet is locked to its station">
+              <Lock className="h-3 w-3" /> Locked to this station
+            </span>
+          ) : (
+            <div className="flex items-center gap-3 text-xs">
+              <button type="button" className="flex items-center gap-1 text-white/70 hover:text-white"
+                onClick={() => setScreen({ kind: "lock", step: "station", station: station === "full" ? "break_start" : station })}>
+                <LockOpen className="h-3 w-3" /> Lock tablet
+              </button>
+              <Link to="/dashboard/breaks" className="flex items-center gap-1 text-white/50 hover:text-white">
+                <ArrowLeft className="h-3 w-3" /> Exit kiosk
+              </Link>
+            </div>
+          )}
         </div>
       </header>
       <div className={cn("h-1.5", accent)} />
@@ -275,6 +342,54 @@ export default function BreakKioskPage() {
             <h1 className="text-4xl font-extrabold tracking-tight">{screen.message}</h1>
             <Button type="button" size="lg" variant="outline" onClick={() => setScreen({ kind: "idle" })}>OK</Button>
           </div>
+        )}
+        {screen.kind === "lock" && screen.step === "station" && (
+          <div className="flex w-full max-w-2xl flex-col items-center gap-6 text-center">
+            <Lock className="h-14 w-14 text-[#162636]" />
+            <h1 className="text-4xl font-extrabold tracking-tight">Lock this tablet</h1>
+            <p className="text-lg text-muted-foreground">Pick the one job this tablet does. Locked, nobody can switch it or leave the kiosk without the PIN.</p>
+            <div className="grid w-full gap-4 sm:grid-cols-2">
+              {(["break_start", "break_end"] as const).map((s) => (
+                <button key={s} type="button" onClick={() => setScreen({ ...screen, station: s })}
+                  className={cn("flex h-32 flex-col items-center justify-center gap-2 rounded-2xl border-2 text-2xl font-bold transition",
+                    screen.station === s ? "border-[#162636] bg-muted" : "border-border text-muted-foreground hover:border-foreground/40")}>
+                  {s === "break_start" ? <Coffee className="h-9 w-9 text-amber-600" /> : <Play className="h-9 w-9 text-sky-700" />}
+                  {STATION_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]" onClick={() => setScreen({ kind: "lock", step: "pin", station: screen.station })}>
+                Next: set a PIN
+              </Button>
+              <Button type="button" size="lg" variant="ghost" onClick={() => setScreen({ kind: "idle" })}>Cancel</Button>
+            </div>
+          </div>
+        )}
+
+        {screen.kind === "lock" && screen.step === "pin" && (
+          <KioskKeypad masked minLength={MIN_PIN} maxLength={MAX_PIN} title="Choose a PIN" placeholder={`${MIN_PIN}–${MAX_PIN} digits`}
+            hint={`Locks this tablet to ${STATION_LABEL[screen.station]}. Keep the PIN with the supervisors.`} submitLabel="Next"
+            error={screen.error}
+            onSubmit={(pin) => setScreen({ kind: "lock", step: "confirm", station: screen.station, pin })}
+            onCancel={() => setScreen({ kind: "idle" })} />
+        )}
+
+        {screen.kind === "lock" && screen.step === "confirm" && (
+          <KioskKeypad key="confirm" masked minLength={MIN_PIN} maxLength={MAX_PIN} title="Type the PIN again" placeholder="Same PIN" submitLabel="Lock"
+            onSubmit={async (pin) => {
+              if (pin !== screen.pin) { setScreen({ kind: "lock", step: "pin", station: screen.station, error: "The two PINs were different. Start again." }); return; }
+              setLock(await lockKiosk(screen.station, pin));
+              setScreen({ kind: "idle" });
+            }}
+            onCancel={() => setScreen({ kind: "idle" })} />
+        )}
+
+        {screen.kind === "unlock" && (
+          <KioskKeypad key={`unlock-${screen.error ?? ""}`} masked minLength={MIN_PIN} maxLength={MAX_PIN} title="Unlock this tablet" placeholder="Supervisor PIN"
+            submitLabel="Unlock" error={screen.error}
+            onSubmit={(pin) => { void tryUnlock(pin); }}
+            onCancel={() => setScreen({ kind: "idle" })} />
         )}
         </div>
       </main>

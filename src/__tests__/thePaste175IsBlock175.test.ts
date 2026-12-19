@@ -15,9 +15,9 @@ const block = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-- B
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-175 is BLOCO 175 and nothing else", () => {
-  it("BLOCO 175 is the migration, and the last block", () => {
+  // It was the last block until BLOCO 176 (My breaks) was added after it.
+  it("BLOCO 175 is the migration", () => {
     expect(block).toContain(migration.trimEnd());
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
   });
   it("carries the block byte for byte and adds only a schema reload", () => {
     expect(paste).toContain(block.trimEnd());

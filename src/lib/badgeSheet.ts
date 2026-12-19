@@ -1,12 +1,13 @@
-import { qrPath } from "@/lib/signupLabel";
+import { brandedQrSvg } from "@/lib/brandedQr";
 
 /**
  * The QR badges for the break kiosk (BLOCO 174): one card per employee with their name,
  * a QR of their code and the code in digits, to print and cut out.
  *
- * The QR carries `ANFOB:<code>`. The prefix keeps a stray QR — a parcel, a poster — from
- * being read as somebody's code; the kiosk also accepts the bare digits, which is what
- * the FOB itself and the keypad give it.
+ * BLOCO 174 put `ANFOB:<code>` in the QR. Since BLOCO 177 the QR holds the bare code,
+ * as the owner asked — exactly what the FOB reader and the keypad give the kiosk, and
+ * what My Break Badge shows. Badges already printed with the prefix keep working:
+ * `codeFromScan` still strips it, so nothing has to be reprinted.
  */
 export const BADGE_PREFIX = "ANFOB:";
 
@@ -53,8 +54,8 @@ html, body { margin: 0; background: #fff; color: #0f172a; font-family: Arial, He
 
 /**
  * Writes the sheet into `d`, a blank print window: ID-card size badges (85.6 × 54 mm),
- * two across an A4, the brand's navy band with the logo, a large QR at high error
- * correction (Q) so a worn or glossy card still reads, and the code in digits.
+ * two across an A4, the brand's navy band with the logo, a large QR with the AN mark in
+ * the middle at error correction H, so a worn or glossy card still reads, and the code.
  *
  * Built node by node: names are people's typing, and `textContent` keeps them text.
  * Returns the logo images so the caller can wait for them before printing.
@@ -62,7 +63,7 @@ html, body { margin: 0; background: #fff; color: #0f172a; font-family: Arial, He
 export function writeBadgeSheet(
   d: Document,
   people: { name: string; dept?: string | null; code: string }[],
-  opts: { logoUrl?: string } = {},
+  opts: { logoUrl?: string; markUrl?: string } = {},
 ): HTMLImageElement[] {
   d.title = "Break badges";
   const style = d.createElement("style");
@@ -70,7 +71,6 @@ export function writeBadgeSheet(
   d.head.appendChild(style);
   const grid = d.createElement("main");
   grid.className = "grid";
-  const NS = "http://www.w3.org/2000/svg";
   const images: HTMLImageElement[] = [];
   const text = (cls: string, value: string) => { const el = d.createElement("div"); el.className = cls; el.textContent = value; return el; };
   for (const p of people) {
@@ -91,18 +91,9 @@ export function writeBadgeSheet(
 
     const body = d.createElement("div");
     body.className = "body";
-    const { size, d: path } = qrPath(badgePayload(p.code), "Q");
-    const svg = d.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", `-2 -2 ${size + 4} ${size + 4}`);
-    svg.setAttribute("shape-rendering", "crispEdges");
-    const bg = d.createElementNS(NS, "rect");
-    bg.setAttribute("x", "-2"); bg.setAttribute("y", "-2");
-    bg.setAttribute("width", String(size + 4)); bg.setAttribute("height", String(size + 4));
-    bg.setAttribute("fill", "#fff");
-    const dark = d.createElementNS(NS, "path");
-    dark.setAttribute("d", path);
-    dark.setAttribute("fill", "#000");
-    svg.append(bg, dark);
+    // The QR with the AN mark in the middle (BLOCO 177): level H, so the mark never
+    // costs a scan; the bare code, as on My Break Badge.
+    const svg = brandedQrSvg(d, p.code, opts.markUrl ?? null, "square");
 
     const info = d.createElement("div");
     info.append(text("name", p.name));
@@ -113,5 +104,15 @@ export function writeBadgeSheet(
     grid.appendChild(card);
   }
   d.body.appendChild(grid);
+  // The mark inside each QR is an SVG <image>, which the caller cannot wait for; a hidden
+  // copy of it as an <img> is, and once it has loaded the QRs draw it from the cache.
+  if (opts.markUrl && people.length) {
+    const pre = d.createElement("img");
+    pre.src = opts.markUrl;
+    pre.alt = "";
+    pre.style.display = "none";
+    d.body.appendChild(pre);
+    images.push(pre);
+  }
   return images;
 }

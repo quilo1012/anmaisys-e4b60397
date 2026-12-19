@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square } from "lucide-react";
+import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
@@ -35,6 +35,64 @@ type Settings = { long_shift_break_min: number; short_shift_break_min: number; l
 type Fob = { id: string; employee_id: string; fob_number: string; active: boolean; created_at: string };
 
 const WINDOW_HOURS = 20;
+
+/**
+ * One figure at the top of the screen (BLOCO 178): a coloured icon tile, the label, the
+ * number and one line saying what it counts. `alert` turns the card red when the number
+ * is not zero, so "over allowance" shouts only when there is somebody over.
+ */
+function StatCard({ icon: Icon, label, value, hint, tone, alert = false }: {
+  icon: LucideIcon; label: string; value: number; hint?: string;
+  tone: "navy" | "amber" | "emerald"; alert?: boolean;
+}) {
+  const tile = {
+    navy: "bg-[#162636]/10 text-[#162636] dark:bg-white/10 dark:text-white",
+    amber: "bg-amber-500/15 text-amber-700",
+    emerald: "bg-emerald-600/10 text-emerald-700",
+  }[tone];
+  return (
+    <Card className={cn("overflow-hidden transition-colors", alert && "border-destructive/50 bg-destructive/5")}>
+      <CardContent className="flex items-center gap-3 p-3 sm:gap-4 sm:p-5">
+        <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12", alert ? "bg-destructive text-destructive-foreground" : tile)}>
+          <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+          <p className={cn("text-3xl font-bold leading-tight tabular-nums", alert ? "text-destructive" : tone === "amber" && value > 0 ? "text-amber-600" : "")}>{value}</p>
+          {hint && <p className="hidden truncate text-xs text-muted-foreground sm:block">{hint}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** A tab in the strip: icon, name, and a count when there is one to show. */
+function TabButton({ value, icon: Icon, label, count, alert = false }: { value: string; icon: LucideIcon; label: string; count?: number; alert?: boolean }) {
+  return (
+    <TabsTrigger value={value}
+      className="group gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:bg-[#162636] data-[state=active]:text-white data-[state=active]:shadow sm:px-4">
+      <Icon className="h-4 w-4" />
+      <span>{label}</span>
+      {count !== undefined && (
+        <span className={cn("min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums",
+          alert ? "bg-destructive text-destructive-foreground" : "bg-muted-foreground/15 text-foreground group-data-[state=active]:bg-white/20 group-data-[state=active]:text-white")}>
+          {count}
+        </span>
+      )}
+    </TabsTrigger>
+  );
+}
+
+/** What a list says when it has nothing in it, instead of one grey line. */
+function EmptyState({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted"><Icon className="h-7 w-7 text-muted-foreground" /></div>
+      <p className="text-base font-semibold">{title}</p>
+      {children && <div className="max-w-md text-sm text-muted-foreground">{children}</div>}
+    </div>
+  );
+}
 
 function useBreaksData() {
   const punches = useQuery({
@@ -241,7 +299,8 @@ export default function BreaksPage() {
     const w = window.open("", "_blank", "width=900,height=1000");
     if (!w) { toast.error("Allow pop-ups to print the badges"); return; }
     const logoUrl = new URL(brandLogo, window.location.origin).href;
-    const images = writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })), { logoUrl });
+    const markUrl = new URL("/android-chrome-512x512.png", window.location.origin).href;
+    const images = writeBadgeSheet(w.document, rows.map((r) => ({ name: r.name, dept: r.dept, code: r.fob_number })), { logoUrl, markUrl });
     // Print once the logo has loaded, or it comes out as an empty band.
     await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
     w.focus();
@@ -273,8 +332,12 @@ export default function BreaksPage() {
           icon={<Timer className="h-5 w-5" />}
           actions={canKiosk ? (
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm"><Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1 h-4 w-4" /> Reception: break start</Link></Button>
-              <Button asChild variant="outline" size="sm"><Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1 h-4 w-4" /> Production: break end</Link></Button>
+              <Button asChild size="sm" className="bg-[#162636] text-white hover:bg-[#22384d]" title="Open the kiosk for the reception tablet">
+                <Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1.5 h-4 w-4 text-amber-400" /> Reception kiosk · break start</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline" title="Open the kiosk for the production-floor tablet">
+                <Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1.5 h-4 w-4 text-sky-600" /> Production kiosk · break end</Link>
+              </Button>
             </div>
           ) : undefined}
           className="mb-0 border-b pb-3" />
@@ -285,28 +348,41 @@ export default function BreaksPage() {
           </p>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">At work (kiosk clock-in)</p><p className="text-3xl font-bold">{present.filter((p) => p.clockedInAt).length}</p></CardContent></Card>
-          <Card><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">On a break</p><p className="text-3xl font-bold text-amber-600">{onBreak.length}</p></CardContent></Card>
-          <Card className={cn(over.length > 0 && "border-destructive/50 bg-destructive/5")}><CardContent className="p-4"><p className="text-xs uppercase text-muted-foreground">Over their break allowance</p><p className={cn("text-3xl font-bold", over.length > 0 && "text-destructive")}>{over.length}</p></CardContent></Card>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <StatCard icon={Users} tone="emerald" label="At work" value={present.filter((p) => p.clockedInAt).length} hint="Clocked in at a kiosk" />
+          <StatCard icon={Coffee} tone="amber" label="On a break" value={onBreak.length} hint={onBreak.length ? "Right now" : "Nobody right now"} />
+          <StatCard icon={AlertTriangle} tone="navy" label="Over allowance" value={over.length} hint="Past this shift's break minutes" alert={over.length > 0} />
+          <StatCard icon={Nfc} tone="navy" label="FOBs active" value={fobRows.length} hint="People who can use the kiosk" />
         </div>
 
         <Tabs defaultValue="now">
-          <TabsList>
-            <TabsTrigger value="now">Now</TabsTrigger>
-            <TabsTrigger value="byline">By line &amp; date</TabsTrigger>
-            <TabsTrigger value="punches">Punches</TabsTrigger>
-            <TabsTrigger value="fobs">FOBs ({fobRows.length})</TabsTrigger>
-            {canManage && <TabsTrigger value="settings">Break allowance</TabsTrigger>}
-          </TabsList>
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
+              <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
+              <TabButton value="byline" icon={CalendarRange} label="By line & date" />
+              <TabButton value="punches" icon={ListOrdered} label="Punches" count={(punches.data ?? []).length} />
+              <TabButton value="fobs" icon={Nfc} label="FOBs" count={fobRows.length} />
+              {canManage && <TabButton value="settings" icon={SlidersHorizontal} label="Break allowance" />}
+            </TabsList>
+          </div>
 
           <TabsContent value="now">
             <Card>
-              <CardContent className="p-0">
+              <CardContent className="overflow-x-auto p-0">
                 {loading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-                  : present.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Nobody is on a break or clocked in at a kiosk right now.</p>
+                  : present.length === 0 ? (
+                    <EmptyState icon={Coffee} title="Nobody is on a break right now">
+                      People appear here the moment they pass their FOB at a kiosk: on a break in amber, over their allowance in red.
+                      {canKiosk && (
+                        <div className="mt-4 flex flex-wrap justify-center gap-2">
+                          <Button asChild size="sm" variant="outline"><Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1.5 h-4 w-4" /> Open reception kiosk</Link></Button>
+                          <Button asChild size="sm" variant="outline"><Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1.5 h-4 w-4" /> Open production kiosk</Link></Button>
+                        </div>
+                      )}
+                    </EmptyState>
+                  )
                   : (
-                    <table className="w-full text-sm">
+                    <table className="w-full min-w-[640px] text-sm">
                       <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                         <tr><th className="p-3">Employee</th><th className="p-3">Status</th><th className="p-3 text-right">Break now</th><th className="p-3 text-right">Used / allowed this shift</th><th className="p-3 text-right">Left</th><th className="p-3" /></tr>
                       </thead>
@@ -319,7 +395,7 @@ export default function BreaksPage() {
                             </td>
                             <td className="p-3">
                               {p.state === "break"
-                                ? <Badge className={cn("gap-1", p.overLimit ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black hover:bg-amber-500")}><Coffee className="h-3 w-3" /> On break since {londonTime(p.since)}</Badge>
+                                ? <Badge className={cn("gap-1 whitespace-nowrap", p.overLimit ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black hover:bg-amber-500")}><Coffee className="h-3 w-3" /> On break since {londonTime(p.since)}</Badge>
                                 : <Badge variant="outline" className="border-emerald-600/40 text-emerald-700">Working</Badge>}
                             </td>
                             <td className="p-3 text-right tabular-nums">{p.state === "break" ? minutesLabel(p.breakMin) : "—"}</td>
@@ -356,10 +432,12 @@ export default function BreaksPage() {
 
           <TabsContent value="punches">
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-base">Last {WINDOW_HOURS} hours</CardTitle></CardHeader>
-              <CardContent className="p-0">
-                {(punches.data ?? []).length === 0 ? <p className="p-4 text-sm text-muted-foreground">No punches yet.</p> : (
-                  <table className="w-full text-sm">
+              <CardHeader className="border-b pb-3"><CardTitle className="flex items-center gap-2 text-base"><ListOrdered className="h-4 w-4" /> Punches in the last {WINDOW_HOURS} hours</CardTitle></CardHeader>
+              <CardContent className="overflow-x-auto p-0">
+                {(punches.data ?? []).length === 0 ? (
+                  <EmptyState icon={ListOrdered} title="No punches yet">Every FOB pass, QR scan or typed code at a kiosk is listed here, newest first.</EmptyState>
+                ) : (
+                  <table className="w-full min-w-[640px] text-sm">
                     <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                       <tr><th className="p-3">Time</th><th className="p-3">Employee</th><th className="p-3">Punch</th><th className="p-3">How</th>{canManage && <th className="p-3" />}</tr>
                     </thead>
@@ -417,7 +495,7 @@ export default function BreaksPage() {
               </Card>
             )}
             <Card>
-              <CardContent className="p-0">
+              <CardContent className="overflow-x-auto p-0">
                 <div className="flex flex-wrap items-center gap-3 border-b p-3">
                   <div className="relative min-w-[220px] flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -430,8 +508,12 @@ export default function BreaksPage() {
                     <Printer className="mr-1 h-4 w-4" /> Print all QR badges ({fobRows.length})
                   </Button>
                 </div>
-                {shownFobRows.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{allFobRows.length === 0 ? "No FOBs registered yet." : "Nothing matches."}</p> : (
-                  <table className="w-full text-sm">
+                {shownFobRows.length === 0 ? (
+                  <EmptyState icon={Nfc} title={allFobRows.length === 0 ? "No FOBs registered yet" : "Nothing matches"}>
+                    {allFobRows.length === 0 ? "Register a FOB above, or generate a code and print its QR badge." : "Try another name, department or code."}
+                  </EmptyState>
+                ) : (
+                  <table className="w-full min-w-[640px] text-sm">
                     <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                       <tr><th className="p-3">Employee</th><th className="p-3">FOB / code</th><th className="p-3">Status</th><th className="p-3">Since</th><th className="p-3" /></tr>
                     </thead>
