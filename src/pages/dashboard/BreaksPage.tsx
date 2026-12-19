@@ -365,14 +365,9 @@ export default function BreaksPage() {
           description="Who is clocked in and on a break now, from the FOB kiosk. A record of its own: it does not change the board or TimeMoto."
           icon={<Timer className="h-5 w-5" />}
           actions={canKiosk ? (
-            <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" className="bg-[#162636] text-white hover:bg-[#22384d]" title="Open the kiosk for the reception tablet">
-                <Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1.5 h-4 w-4 text-amber-400" /> Reception kiosk · break start</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline" title="Open the kiosk for the production-floor tablet">
-                <Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1.5 h-4 w-4 text-sky-600" /> Production kiosk · break end</Link>
-              </Button>
-            </div>
+            <Button asChild size="sm" className="bg-[#162636] text-white hover:bg-[#22384d]" title="One kiosk inside production: a pass starts or ends the break">
+              <Link to="/kiosk/breaks?station=breaks"><MonitorSmartphone className="mr-1.5 h-4 w-4 text-sky-400" /> Breaks kiosk · Production</Link>
+            </Button>
           ) : undefined}
           className="mb-0 border-b pb-3" />
 
@@ -409,8 +404,7 @@ export default function BreaksPage() {
                       People appear here the moment they pass their FOB at a kiosk: on a break in amber, over their allowance in red.
                       {canKiosk && (
                         <div className="mt-4 flex flex-wrap justify-center gap-2">
-                          <Button asChild size="sm" variant="outline"><Link to="/kiosk/breaks?station=break_start"><Coffee className="mr-1.5 h-4 w-4" /> Open reception kiosk</Link></Button>
-                          <Button asChild size="sm" variant="outline"><Link to="/kiosk/breaks?station=break_end"><MonitorSmartphone className="mr-1.5 h-4 w-4" /> Open production kiosk</Link></Button>
+                          <Button asChild size="sm" variant="outline"><Link to="/kiosk/breaks?station=breaks"><MonitorSmartphone className="mr-1.5 h-4 w-4" /> Open the breaks kiosk</Link></Button>
                         </div>
                       )}
                     </EmptyState>

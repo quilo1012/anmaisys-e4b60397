@@ -55,8 +55,9 @@ export function KioskStationsCard() {
               <SelectTrigger className="w-56" aria-label={`Station of ${r.email}`}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="breaks"><span className="flex items-center gap-2"><Coffee className="h-4 w-4 text-sky-700" /> {STATION_LABEL.breaks}</span></SelectItem>
-                <SelectItem value="break_start"><span className="flex items-center gap-2"><Coffee className="h-4 w-4 text-amber-600" /> {STATION_LABEL.break_start}</span></SelectItem>
-                <SelectItem value="break_end"><span className="flex items-center gap-2"><Play className="h-4 w-4 text-sky-700" /> {STATION_LABEL.break_end}</span></SelectItem>
+                {/* One screen for everybody since 19/12/2026; an old station still shows until it is changed. */}
+                {r.station === "break_start" && <SelectItem value="break_start"><span className="flex items-center gap-2"><Coffee className="h-4 w-4 text-amber-600" /> {STATION_LABEL.break_start} (old)</span></SelectItem>}
+                {r.station === "break_end" && <SelectItem value="break_end"><span className="flex items-center gap-2"><Play className="h-4 w-4 text-sky-700" /> {STATION_LABEL.break_end} (old)</span></SelectItem>}
                 <SelectItem value={NONE}>No fixed station</SelectItem>
               </SelectContent>
             </Select>

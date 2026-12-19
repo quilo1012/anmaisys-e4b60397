@@ -119,7 +119,9 @@ export default function BreakKioskPage() {
       if (!error && (data === "break_start" || data === "break_end" || data === "breaks")) setLoginStation(data);
     });
   }, [tabletLogin]);
-  const station = loginStation ?? effectiveStation(lock, stationOf(params.get("station")));
+  // One screen for everybody (owner, 19/12/2026): a kiosk login with no station of its
+  // own opens Breaks · Production, which starts and ends breaks.
+  const station = loginStation ?? effectiveStation(lock, params.get("station") || !tabletLogin ? stationOf(params.get("station")) : "breaks");
   const wrongPins = useRef(0);
   const pausedUntil = useRef(0);
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
@@ -509,15 +511,15 @@ export default function BreakKioskPage() {
             <Lock className="h-14 w-14 text-[#162636]" />
             <h1 className="text-4xl font-extrabold tracking-tight">Lock this tablet</h1>
             <p className="text-lg text-muted-foreground">
-              Pick the one job this tablet does. Locked, nobody can switch it or leave the kiosk without the PIN.
+              This tablet starts and ends breaks. Locked, nobody can change it or leave the kiosk without the PIN.
               {centralPin ? " It unlocks with the office's kiosk PIN, set on Clock & breaks." : ""}
             </p>
-            <div className="grid w-full gap-4 sm:grid-cols-3">
-              {(["breaks", "break_start", "break_end"] as const).map((s) => (
+            <div className="grid w-full gap-4">
+              {(["breaks"] as const).map((s) => (
                 <button key={s} type="button" onClick={() => setScreen({ ...screen, station: s })}
                   className={cn("flex h-32 flex-col items-center justify-center gap-2 rounded-2xl border-2 text-2xl font-bold transition",
                     screen.station === s ? "border-[#162636] bg-muted" : "border-border text-muted-foreground hover:border-foreground/40")}>
-                  {s === "break_start" ? <Coffee className="h-9 w-9 text-amber-600" /> : s === "breaks" ? <Coffee className="h-9 w-9 text-sky-700" /> : <Play className="h-9 w-9 text-sky-700" />}
+                  <Coffee className="h-9 w-9 text-sky-700" />
                   {STATION_LABEL[s]}
                 </button>
               ))}
