@@ -35,7 +35,7 @@ function storage(): Storage | null {
 }
 
 function isStation(s: unknown): s is KioskLock["station"] {
-  return s === "full" || s === "break_start" || s === "break_end";
+  return s === "full" || s === "break_start" || s === "break_end" || s === "breaks";
 }
 
 export function readKioskLock(store: Storage | null = storage()): KioskLock | null {

@@ -42,15 +42,37 @@ export function allowedPunches(state: PunchState): PunchKind[] {
  * ends them. One pass of the FOB is the punch, no button, so nobody ends a break while
  * still in the kitchen — the end is only ever recorded at the floor.
  */
-export type Station = "full" | "break_start" | "break_end";
+/*
+ * `breaks` (owner's decision, 19/12/2026): one tablet inside production, by a camera,
+ * starts AND ends breaks. A pass starts a break for someone working and ends it for
+ * someone on one, so nobody has to know which tablet is which. The walk to the kitchen
+ * and back, hand washing, coat, hairnet and beard cover all fall inside the break, which
+ * is what the 5 min of tolerance per break is for (`breakRule`).
+ */
+export type Station = "full" | "break_start" | "break_end" | "breaks";
 export function stationOf(param: string | null | undefined): Station {
-  return param === "break_start" || param === "break_end" ? param : "full";
+  return param === "break_start" || param === "break_end" || param === "breaks" ? param : "full";
 }
 export const STATION_LABEL: Record<Station, string> = {
   full: "Clock & breaks",
   break_start: "Break start · Reception",
   break_end: "Break end · Production",
+  breaks: "Breaks · Production",
 };
+
+/** A pass this soon after a break started never ends it: a second pass by mistake. */
+export const MIN_BREAK_BEFORE_END_MIN = 2;
+
+/**
+ * What a pass does at the `breaks` station: start a break, end it, or — when the break
+ * started moments ago — nothing, so a FOB passed twice does not end it at once.
+ */
+export function autoPunch(state: PunchState, since: string | null, now: Date): "break_start" | "break_end" | "too_soon" {
+  if (state !== "break") return "break_start";
+  const startedMs = since ? new Date(since).getTime() : 0;
+  if (startedMs && now.getTime() - startedMs < MIN_BREAK_BEFORE_END_MIN * 60_000) return "too_soon";
+  return "break_end";
+}
 
 export interface PersonNow {
   employee_id: string;

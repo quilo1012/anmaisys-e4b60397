@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedPunches, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
+import { allowedPunches, autoPunch, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
 
 const at = (hm: string) => `2026-12-18T${hm}:00Z`;
 const A75 = { allowanceMin: 75 };
@@ -97,5 +97,20 @@ describe("the kiosk's buttons and the FOB number", () => {
     expect(fobNorm("0002905548547")).toBe("2905548547");
     expect(fobNorm(" 2905 548547 ")).toBe("2905548547");
     expect(fobNorm("ab12")).toBe("AB12");
+  });
+});
+
+describe("the one production kiosk: a pass starts or ends the break (19/12/2026)", () => {
+  const now = new Date("2026-12-19T15:00:00Z");
+  it("someone working, or not clocked in, starts a break", () => {
+    expect(autoPunch("in", "2026-12-19T06:00:00Z", now)).toBe("break_start");
+    expect(autoPunch("off", null, now)).toBe("break_start");
+  });
+  it("someone on a break ends it", () => {
+    expect(autoPunch("break", "2026-12-19T14:30:00Z", now)).toBe("break_end");
+  });
+  it("a second pass within 2 minutes of the start does not end it", () => {
+    expect(autoPunch("break", "2026-12-19T14:58:30Z", now)).toBe("too_soon");
+    expect(autoPunch("break", "2026-12-19T14:58:00Z", now)).toBe("break_end");
   });
 });

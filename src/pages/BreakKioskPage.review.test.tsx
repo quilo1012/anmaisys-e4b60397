@@ -65,3 +65,45 @@ describe("the kiosk after the review (19/12/2026)", () => {
     expect(screen.getByText("Reader ready")).toBeTruthy();
   });
 });
+
+describe("Breaks · Production: one tablet starts and ends (19/12/2026)", () => {
+  beforeEach(() => { vi.useFakeTimers(); rpc.mockReset(); localStorage.clear(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const open = () => render(<MemoryRouter initialEntries={["/kiosk/breaks?station=breaks"]}><BreakKioskPage /></MemoryRouter>);
+  const kinds = () => rpc.mock.calls.filter((c) => c[0] === "kiosk_punch").map((c) => (c[1] as { p_kind: string }).p_kind);
+
+  it("someone working: the pass starts the break", async () => {
+    rpc.mockImplementation(async (fn) => {
+      if (fn === "kiosk_whois") return { data: { ...who, state: "in" }, error: null };
+      if (fn === "kiosk_punch") return { data: { punched_at: new Date().toISOString(), allowance_min: 75, used_min: 0, breaks: 1 }, error: null };
+      return { data: false, error: null };
+    });
+    open();
+    expect(screen.getByText("Break out · Break in")).toBeTruthy();
+    await pass("3870125");
+    expect(kinds()).toEqual(["break_start"]);
+    expect(screen.getByText("Break started")).toBeTruthy();
+  });
+
+  it("someone on a break: the pass ends it", async () => {
+    rpc.mockImplementation(async (fn) => {
+      if (fn === "kiosk_whois") return { data: { ...who, state: "break", since: new Date(Date.now() - 20 * 60_000).toISOString(), used_min: 20, breaks: 1 }, error: null };
+      if (fn === "kiosk_punch") return { data: { punched_at: new Date().toISOString(), allowance_min: 75, used_min: 20, breaks: 1 }, error: null };
+      return { data: false, error: null };
+    });
+    open();
+    await pass("3870125");
+    expect(kinds()).toEqual(["break_end"]);
+  });
+
+  it("a pass a minute after the start does not end the break", async () => {
+    rpc.mockImplementation(async (fn) => {
+      if (fn === "kiosk_whois") return { data: { ...who, state: "break", since: new Date(Date.now() - 60_000).toISOString(), used_min: 1, breaks: 1 }, error: null };
+      return { data: false, error: null };
+    });
+    open();
+    await pass("3870125");
+    expect(kinds()).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toContain("Pass again after 2 minutes");
+  });
+});
