@@ -20,8 +20,14 @@ export const MAX_PIN = 8;
 
 export interface KioskLock {
   station: Exclude<Station, "full"> | "full";
+  /** The tablet's own PIN (BLOCO 176), hashed; empty for a central lock. */
   pinHash: string;
   lockedAt: string;
+  /**
+   * BLOCO 181: locked under the office's one kiosk PIN. The PIN lives on the server
+   * (`kiosk_unlock`), so this tablet keeps no hash of it at all.
+   */
+  central?: boolean;
 }
 
 function storage(): Storage | null {
@@ -39,6 +45,8 @@ export function readKioskLock(store: Storage | null = storage()): KioskLock | nu
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<KioskLock>;
     if (!isStation(v.station) || typeof v.pinHash !== "string" || typeof v.lockedAt !== "string") return null;
+    if (v.central === true) return { station: v.station, pinHash: "", lockedAt: v.lockedAt, central: true };
+    if (!v.pinHash) return null;
     return { station: v.station, pinHash: v.pinHash, lockedAt: v.lockedAt };
   } catch {
     return null;
@@ -63,10 +71,24 @@ export async function lockKiosk(station: KioskLock["station"], pin: string, now:
   return lock;
 }
 
+/** Locks the tablet under the office's one PIN (BLOCO 181): no PIN typed here. */
+export function lockKioskCentral(station: KioskLock["station"], now: Date = new Date(), store: Storage | null = storage()): KioskLock {
+  const lock: KioskLock = { station, lockedAt: now.toISOString(), pinHash: "", central: true };
+  store?.setItem(KIOSK_LOCK_KEY, JSON.stringify(lock));
+  return lock;
+}
+
+/** Removes the lock, once the server has said the office PIN was right. */
+export function clearKioskLock(store: Storage | null = storage()): void {
+  store?.removeItem(KIOSK_LOCK_KEY);
+}
+
 /** True and the lock removed when the PIN matches; false and nothing changed otherwise. */
 export async function unlockKiosk(pin: string, store: Storage | null = storage()): Promise<boolean> {
   const lock = readKioskLock(store);
   if (!lock) return true;
+  // A central lock opens only through the server; this tablet holds nothing to compare.
+  if (lock.central) return false;
   if (!validPin(pin)) return false;
   if ((await hashPin(pin, lock.lockedAt)) !== lock.pinHash) return false;
   store?.removeItem(KIOSK_LOCK_KEY);

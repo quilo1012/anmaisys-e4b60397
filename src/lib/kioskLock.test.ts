@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveStation, KIOSK_LOCK_KEY, lockKiosk, readKioskLock, unlockKiosk, validPin } from "./kioskLock";
+import { clearKioskLock, effectiveStation, KIOSK_LOCK_KEY, lockKiosk, lockKioskCentral, readKioskLock, unlockKiosk, validPin } from "./kioskLock";
 
 function memoryStore(): Storage {
   const m = new Map<string, string>();
@@ -50,6 +50,26 @@ describe("kiosk lock", () => {
     store.setItem(KIOSK_LOCK_KEY, "{not json");
     expect(readKioskLock(store)).toBeNull();
     store.setItem(KIOSK_LOCK_KEY, JSON.stringify({ station: "kitchen", pinHash: "x", lockedAt: "y" }));
+    expect(readKioskLock(store)).toBeNull();
+  });
+
+  it("a central lock keeps no PIN on the tablet and opens only through the server", async () => {
+    const store = memoryStore();
+    lockKioskCentral("break_end", new Date("2026-12-19T10:30:00Z"), store);
+    const lock = readKioskLock(store);
+    expect(lock).toMatchObject({ station: "break_end", central: true, pinHash: "" });
+    expect(effectiveStation(lock, "break_start")).toBe("break_end");
+    // No local PIN opens it, not even an empty one.
+    expect(await unlockKiosk("1234", store)).toBe(false);
+    expect(await unlockKiosk("", store)).toBe(false);
+    expect(readKioskLock(store)).not.toBeNull();
+    clearKioskLock(store);
+    expect(readKioskLock(store)).toBeNull();
+  });
+
+  it("does not read a local lock without its hash as open", () => {
+    const store = memoryStore();
+    store.setItem(KIOSK_LOCK_KEY, JSON.stringify({ station: "break_start", pinHash: "", lockedAt: "x" }));
     expect(readKioskLock(store)).toBeNull();
   });
 });

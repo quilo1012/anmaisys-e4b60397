@@ -20,6 +20,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
+import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
+import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -221,6 +223,8 @@ export default function BreaksPage() {
   const [historyOf, setHistoryOf] = useState<{ id: string; preset: PunchKind | null } | null>(null);
   const [fobSearch, setFobSearch] = useState("");
   const [showDisabled, setShowDisabled] = useState(false);
+  // BLOCO 182: the people just given a code in one go, kept so their badges can be printed.
+  const [justGiven, setJustGiven] = useState<{ name: string; dept: string | null; fob_number: string }[]>([]);
   const addFob = useMutation({
     mutationFn: async () => {
       const n = fobNorm(fobNumber);
@@ -292,6 +296,25 @@ export default function BreaksPage() {
     },
     onSuccess: () => { toast.success("Break allowance saved"); qc.invalidateQueries({ queryKey: ["punch_settings"] }); qc.invalidateQueries({ queryKey: ["breaks_people"] }); },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const withoutCode = useMemo(() => peopleWithoutACode(employees.data ?? [], fobs.data ?? []), [employees.data, fobs.data]);
+  const giveEveryoneACode = useMutation({
+    mutationFn: async () => {
+      const rows = codesForEveryone(withoutCode, fobs.data ?? []);
+      // In slices, so one long list is never one huge request.
+      for (let i = 0; i < rows.length; i += 100) {
+        const { error } = await supabase.from("employee_fobs").insert(rows.slice(i, i + 100));
+        if (error) throw error;
+      }
+      return rows.map((r) => ({ name: names.get(r.employee_id)?.full_name ?? "Unknown", dept: names.get(r.employee_id)?.department ?? null, fob_number: r.fob_number }));
+    },
+    onSuccess: (made) => {
+      setJustGiven(made);
+      toast.success(`${made.length} people have a code now. Print their badges below.`);
+      qc.invalidateQueries({ queryKey: ["employee_fobs"] });
+    },
+    onError: (e: Error) => { toast.error(e.message); qc.invalidateQueries({ queryKey: ["employee_fobs"] }); },
   });
 
   const printBadges = async (rows: { name: string; dept: string | null; fob_number: string }[]) => {
@@ -507,7 +530,27 @@ export default function BreaksPage() {
                   <Button type="button" variant="outline" size="sm" disabled={fobRows.length === 0} onClick={() => void printBadges(fobRows)}>
                     <Printer className="mr-1 h-4 w-4" /> Print all QR badges ({fobRows.length})
                   </Button>
+                  {canManage && withoutCode.length > 0 && (
+                    <Button type="button" size="sm" className="bg-[#162636] text-white hover:bg-[#22384d]" disabled={giveEveryoneACode.isPending}
+                      onClick={() => {
+                        if (window.confirm(`Give a new 10-digit code to the ${withoutCode.length} active people who have none? Nobody who already has a code is changed.`)) giveEveryoneACode.mutate();
+                      }}>
+                      {giveEveryoneACode.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Wand2 className="mr-1 h-4 w-4" />}
+                      Give a code to everyone without one ({withoutCode.length})
+                    </Button>
+                  )}
                 </div>
+                {justGiven.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-emerald-600/10 p-3 text-sm" role="status">
+                    <span><b>{justGiven.length}</b> people were just given a code. Print their badges and hand them out.</span>
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" onClick={() => void printBadges(justGiven)}>
+                        <Printer className="mr-1 h-4 w-4" /> Print their {justGiven.length} badges
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setJustGiven([])}>Done</Button>
+                    </div>
+                  </div>
+                )}
                 {shownFobRows.length === 0 ? (
                   <EmptyState icon={Nfc} title={allFobRows.length === 0 ? "No FOBs registered yet" : "Nothing matches"}>
                     {allFobRows.length === 0 ? "Register a FOB above, or generate a code and print its QR badge." : "Try another name, department or code."}
@@ -557,7 +600,7 @@ export default function BreaksPage() {
           </TabsContent>
 
           {canManage && (
-            <TabsContent value="settings">
+            <TabsContent value="settings" className="space-y-4">
               <Card className="max-w-lg">
                 <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance per shift</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
@@ -582,6 +625,7 @@ export default function BreaksPage() {
                   </p>
                 </CardContent>
               </Card>
+              <KioskPinCard />
             </TabsContent>
           )}
         </Tabs>

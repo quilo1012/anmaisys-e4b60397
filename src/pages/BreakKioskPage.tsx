@@ -10,7 +10,7 @@ import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
 import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
 import { useAuth } from "@/contexts/AuthContext";
-import { effectiveStation, lockKiosk, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
+import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
 /**
  * The break-room tablet (BLOCO 174).
@@ -134,9 +134,24 @@ export default function BreakKioskPage() {
     hold.current = window.setTimeout(() => { hold.current = null; setScreen({ kind: "unlock" }); }, UNLOCK_HOLD_MS);
   };
   const endHold = () => { if (hold.current) { window.clearTimeout(hold.current); hold.current = null; } };
+  // BLOCO 181: whether the office has set one kiosk PIN for every tablet. Asked when the
+  // page opens and again whenever the lock screen is opened, so a PIN set a minute ago
+  // is used without reloading the tablet.
+  const [centralPin, setCentralPin] = useState(false);
+  const checkCentralPin = useCallback(async () => {
+    const { data, error } = await supabase.rpc("kiosk_pin_is_set");
+    if (!error) setCentralPin(data === true);
+  }, []);
+  useEffect(() => { void checkCentralPin(); }, [checkCentralPin]);
+
   const tryUnlock = async (pin: string) => {
     if (Date.now() < pausedUntil.current) { setScreen({ kind: "unlock", error: "Too many wrong PINs. Wait a minute and try again." }); return; }
-    if (await unlockKiosk(pin)) { wrongPins.current = 0; setLock(null); setScreen({ kind: "idle" }); return; }
+    if (lock?.central) {
+      // The office PIN is checked by the server; the tablet never holds it.
+      const { data, error } = await supabase.rpc("kiosk_unlock", { p_pin: pin });
+      if (error) { setScreen({ kind: "unlock", error: "Could not check the PIN. Check the tablet's connection and try again." }); return; }
+      if (data === true) { wrongPins.current = 0; clearKioskLock(); setLock(null); setScreen({ kind: "idle" }); return; }
+    } else if (await unlockKiosk(pin)) { wrongPins.current = 0; setLock(null); setScreen({ kind: "idle" }); return; }
     wrongPins.current += 1;
     if (wrongPins.current >= MAX_WRONG_PINS) {
       wrongPins.current = 0;
@@ -235,7 +250,7 @@ export default function BreakKioskPage() {
           ) : (
             <div className="flex items-center gap-3 text-xs">
               <button type="button" className="flex items-center gap-1 text-white/70 hover:text-white"
-                onClick={() => setScreen({ kind: "lock", step: "station", station: station === "full" ? "break_start" : station })}>
+                onClick={() => { void checkCentralPin(); setScreen({ kind: "lock", step: "station", station: station === "full" ? "break_start" : station }); }}>
                 <LockOpen className="h-3 w-3" /> Lock tablet
               </button>
               {tabletLogin ? (
@@ -358,7 +373,10 @@ export default function BreakKioskPage() {
           <div className="flex w-full max-w-2xl flex-col items-center gap-6 text-center">
             <Lock className="h-14 w-14 text-[#162636]" />
             <h1 className="text-4xl font-extrabold tracking-tight">Lock this tablet</h1>
-            <p className="text-lg text-muted-foreground">Pick the one job this tablet does. Locked, nobody can switch it or leave the kiosk without the PIN.</p>
+            <p className="text-lg text-muted-foreground">
+              Pick the one job this tablet does. Locked, nobody can switch it or leave the kiosk without the PIN.
+              {centralPin ? " It unlocks with the office's kiosk PIN, set on Clock & breaks." : ""}
+            </p>
             <div className="grid w-full gap-4 sm:grid-cols-2">
               {(["break_start", "break_end"] as const).map((s) => (
                 <button key={s} type="button" onClick={() => setScreen({ ...screen, station: s })}
@@ -370,9 +388,16 @@ export default function BreakKioskPage() {
               ))}
             </div>
             <div className="flex gap-3">
-              <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]" onClick={() => setScreen({ kind: "lock", step: "pin", station: screen.station })}>
-                Next: set a PIN
-              </Button>
+              {centralPin ? (
+                <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]"
+                  onClick={() => { setLock(lockKioskCentral(screen.station)); setScreen({ kind: "idle" }); }}>
+                  <Lock className="mr-2 h-5 w-5" /> Lock with the office PIN
+                </Button>
+              ) : (
+                <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]" onClick={() => setScreen({ kind: "lock", step: "pin", station: screen.station })}>
+                  Next: set a PIN
+                </Button>
+              )}
               <Button type="button" size="lg" variant="ghost" onClick={() => setScreen({ kind: "idle" })}>Cancel</Button>
             </div>
           </div>
@@ -397,7 +422,7 @@ export default function BreakKioskPage() {
         )}
 
         {screen.kind === "unlock" && (
-          <KioskKeypad key={`unlock-${screen.error ?? ""}`} masked minLength={MIN_PIN} maxLength={MAX_PIN} title="Unlock this tablet" placeholder="Supervisor PIN"
+          <KioskKeypad key={`unlock-${screen.error ?? ""}`} masked minLength={MIN_PIN} maxLength={MAX_PIN} title="Unlock this tablet" placeholder={lock?.central ? "Office kiosk PIN" : "Supervisor PIN"}
             submitLabel="Unlock" error={screen.error}
             onSubmit={(pin) => { void tryUnlock(pin); }}
             onCancel={() => setScreen({ kind: "idle" })} />
