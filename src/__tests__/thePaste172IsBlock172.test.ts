@@ -12,7 +12,7 @@ const verify = read(resolve(dir, "VERIFY-172-smart-target-as-0715.sql"));
 const migration = read(resolve(root, "supabase/migrations/20261216110000_smart_target_at_0715.sql"));
 const ahead = read(resolve(root, "supabase/functions/_shared/smartTarget/ahead.ts"));
 
-const block172 = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-- BLOCO 172\n/.test(b))!;
+const block172 = all.split(/\n(?=-- =+\n-- BLOCO \d+[A-Za-z]?\n)/).find((b) => /^-- =+\n-- BLOCO 172\n/.test(b))!;
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-172 is BLOCO 172 and nothing else", () => {

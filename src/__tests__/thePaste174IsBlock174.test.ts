@@ -11,7 +11,7 @@ const paste = read(resolve(dir, "APLICAR-174-relogio-e-pausas.sql"));
 const verify = read(resolve(dir, "VERIFY-174-relogio-e-pausas.sql"));
 const migration = read(resolve(root, "supabase/migrations/20261218190000_clock_and_break_kiosk.sql"));
 
-const block174 = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-- BLOCO 174\n/.test(b))!;
+const block174 = all.split(/\n(?=-- =+\n-- BLOCO \d+[A-Za-z]?\n)/).find((b) => /^-- =+\n-- BLOCO 174\n/.test(b))!;
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("APLICAR-174 is BLOCO 174 and nothing else", () => {
