@@ -107,3 +107,11 @@ describe("Breaks · Production: one tablet starts and ends (19/12/2026)", () => 
     expect(screen.getByRole("alert").textContent).toContain("Pass again after 2 minutes");
   });
 });
+
+describe("one screen for everybody (19/12/2026)", () => {
+  beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: false, error: null }); localStorage.clear(); });
+  it("a kiosk login with no station opens Breaks · Production", () => {
+    render(<MemoryRouter initialEntries={["/kiosk/breaks"]}><BreakKioskPage /></MemoryRouter>);
+    expect(screen.getByText("Break out · Break in")).toBeTruthy();
+  });
+});
