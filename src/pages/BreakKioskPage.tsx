@@ -489,7 +489,7 @@ export default function BreakKioskPage() {
             {screen.punch === "break_start" && (
               <p className="text-xl text-muted-foreground">
                 {station === "break_start" ? "Pass your FOB on the production floor when you come back."
-                  : station === "breaks" ? "Pass your FOB here again when you are back, hands washed and in your coat, hairnet and beard cover."
+                  : station === "breaks" ? "Pass your FOB here again when you are back."
                   : "Pass your FOB again when you come back."}
               </p>
             )}
