@@ -133,6 +133,65 @@ export function breakBadgeSvg(
   return svg;
 }
 
+/** Size of the QR-only picture (My Break Badge → Download QR code). */
+export const QR_CARD_W = 760;
+export const QR_CARD_H = 860;
+
+/**
+ * Just the QR, for an employee who wants it on its own (photos, lock screen): the same QR
+ * as the badge (10 digits, square modules, error correction H, the AN mark), on white with
+ * the code printed under it, so it can still be typed at the keypad.
+ */
+export function breakBadgeQrSvg(d: Document, code: string, mark?: string | null): SVGSVGElement {
+  if (!isBadgeCode(code)) throw new Error("A break badge code is exactly 10 digits");
+  const svg = d.createElementNS(NS, "svg") as SVGSVGElement;
+  for (const [k, v] of Object.entries({
+    xmlns: NS, viewBox: `0 0 ${QR_CARD_W} ${QR_CARD_H}`, width: QR_CARD_W, height: QR_CARD_H,
+    role: "img", "aria-label": `Break badge QR code ${code}`,
+  })) svg.setAttribute(k, String(v));
+  const bg = d.createElementNS(NS, "rect");
+  for (const [k, v] of Object.entries({ x: 0, y: 0, width: QR_CARD_W, height: QR_CARD_H, fill: "#fff" })) bg.setAttribute(k, String(v));
+  svg.appendChild(bg);
+  const qr = brandedQrSvg(d, code, mark, "square");
+  for (const [k, v] of Object.entries({ x: 30, y: 30, width: 700, height: 700 })) qr.setAttribute(k, String(v));
+  svg.appendChild(qr);
+  const t = d.createElementNS(NS, "text");
+  for (const [k, v] of Object.entries({
+    x: QR_CARD_W / 2, y: 800, "text-anchor": "middle", fill: INK,
+    "font-family": "'Courier New', Courier, monospace", "font-weight": 700, "font-size": 56, "letter-spacing": 8,
+  })) t.setAttribute(k, String(v));
+  t.textContent = code;
+  svg.appendChild(t);
+  return svg;
+}
+
+/**
+ * Saves a picture the way the phone expects: where the browser can share files (iPhone,
+ * Android), it opens the share sheet, so "Save Image" puts it in Photos; elsewhere it
+ * downloads the file. Resolves false when the person closed the share sheet.
+ */
+export async function saveBadgeImage(blob: Blob, fileName: string, nav: Navigator = navigator): Promise<boolean> {
+  const file = typeof File !== "undefined" ? new File([blob], fileName, { type: blob.type || "image/png" }) : null;
+  if (file && typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: "Break Badge" });
+      return true;
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return false;
+      // Share refused for another reason (permissions, desktop quirks): fall back to a download.
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
+}
+
 /** The badge as a PNG at `scale` × its size (3 → 3150 × 1920 px), for a phone's photos. */
 export async function breakBadgePng(svg: SVGSVGElement, scale = 3): Promise<Blob> {
   const box = svg.viewBox.baseVal;

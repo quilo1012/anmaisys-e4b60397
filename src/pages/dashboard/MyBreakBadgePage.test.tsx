@@ -57,6 +57,7 @@ describe("My Break Badge", () => {
     expect(texts).toContain("2905548547");
     expect(texts).toContain("Operator Demo");
     expect(screen.getByRole("button", { name: /Download Badge/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Download QR code/i })).toBeEnabled();
     // No wallet is set up for this project, so no wallet button.
     expect(screen.queryByText(/wallet/i)).toBeNull();
   });

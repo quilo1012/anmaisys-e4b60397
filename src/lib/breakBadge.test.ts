@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { breakBadgeSvg, isBadgeCode, nameLines, BADGE_HINT } from "./breakBadge";
+import { breakBadgeQrSvg, breakBadgeSvg, isBadgeCode, nameLines, saveBadgeImage, BADGE_HINT } from "./breakBadge";
 import { brandedQrModel } from "./brandedQr";
 import { codeFromScan } from "./badgeSheet";
 import { fobNorm } from "./punches";
@@ -40,5 +40,48 @@ describe("Break Badge", () => {
     const two = nameLines("Alexandre Da Silva Rocha Junior");
     expect(two.lines).toHaveLength(2);
     expect(two.lines.every((l) => l.length <= 24)).toBe(true);
+  });
+});
+
+describe("Break Badge QR on its own", () => {
+  it("is the badge's QR (the 10 digits) with the code under it", () => {
+    const svg = breakBadgeQrSvg(document, "2905548547");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 760 860");
+    expect(Array.from(svg.querySelectorAll("text"), (t) => t.textContent)).toContain("2905548547");
+    expect(svg.querySelector("svg")).not.toBeNull();
+  });
+
+  it("refuses a code that is not ten digits", () => {
+    expect(() => breakBadgeQrSvg(document, "12345")).toThrow();
+  });
+});
+
+describe("saveBadgeImage", () => {
+  const blob = new Blob(["x"], { type: "image/png" });
+
+  it("opens the share sheet where the phone can share files", async () => {
+    const share = vi.fn(async () => {});
+    const nav = { share, canShare: () => true } as unknown as Navigator;
+    expect(await saveBadgeImage(blob, "b.png", nav)).toBe(true);
+    expect(share).toHaveBeenCalledTimes(1);
+    const arg = (share.mock.calls[0] as unknown as [ShareData])[0];
+    expect(arg.files?.[0].name).toBe("b.png");
+  });
+
+  it("does nothing more when the person closes the share sheet", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const nav = { share: async () => { throw Object.assign(new Error("x"), { name: "AbortError" }); }, canShare: () => true } as unknown as Navigator;
+    expect(await saveBadgeImage(blob, "b.png", nav)).toBe(false);
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+
+  it("downloads the file where there is no share sheet", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    expect(await saveBadgeImage(blob, "b.png", {} as Navigator)).toBe(true);
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
   });
 });
