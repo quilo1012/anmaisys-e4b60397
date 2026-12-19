@@ -28,6 +28,7 @@ import { OvertimeAuditLog } from "@/components/workforce/OvertimeAuditLog";
 import { OvertimePushNudge } from "@/components/workforce/OvertimePushNudge";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { TabletOvertimeNotice } from "@/components/workforce/TabletOvertimeNotice";
+import { MyBreaksCard } from "@/components/workforce/MyBreaksCard";
 import { isSharedTabletSession } from "@/lib/sharedTabletSession";
 import { useSignupInviteCode } from "@/hooks/useSignupInvite";
 import { MessageSupervisorDialog } from "@/components/workforce/MessageSupervisorDialog";
@@ -132,6 +133,7 @@ export default function MyOvertimePage() {
         ) : me ? (
           <>
             <OvertimePushNudge />
+            <MyBreaksCard />
             <MySupervisorChat />
             <AsksForMe me={me} />
             <OvertimeAuditLog mode="mine" />

@@ -1,0 +1,55 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/**
+ * BLOCO 176 (My breaks: `my_break_status()`) and BLOCO 177 (My Break Badge: an employee
+ * reads only their own FOB), 19/12/2026.
+ */
+const root = resolve(__dirname, "../..");
+const dir = resolve(root, "docs/apply-passo-3");
+const read = (p: string) => readFileSync(p, "utf8");
+const all = read(resolve(dir, "APPLY-ALL-IN-ORDER.sql"));
+const blockOf = (n: number) => all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => new RegExp(`^-- =+\\n-- BLOCO ${n}\\n`).test(b))!;
+const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
+
+const cases = [
+  { n: 176, paste: "APLICAR-176-my-breaks.sql", migration: "20261219050000_my_break_status.sql" },
+  { n: 177, paste: "APLICAR-177-my-break-badge.sql", migration: "20261219050100_my_break_badge_reads_own_fob.sql" },
+];
+
+for (const c of cases) {
+  const block = blockOf(c.n);
+  const paste = read(resolve(dir, c.paste));
+  const migration = read(resolve(root, "supabase/migrations", c.migration));
+  describe(`APLICAR-${c.n} is BLOCO ${c.n} and nothing else`, () => {
+    it(`BLOCO ${c.n} is the migration`, () => {
+      expect(block).toContain(migration.trimEnd());
+    });
+    it("carries the block byte for byte and adds only a schema reload", () => {
+      expect(paste).toContain(block.trimEnd());
+      expect(code(paste.replace(block.trimEnd(), ""))).toBe("notify pgrst, 'reload schema';");
+    });
+  });
+}
+
+describe("BLOCO 177 is the last block", () => {
+  it("ends the package", () => {
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[1].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("what an employee may read", () => {
+  const status = read(resolve(root, "supabase/migrations", cases[0].migration));
+  const badge = read(resolve(root, "supabase/migrations", cases[1].migration));
+  it("My breaks answers only for the caller and takes no argument to point elsewhere", () => {
+    expect(code(status)).toMatch(/my_break_status\(\)/);
+    expect(code(status)).toMatch(/v_emp uuid := public\.my_employee_id\(\)/);
+    expect(code(status)).toMatch(/revoke all on function public\.my_break_status\(\) from anon/);
+  });
+  it("the badge policy reads, never writes, and only the caller's own rows", () => {
+    expect(code(badge)).toMatch(/for select to authenticated/);
+    expect(code(badge)).toMatch(/using \(employee_id = public\.my_employee_id\(\)\)/);
+    expect(code(badge)).not.toMatch(/for (all|insert|update|delete)/i);
+  });
+});

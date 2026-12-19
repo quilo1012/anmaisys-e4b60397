@@ -30705,3 +30705,73 @@ $$;
 
 revoke all on function public.breaks_report(date, date, uuid) from public, anon;
 grant execute on function public.breaks_report(date, date, uuid) to authenticated;
+
+-- ================================================================
+-- BLOCO 176
+-- 20261219050000_my_break_status.sql
+-- ================================================================
+-- My breaks (BLOCO 176): an employee sees their own break, and nobody else's.
+--
+-- The Clock & Breaks panel is for supervisors (`breaks.view`): it lists everybody who is
+-- on a break. An employee needs one line — am I on a break, since when, how much of the
+-- shift's allowance is used and how much is left — and must not get the list.
+--
+-- So this is not a permission on the matrix: it is a function that answers for the
+-- caller's own employee record (`my_employee_id()`) and takes no argument, so there is
+-- nothing to point at somebody else. It reads through the same rules as the kiosk
+-- (`punch_state`, `break_allowance`, `break_used_minutes`), so the card and the kiosk
+-- always say the same thing.
+
+create or replace function public.my_break_status()
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  v_emp uuid := public.my_employee_id();
+  v_state record;
+  v_allow record;
+  v_breaks integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in first' using errcode = '42501';
+  end if;
+  if v_emp is null then return null; end if;
+  select * into v_state from public.punch_state(v_emp);
+  select * into v_allow from public.break_allowance(v_emp);
+  select count(*)::integer into v_breaks
+  from public.time_punches
+  where employee_id = v_emp and kind = 'break_start' and punched_at >= v_allow.shift_start;
+  return jsonb_build_object(
+    'employee_id', v_emp,
+    'state', v_state.state,
+    'since', v_state.since,
+    'allowance_min', v_allow.allowance_min,
+    'used_min', public.break_used_minutes(v_emp, v_allow.shift_start),
+    'breaks', v_breaks,
+    'shift_start', v_allow.shift_start,
+    'has_rota', v_allow.has_rota);
+end;
+$$;
+
+revoke all on function public.my_break_status() from public;
+revoke all on function public.my_break_status() from anon;
+grant execute on function public.my_break_status() to authenticated;
+
+-- ================================================================
+-- BLOCO 177
+-- 20261219050100_my_break_badge_reads_own_fob.sql
+-- ================================================================
+-- My Break Badge (BLOCO 177): an employee reads their own FOB code, and only theirs.
+--
+-- The badge's code is the one the break kiosk already knows: `employee_fobs.fob_number`
+-- for the employee's active FOB. Until now only people who see breaks (`breaks.view`)
+-- could read that table, so an employee could not show their own code.
+--
+-- One more SELECT policy, OR'd with the existing ones: a row is readable by the employee
+-- it belongs to, as `my_employee_id()` resolves the signed-in login. Writing stays with
+-- `breaks.manage` (employee_fobs_manage); nothing else changes. No new table or column.
+
+drop policy if exists employee_fobs_read_own on public.employee_fobs;
+create policy employee_fobs_read_own on public.employee_fobs
+  for select to authenticated
+  using (employee_id = public.my_employee_id());
