@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard, Lock, LockOpen } from "lucide-react";
+import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard, Lock, LockOpen, LogOut as SignOutIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
 import { allowedPunches, londonTime, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState } from "@/lib/punches";
+import { useAuth } from "@/contexts/AuthContext";
 import { effectiveStation, lockKiosk, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
 /**
@@ -85,6 +86,9 @@ function stateLine(who: Who, now: Date): string {
 export default function BreakKioskPage() {
   const [params] = useSearchParams();
   const [lock, setLock] = useState<KioskLock | null>(() => readKioskLock());
+  // A kiosk login (BLOCO 179) has nothing behind the kiosk to go back to: it signs out.
+  const { role, signOut } = useAuth();
+  const tabletLogin = role === "kiosk";
   const station = effectiveStation(lock, stationOf(params.get("station")));
   const wrongPins = useRef(0);
   const pausedUntil = useRef(0);
@@ -234,9 +238,16 @@ export default function BreakKioskPage() {
                 onClick={() => setScreen({ kind: "lock", step: "station", station: station === "full" ? "break_start" : station })}>
                 <LockOpen className="h-3 w-3" /> Lock tablet
               </button>
-              <Link to="/dashboard/breaks" className="flex items-center gap-1 text-white/50 hover:text-white">
-                <ArrowLeft className="h-3 w-3" /> Exit kiosk
-              </Link>
+              {tabletLogin ? (
+                <button type="button" className="flex items-center gap-1 text-white/50 hover:text-white"
+                  onClick={async () => { await signOut("kiosk sign-out"); window.location.replace("/login"); }}>
+                  <SignOutIcon className="h-3 w-3" /> Sign out
+                </button>
+              ) : (
+                <Link to="/dashboard/breaks" className="flex items-center gap-1 text-white/50 hover:text-white">
+                  <ArrowLeft className="h-3 w-3" /> Exit kiosk
+                </Link>
+              )}
             </div>
           )}
         </div>

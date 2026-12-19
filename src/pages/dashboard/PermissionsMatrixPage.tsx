@@ -58,6 +58,7 @@ const ROLE_LABELS: Record<Role, string> = {
   warehouse: "Warehouse Admin",
   production_office_admin: "Office Admin",
   employee: "Employee",
+  kiosk: "Kiosk",
 };
 
 

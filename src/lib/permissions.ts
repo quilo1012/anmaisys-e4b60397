@@ -148,6 +148,7 @@ export const ACTIVE_ROLES: Role[] = [
   "warehouse",
   "operator",
   "employee",
+  "kiosk",
 ];
 
 /**
@@ -341,7 +342,8 @@ const MATRIX: Record<Action, Role[]> = {
   // can_manage_breaks. `kiosk` is the tablet's login: it looks a FOB up and punches for
   // it, nothing more, so the break-room tablet can run on a line-tablet (operator) login.
   // The punches are a record of their own: they never touch the board or the clock.
-  "breaks.kiosk": ["admin", "manager", "production_office_admin", "operator"],
+  // `kiosk` (BLOCO 179) is the tablet login that holds this and nothing else: KIOSK_CEILING.
+  "breaks.kiosk": ["admin", "manager", "production_office_admin", "operator", "kiosk"],
   "breaks.view": ["admin", "manager", "production_office_admin"],
   "breaks.manage": ["admin", "manager", "production_office_admin"],
 
@@ -395,6 +397,8 @@ export const roleDashMap: Record<Role, string> = {
   quality_supervisor: "/dashboard/quality",
   production_office_admin: "/dashboard/production-performance",
   employee: "/dashboard/my-overtime",
+  // The tablet at the reception or on the floor: straight to the kiosk, and kept there.
+  kiosk: "/kiosk/breaks",
 };
 
 /** Returns the dashboard path for a role, falling back to /login when unknown. */
@@ -488,6 +492,14 @@ export function roleHolds(role: Role, action: Action): boolean {
 export const EMPLOYEE_CEILING: readonly Action[] = ["overtime.respond", "attendance.view_own", "chat.dm", "meetings.view", "announcements.view"];
 
 /**
+ * Everything a `kiosk` login may ever hold (BLOCO 179): the kiosk. The tablets at the
+ * reception and on the floor sign in with it, so nobody walking past can open the rest
+ * of the system from them. `has_action` carries the same ceiling on the server
+ * (20261219090100), so a grant on the Permissions screen does nothing here either.
+ */
+export const KIOSK_CEILING: readonly Action[] = ["breaks.kiosk"];
+
+/**
  * Admin Premium (owner's decision, 18/12/2026).
  *
  * Admin Premium is an `admin` account that is also in `public.app_owner` (the owner
@@ -513,6 +525,7 @@ export const PREMIUM_ADMIN_TITLE = "Admin Premium";
 /** Whether a grant of this action to this role could take effect at all. */
 export function roleMayHold(role: Role, action: Action): boolean {
   if (PREMIUM_ONLY_ACTIONS.includes(action)) return false;
+  if (role === "kiosk") return KIOSK_CEILING.includes(action);
   return role !== "employee" || EMPLOYEE_CEILING.includes(action);
 }
 
@@ -574,7 +587,7 @@ export const ALL_ACTIONS: Action[] = Object.keys(MATRIX) as Action[];
 export const ALL_ROLES: Role[] = [
   "admin", "manager", "supervisor", "maintenance_manager", "planner", "engineer",
   "co_engineer", "operator", "viewer", "warehouse", "quality_supervisor",
-  "production_office_admin", "employee",
+  "production_office_admin", "employee", "kiosk",
 ];
 
 /**
@@ -597,6 +610,7 @@ export const roleTitle: Record<Role, string> = {
   quality_supervisor: "Quality Supervisor",
   production_office_admin: "Production Office",
   employee: "Employee",
+  kiosk: "Kiosk tablet",
 };
 
 /**
@@ -618,6 +632,7 @@ export const ROLE_SUMMARY: Record<Role, string> = {
   quality_supervisor: "Owns quality: raises and rules on quality actions, and signs off the leader scorecards.",
   production_office_admin: "The production office: keeps the boards, the plan and the paperwork behind the lines up to date.",
   employee: "Sees the overtime on offer and answers it (My Overtime), and their own attendance (My Attendance). Nothing about anybody else.",
+  kiosk: "The login of a break-kiosk tablet: opens the FOB kiosk and nothing else in the system.",
 };
 
 
