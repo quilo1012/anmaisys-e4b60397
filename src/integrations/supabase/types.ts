@@ -8961,6 +8961,8 @@ export type Database = {
       breaks_set_kiosk_pin: { Args: { p_pin: string | null }; Returns: undefined }
       my_kiosk_station: { Args: Record<PropertyKey, never>; Returns: string | null }
       breaks_set_kiosk_login_station: { Args: { p_user: string; p_station: string | null }; Returns: undefined }
+      breaks_set_timemoto_id: { Args: { p_employee: string; p_id: string | null }; Returns: undefined }
+      breaks_timemoto_ids: { Args: Record<PropertyKey, never>; Returns: { employee_id: string; timemoto_user_id: string }[] }
       breaks_kiosk_logins: { Args: Record<PropertyKey, never>; Returns: { user_id: string; email: string; station: string | null }[] }
       my_break_status: { Args: Record<PropertyKey, never>; Returns: Json }
       my_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
