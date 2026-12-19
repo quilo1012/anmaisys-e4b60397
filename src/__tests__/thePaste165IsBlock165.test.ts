@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(p, "utf8");
 const all = read(resolve(dir, "APPLY-ALL-IN-ORDER.sql"));
 const paste = read(resolve(dir, "APLICAR-165-texto-do-sino-sem-marcas.sql"));
 const migration = read(resolve(root, "supabase/migrations/20261126140000_announcement_bell_text_plain.sql"));
-const block = all.split(/\n(?=-- =+\n-- BLOCO \d+\n)/).find((b) => /^-- =+\n-- BLOCO 165\n/.test(b))!;
+const block = all.split(/\n(?=-- =+\n-- BLOCO \d+[A-Za-z]?\n)/).find((b) => /^-- =+\n-- BLOCO 165\n/.test(b))!;
 const code = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
 
 describe("BLOCO 165", () => {
