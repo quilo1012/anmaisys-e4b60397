@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
 import { createFobReader } from "@/lib/fobReader";
+import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
@@ -45,6 +46,9 @@ type Screen =
   | { kind: "error"; message: string }
   | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
   | { kind: "unlock"; error?: string };
+
+/** One FOB however it was read: leading zeros dropped, as the database's `fob_norm` does. */
+const passKey = (code: string) => code.trim().toUpperCase().replace(/^0+(?=\d)/, "");
 
 /** The screens where a pass of the FOB means something. */
 const listening = (k: Screen["kind"]) => k !== "busy" && k !== "keypad" && k !== "lock" && k !== "unlock" && k !== "camera";
@@ -111,6 +115,31 @@ export default function BreakKioskPage() {
     return () => window.clearInterval(t);
   }, []);
 
+  // A wall tablet must not go dark: ask the browser to keep the screen on while the
+  // kiosk is open, and again whenever it comes back to the front (the browser drops the
+  // request when the page is hidden). Where it is not supported nothing changes.
+  useEffect(() => {
+    type Sentinel = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<Sentinel> } };
+    if (!nav.wakeLock) return;
+    let held: Sentinel | null = null;
+    const ask = () => {
+      if (document.visibilityState !== "visible") return;
+      nav.wakeLock!.request("screen").then((s) => { held = s; }).catch(() => {});
+    };
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    return () => { document.removeEventListener("visibilitychange", ask); void held?.release().catch(() => {}); };
+  }, []);
+
+  // Whether the tablet is online, so "Reader ready" never shows when a pass cannot reach the server.
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const up = () => setOnline(true), down = () => setOnline(false);
+    window.addEventListener("online", up); window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+
   // Back to the start on its own: a name left on screen is somebody else's punch waiting.
   useEffect(() => {
     if (screen.kind === "idle" || screen.kind === "busy") return;
@@ -172,25 +201,31 @@ export default function BreakKioskPage() {
   // How the code arrived — the FOB reader, the camera or the keypad — goes on the punch,
   // so a supervisor can see when somebody keeps typing a number instead of passing a FOB.
   const via = useRef<"fob" | "qr" | "keypad">("fob");
+  // The last code that went through, so the same FOB passed again straight away is ignored.
+  const lastDone = useRef<{ code: string; at: number } | null>(null);
+  const fail = useCallback((message: string) => { kioskBeep("error"); setScreen({ kind: "error", message }); }, []);
   const punch = useCallback(async (fob: string, who: Who, kind: PunchKind) => {
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` });
-    if (error) { setScreen({ kind: "error", message: error.message }); return; }
+    if (error) { fail(kioskErrorText(error.message)); return; }
     const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number };
+    lastDone.current = { code: passKey(fob), at: Date.now() };
+    kioskBeep("ok");
     setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min });
-  }, [station]);
+  }, [station, fail]);
 
   const lookUp = useCallback(async (raw: string) => {
     const fob = codeFromScan(raw);
+    if (isRepeatPass(passKey(fob), lastDone.current, Date.now())) return;
     setScreen({ kind: "busy", fob });
     const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
-    if (error) { setScreen({ kind: "error", message: error.message }); return; }
-    if (!data) { setScreen({ kind: "error", message: `FOB ${fob} is not registered. Ask your supervisor to add it.` }); return; }
+    if (error) { fail(kioskErrorText(error.message)); return; }
+    if (!data) { fail(`FOB ${fob} is not registered. Ask your supervisor to add it.`); return; }
     const who = data as unknown as Who;
     // A fixed station punches on the pass, or says why it cannot.
     if (station === "break_start") {
       if (who.state === "break") {
-        setScreen({ kind: "error", message: `${who.full_name}: already on a break since ${londonTime(who.since)}. End it on the production floor.` });
+        fail(`${who.full_name}: already on a break since ${londonTime(who.since)}. End it on the production floor.`);
         return;
       }
       await punch(fob, who, "break_start");
@@ -198,16 +233,16 @@ export default function BreakKioskPage() {
     }
     if (station === "break_end") {
       if (who.state !== "break") {
-        setScreen({ kind: "error", message: `${who.full_name}: not on a break. Start it at the reception.` });
+        fail(`${who.full_name}: not on a break. Start it at the reception.`);
         return;
       }
       await punch(fob, who, "break_end");
       return;
     }
     setScreen({ kind: "who", fob, who });
-  }, [station, punch]);
+  }, [station, punch, fail]);
 
-  // The reader is a keyboard (BLOCO 182, `fobReader`): digits fast, then Enter, Tab or
+  // The reader is a keyboard (`fobReader`): digits fast, then Enter, Tab or
   // nothing at all — the same FOB, tablet and reader work on the evacuation system, so
   // the kiosk takes every ending that one does.
   const send = useCallback((code: string | null) => {
@@ -244,7 +279,10 @@ export default function BreakKioskPage() {
     if (!listening(screen.kind)) return;
     const grab = () => {
       const a = document.activeElement;
-      if (catcher.current && (a === null || a === document.body)) catcher.current.focus({ preventScroll: true });
+      // A button tapped a moment ago keeps the focus too; only a box someone types in
+      // (none on these screens) is left alone.
+      const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || (a as HTMLElement | null)?.isContentEditable;
+      if (catcher.current && a !== catcher.current && !typing) catcher.current.focus({ preventScroll: true });
     };
     grab();
     const t = window.setInterval(grab, 1000);
@@ -253,7 +291,14 @@ export default function BreakKioskPage() {
 
   const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" ? "bg-sky-600" : "bg-emerald-600";
   return (
-    <div className="flex min-h-svh flex-col bg-muted/40 text-foreground">
+    <div className="flex min-h-svh flex-col bg-muted/40 text-foreground"
+      // On an iPad, Safari lets a page take the focus only from a touch. One touch
+      // anywhere off the buttons readies the catcher for a keyboard-mode reader.
+      onPointerDown={(e) => {
+        if (!listening(screenRef.current.kind)) return;
+        if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
+        catcher.current?.focus({ preventScroll: true });
+      }}>
       <input
         ref={catcher}
         aria-hidden="true"
@@ -335,13 +380,20 @@ export default function BreakKioskPage() {
                   : "Hold your FOB on the reader to clock in, take a break or clock out."}
               </p>
             </div>
-            <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-600" />
-              </span>
-              Reader ready
-            </div>
+            {online ? (
+              <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-600" />
+                </span>
+                Reader ready
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 rounded-full bg-destructive/10 px-4 py-1.5 text-sm font-semibold text-destructive" role="alert">
+                <span className="inline-flex h-2.5 w-2.5 rounded-full bg-destructive" />
+                No connection — check the tablet's wifi. Passes will not be recorded.
+              </div>
+            )}
             <div className="flex w-full max-w-xl items-center gap-4 text-sm uppercase tracking-widest text-muted-foreground">
               <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
             </div>

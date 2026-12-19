@@ -1,7 +1,7 @@
 import { newBadgeCode } from "@/lib/badgeSheet";
 
 /**
- * A badge code for everybody who has none (BLOCO 182).
+ * A badge code for everybody who has none (19/12/2026, no SQL).
  *
  * Most of the floor has no FOB, and without a code nobody can use the kiosk: not with
  * the QR badge, not by typing it, not on My Break Badge. One press gives each active

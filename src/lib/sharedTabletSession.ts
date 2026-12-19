@@ -44,7 +44,7 @@ export function isSharedTabletSession(storage?: Pick<Storage, "getItem"> | null)
 }
 
 /**
- * A kiosk login (role `kiosk`) stays signed in the way a line tablet does (BLOCO 183).
+ * A kiosk login (role `kiosk`) stays signed in the way a line tablet does (19/12/2026, no SQL).
  *
  * The break kiosk sits on a wall with nobody beside it who knows its password, so a
  * session dropped by the server, the network or the browser must come back by itself.
