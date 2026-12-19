@@ -8959,6 +8959,9 @@ export type Database = {
       kiosk_pin_is_set: { Args: Record<PropertyKey, never>; Returns: boolean }
       kiosk_unlock: { Args: { p_pin: string }; Returns: boolean }
       breaks_set_kiosk_pin: { Args: { p_pin: string | null }; Returns: undefined }
+      my_kiosk_station: { Args: Record<PropertyKey, never>; Returns: string | null }
+      breaks_set_kiosk_login_station: { Args: { p_user: string; p_station: string | null }; Returns: undefined }
+      breaks_kiosk_logins: { Args: Record<PropertyKey, never>; Returns: { user_id: string; email: string; station: string | null }[] }
       my_break_status: { Args: Record<PropertyKey, never>; Returns: Json }
       my_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
       my_overtime_block: {

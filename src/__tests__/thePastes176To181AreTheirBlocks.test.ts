@@ -21,6 +21,8 @@ const cases = [
   { n: 179, paste: "APLICAR-179-login-do-kiosk.sql", migration: "20261219090000_a_kiosk_login.sql" },
   { n: 180, paste: "APLICAR-180-login-do-kiosk-so-o-kiosk.sql", migration: "20261219090100_a_kiosk_login_holds_the_kiosk_only.sql" },
   { n: 181, paste: "APLICAR-181-pin-unico-do-kiosk.sql", migration: "20261219100000_one_kiosk_pin.sql" },
+  // A break ends only at the production kiosk (BLOCO 184).
+  { n: 184, paste: "APLICAR-184-fim-do-break-so-na-producao.sql", migration: "20261219130000_a_break_ends_at_the_production_kiosk.sql" },
 ];
 
 for (const c of cases) {
@@ -38,9 +40,25 @@ for (const c of cases) {
   });
 }
 
-describe("BLOCO 181 is the last block", () => {
+// BLOCO 181 was the last block until BLOCO 184 (a break ends at the production kiosk).
+describe("BLOCO 184 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[4].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[5].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("a break ends at the production kiosk (BLOCO 184)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[5].migration)));
+  it("refuses a break end from any login that is not the production kiosk, once one exists", () => {
+    expect(sql).toMatch(/p_kind = 'break_end'\s+and exists \(select 1 from public\.kiosk_login_station where station = 'break_end'\)\s+and coalesce\(public\.my_kiosk_station\(\), ''\) <> 'break_end'/);
+  });
+  it("still lets clocking out close a break", () => {
+    expect(sql).toMatch(/values \(v_emp\.id, 'break_end', v_now, 'auto'/);
+  });
+  it("only whoever manages breaks sets a station, and only on a kiosk login", () => {
+    expect(sql).toMatch(/breaks_set_kiosk_login_station[\s\S]*?can_manage_breaks\(auth\.uid\(\)\)/);
+    expect(sql).toMatch(/role = 'kiosk'::app_role/);
+    expect(sql).not.toMatch(/grant (insert|update|delete)[^;]*kiosk_login_station/i);
   });
 });
 

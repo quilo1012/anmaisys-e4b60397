@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
 import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
+import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -626,6 +627,7 @@ export default function BreaksPage() {
                 </CardContent>
               </Card>
               <KioskPinCard />
+              <KioskStationsCard />
             </TabsContent>
           )}
         </Tabs>
