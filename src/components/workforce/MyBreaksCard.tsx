@@ -62,7 +62,7 @@ export function MyBreaksCard() {
           </span>
         </div>
         <p className="text-xs text-muted-foreground">
-          {v.breaks === 1 ? "1 break" : `${v.breaks} breaks`} this shift · tolerance {v.toleranceMin} min (5 min per break, up to 3)
+          {v.breaks === 1 ? "1 break" : `${v.breaks} breaks`} this shift · {v.toleranceMin} min extra allowed (5 min per break, max 15 min)
         </p>
       </CardContent>
     </Card>

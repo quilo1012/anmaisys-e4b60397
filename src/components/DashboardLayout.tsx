@@ -391,15 +391,30 @@ function useDarkMode() {
   return { dark, toggle: () => setDark((d) => !d) };
 }
 
-function LiveClock() {
+/**
+ * `personal` is the employee's own phone or laptop (19/12/2026): the time to the minute and
+ * nothing else. The factory-shift chip said "NIGHT SHIFT" to a day-crew person at 20:30 —
+ * the factory's shift, not theirs, which read as if the app had them on nights — and a
+ * seconds counter ticking in the corner is a control-room thing, not a payslip-and-overtime one.
+ */
+function LiveClock({ personal = false }: { personal?: boolean }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
+    const timer = setInterval(() => setNow(new Date()), personal ? 15_000 : 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [personal]);
   const timeShort = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const timeLong = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const date = now.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+  if (personal) {
+    const day = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    return (
+      <div className="hidden xs:flex sm:flex items-center gap-2 text-xs sm:text-sm font-figure text-muted-foreground" data-testid="personal-clock">
+        <span className="hidden md:inline">{day}</span>
+        <span className="font-semibold text-foreground">{timeShort}</span>
+      </div>
+    );
+  }
   return (
     <div className="hidden xs:flex sm:flex text-xs sm:text-sm font-figure text-muted-foreground items-center">
       <span className="font-semibold text-foreground sm:hidden">{timeShort}</span>
@@ -1202,7 +1217,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                 <Button variant="ghost" size="icon" onClick={toggleDark} title={dark ? "Light mode" : "Dark mode"} className="shrink-0">
                   {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                 </Button>
-                {role && (
+                {/* Not for an employee: the sidebar footer already says EMPLOYEE under their
+                    name, and on their own screen the role is not news. */}
+                {role && role !== "employee" && (
                   <span
                     className={`hidden sm:inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide ${roleBadgeClass[role] ?? "bg-muted text-muted-foreground"}`}
                     aria-label={`Current role: ${roleName}`}
@@ -1210,7 +1227,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                     {roleName}
                   </span>
                 )}
-                <LiveClock />
+                <LiveClock personal={role === "employee"} />
               </div>
             </header>
             )}

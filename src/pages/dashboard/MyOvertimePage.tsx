@@ -114,7 +114,7 @@ export default function MyOvertimePage() {
             closed drawer and nothing else on the page carries the mark. */}
         <ModuleHeader
           module="Overtime"
-          title="Overtime"
+          title="My Overtime"
           description="Say yes or no. The supervisor picks, and you'll see it here."
           brand
         />
@@ -158,13 +158,10 @@ function MySupervisorChat() {
   const { data } = useMySupervisor();
   const [params] = useSearchParams();
   if (!data || data.notSetUp) return null;
-  if (!data.supervisor) {
-    return (
-      <p className="text-xs text-muted-foreground" data-testid="no-supervisor">
-        No supervisor is on file for you yet — the office can set your manager on your record.
-      </p>
-    );
-  }
+  // Nobody on file is the office's to fix, not the employee's: the line that said so here
+  // ("the office can set your manager on your record") read as an unfinished setup on
+  // every phone it reached (19/12/2026). The office sees it on the person's record.
+  if (!data.supervisor) return null;
   return (
     <MessageSupervisorDialog
       label={`Message ${data.supervisor.full_name}`}
@@ -747,30 +744,28 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
         </Card>
       )}
       {goneNotice}
-      <div className="grid grid-cols-3 gap-2 text-center">
+      {/* One control, not two. The three count tiles and the row of filter buttons under
+          them did the same thing twice (19/12/2026); the counts now sit on the filters.
+          A count is aria-hidden: "6 waiting for your answer" above already says it, and
+          each button keeps its plain name. */}
+      <div className="grid grid-cols-4 gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="Filter offers">
         {([
-          ["needs", "Needs your response"],
-          ["accepted", "Accepted"],
-          ["declined", "Declined"],
-        ] as const).map(([k, label]) => (
+          ["all", "All", visible.length + boardBookings.length],
+          ["needs", "Needs response", countOf("needs")],
+          ["accepted", "Accepted", countOf("accepted")],
+          ["declined", "Declined", countOf("declined")],
+        ] as const).map(([k, label, n]) => (
           <button
-            key={k} type="button" onClick={() => setFilter(filter === k ? "all" : k)}
+            key={k} type="button" onClick={() => setFilter(k)}
             aria-pressed={filter === k}
             className={cn(
-              "rounded-md border px-2 py-2 text-xs transition-colors",
-              filter === k ? "border-primary bg-primary/10" : "bg-card hover:bg-muted/50",
+              "flex min-h-11 flex-col items-center justify-start gap-0.5 rounded-md px-1 py-1.5 text-center text-xs font-medium leading-tight transition-colors",
+              filter === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <div className="text-lg font-semibold tabular-nums">{countOf(k)}</div>
-            <div className="text-muted-foreground">{label}</div>
+            <span aria-hidden="true" className={cn("text-base font-semibold tabular-nums", filter === k && k === "needs" && n > 0 && "text-primary")}>{n}</span>
+            <span>{label}</span>
           </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter offers">
-        {([["all", "All"], ["needs", "Needs response"], ["accepted", "Accepted"], ["declined", "Declined"]] as const).map(([k, label]) => (
-          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} className="h-8" onClick={() => setFilter(k)}>
-            {label}
-          </Button>
         ))}
       </div>
       {byDate.length === 0 && (

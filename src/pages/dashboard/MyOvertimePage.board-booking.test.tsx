@@ -92,7 +92,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><MemoryRouter><MyOvertimePage /></MemoryRouter></QueryClientProvider>);
 }
-const counter = (label: string) => screen.getByRole("button", { name: new RegExp(`^\\d+\\s*${label}$`) });
+// The filter and its count are one button (19/12/2026); the count is aria-hidden, so the
+// button's name is just the label.
+const counter = (label: string) => within(screen.getByRole("group", { name: "Filter offers" })).getByRole("button", { name: label });
 
 describe("overtime placed on the Headcount by the office", () => {
   beforeEach(() => { state.asks = []; state.attendance.mockReset(); });

@@ -116,7 +116,7 @@ describe("the next booked overtime, as a reminder", () => {
     state.responses = [accepted("r1", "mon"), accepted("r2", "tue")];
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "+1 more booked" }));
-    expect(screen.getByRole("button", { name: "Accepted", pressed: undefined })).toHaveClass("bg-primary");
+    expect(screen.getByRole("button", { name: "Accepted" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("is not there when nothing is booked — an ask only answered is not a booking", () => {
