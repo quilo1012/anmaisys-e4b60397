@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { withAppReloadHeld } from "@/hooks/useAppUpdater";
 
 export interface WOPhoto {
   id: string;
@@ -73,7 +74,9 @@ export function useUploadWOPhoto() {
       workOrderId: string;
       photoType: "before" | "after";
       file: File;
-    }) => {
+    }) => withAppReloadHeld(async () => {
+      // Held: a new build must not reload the page between choosing the photo and
+      // saving its row (19/12/2026, WO #1925 — see useAppUpdater).
       const compressed = await compressImage(file);
       const ext = compressed.name.split(".").pop() || "jpg";
       const path = `${workOrderId}/${photoType}_${Date.now()}.${ext}`;
@@ -92,7 +95,7 @@ export function useUploadWOPhoto() {
       if (dbError) throw dbError;
 
       return path;
-    },
+    }),
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ["wo_photos", vars.workOrderId] });
     },
