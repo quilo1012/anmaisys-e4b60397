@@ -2,7 +2,6 @@ import { ReactNode, useState, useEffect, useRef } from "react";
 import { awaitingResumeSummary } from "@/lib/awaitingResume";
 import { useAuth } from "@/contexts/AuthContext";
 import { NavLink } from "@/components/NavLink";
-import { CheckForUpdatesButton, useCheckForUpdates } from "@/components/CheckForUpdatesButton";
 import { getCurrentFactoryShift, SHIFT_LABEL } from "@/lib/shifts";
 import {
   Sidebar,
@@ -1099,33 +1098,35 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             <SidebarContent>
               <SidebarNav filteredItems={filteredItems} permissionOverrideCount={permissionOverrideCount} dmUnread={dmUnread} crashCount={crashCount} />
             </SidebarContent>
-            <div className="mt-auto border-t border-sidebar-border p-4 group-data-[collapsible=icon]:p-2">
-              <div className="mb-3 flex items-center gap-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:mb-2">
+            <div className="mt-auto border-t border-sidebar-border p-3 group-data-[collapsible=icon]:p-2">
+              {/* Cartão do perfil: foto, nome e perfil numa linha só, como em qualquer
+                  app profissional. O "Check for updates" saiu (20/12/2026): a deteção
+                  automática já mostra o aviso de nova versão a toda a gente. */}
+              <div className="mb-2 flex items-center gap-3 rounded-lg px-1.5 py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
                 <button
                   type="button"
                   onClick={() => setPhotoOpen(true)}
                   className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                   aria-label="Your photo"
-                  title="Your photo"
+                  title={profile?.name ? `${profile.name} — your photo` : "Your photo"}
                 >
                   <MyAvatar size="sm" className="h-9 w-9" />
                 </button>
                 <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-                  <div className="truncate text-sm font-medium text-sidebar-foreground">
+                  <div className="truncate text-sm font-semibold leading-tight text-sidebar-foreground">
                     {profile?.name}
                   </div>
-                  <div className="truncate text-2xs uppercase tracking-wider text-sidebar-foreground/50">
-                    {roleName}
-                  </div>
+                  {roleName && (
+                    <span className="mt-1 inline-flex max-w-full items-center truncate rounded-md border border-sidebar-border bg-sidebar-accent/60 px-1.5 py-0.5 text-2xs font-medium leading-none text-sidebar-foreground/70">
+                      {roleName}
+                    </span>
+                  )}
                 </div>
               </div>
               {/* Your own availability, from the profile area on every screen (BLOCO 111). */}
-              <div className="mb-2 group-data-[collapsible=icon]:hidden">
+              <div className="mb-1 group-data-[collapsible=icon]:hidden">
                 <AvailabilityMenu variant="sidebar" />
               </div>
-              {/* A par do Sign Out porque é a mesma classe de acção: não é de um ecrã,
-                  é da app inteira, e é onde a pessoa já vem procurar. */}
-              <CheckForUpdatesButton className="flex min-h-11 w-full items-center justify-start rounded-md px-3 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground disabled:opacity-60 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0" />
               <Button
                 variant="ghost"
                 size="sm"
