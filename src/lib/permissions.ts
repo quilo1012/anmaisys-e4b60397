@@ -402,7 +402,8 @@ export const roleDashMap: Record<Role, string> = {
   warehouse: "/dashboard/warehouse",
   quality_supervisor: "/dashboard/quality",
   production_office_admin: "/dashboard/production-performance",
-  employee: "/dashboard/my-overtime",
+  // The employee portal's home screen (20/12/2026), not straight into My Overtime.
+  employee: "/dashboard/my-home",
   // The tablet at the reception or on the floor: straight to the kiosk, and kept there.
   kiosk: "/kiosk/breaks",
 };

@@ -54,8 +54,9 @@ describe("employee", () => {
     expect(can("employee", "overtime.manage")).toBe(false);
   });
 
-  it("lands on My Overtime", () => {
-    expect(dashboardPathFor("employee")).toBe("/dashboard/my-overtime");
+  // The employee portal's home since 20/12/2026 (owner's request), not My Overtime.
+  it("lands on the employee home screen", () => {
+    expect(dashboardPathFor("employee")).toBe("/dashboard/my-home");
   });
 
   it("is offered in Create New User, under its own name", () => {
