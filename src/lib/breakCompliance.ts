@@ -11,7 +11,7 @@
  */
 import { breakLimitMin } from "./breakRule";
 
-export type OccurrenceKind = "over_allowance" | "near_shift_end" | "beyond_shift_end";
+export type OccurrenceKind = "over_allowance" | "near_shift_end" | "beyond_shift_end" | "outside_shift";
 export type OccurrenceStatus = "open" | "approved_exception" | "registration_error" | "rejected";
 /** The supervisor dashboard's filters: the four statuses, and the recurring patterns. */
 export type ReviewFilter = OccurrenceStatus | "recurring";
@@ -20,7 +20,8 @@ export type Standing = "within" | "tolerance" | "over";
 export const KIND_LABEL: Record<OccurrenceKind, string> = {
   over_allowance: "Over the break allowance",
   near_shift_end: "Break near the shift end",
-  beyond_shift_end: "Break ran past the shift end",
+  beyond_shift_end: "Break overlaps the shift end",
+  outside_shift: "Break outside the shift",
 };
 
 export const STATUS_LABEL: Record<OccurrenceStatus, string> = {
@@ -76,7 +77,19 @@ export interface ComplianceBreakRow {
   near_end: boolean;
   beyond_end: boolean;
   open_alerts: number;
+  /** BLOCO 191: started at or after the shift end. */
+  outside_end?: boolean;
+  /** Minutes from the shift end to the break's start: negative before it, positive after. */
+  after_end_min?: number;
+  /** Minutes the break ran past the shift end (0 when it did not). */
+  past_end_min?: number;
+  window_min?: number;
+  /** The occurrences recorded for this break, and for its shift's allowance. */
+  break_occurrences?: OccurrenceRef[];
+  shift_occurrences?: OccurrenceRef[];
 }
+
+export interface OccurrenceRef { id: string; kind: OccurrenceKind; status: OccurrenceStatus }
 
 export interface ComplianceShift {
   key: string;
@@ -108,6 +121,8 @@ export interface ComplianceEmployee {
   shiftEndFlags: number;
   /** The worst standing over the range. */
   worst: Standing;
+  /** Green, yellow or red over the range (BLOCO 191). */
+  indicator: Indicator;
 }
 
 const RANK: Record<Standing, number> = { within: 0, tolerance: 1, over: 2 };
@@ -119,7 +134,7 @@ export function groupByEmployee(rows: readonly ComplianceBreakRow[]): Compliance
   for (const r of rows) {
     let p = people.get(r.employee_id);
     if (!p) {
-      p = { employee_id: r.employee_id, full_name: r.full_name, department: r.department, shifts: [], openAlerts: 0, overShifts: 0, shiftEndFlags: 0, worst: "within" };
+      p = { employee_id: r.employee_id, full_name: r.full_name, department: r.department, shifts: [], openAlerts: 0, overShifts: 0, shiftEndFlags: 0, worst: "within", indicator: "green" };
       people.set(r.employee_id, p);
     }
     const key = `${r.employee_id}|${r.shift_start}`;
@@ -138,21 +153,132 @@ export function groupByEmployee(rows: readonly ComplianceBreakRow[]): Compliance
       if (RANK[r.standing] > RANK[p.worst]) p.worst = r.standing;
     }
     s.breaks.push(r);
-    if (r.near_end || r.beyond_end) { s.shiftEndFlags++; p.shiftEndFlags++; }
+    if (breakFlag(r) !== "normal") { s.shiftEndFlags++; p.shiftEndFlags++; }
   }
   for (const p of people.values()) {
     p.shifts.sort((a, b) => b.shiftStart.localeCompare(a.shiftStart));
     for (const s of p.shifts) s.breaks.sort((a, b) => a.start_at.localeCompare(b.start_at));
+    p.indicator = worstIndicator(p.shifts.map(shiftIndicator));
   }
   return [...people.values()].sort((a, b) =>
-    b.openAlerts - a.openAlerts || RANK[b.worst] - RANK[a.worst] || a.full_name.localeCompare(b.full_name));
+    IRANK[b.indicator] - IRANK[a.indicator] || b.openAlerts - a.openAlerts || RANK[b.worst] - RANK[a.worst] || a.full_name.localeCompare(b.full_name));
 }
 
 /** Where a break stands against the shift end, in words, or null when it is clear of it. */
-export function shiftEndNote(r: Pick<ComplianceBreakRow, "near_end" | "beyond_end">): string | null {
-  if (r.near_end) return "Started near or after the shift end";
-  if (r.beyond_end) return "Ran past the shift end";
-  return null;
+export function shiftEndNote(r: Pick<ComplianceBreakRow, "near_end" | "beyond_end" | "outside_end" | "after_end_min">): string | null {
+  const f = breakFlag(r);
+  return f === "normal" ? null : flagReason(r);
+}
+
+/* ------------------------------------------------- the tracker's rules (BLOCO 191) ---- */
+
+/** Where one break stands against the end of its shift (moved by approved overtime). */
+export type BreakFlag = "normal" | "near_end" | "overlaps_end" | "outside_shift";
+
+export function breakFlag(r: Pick<ComplianceBreakRow, "near_end" | "beyond_end" | "outside_end" | "after_end_min">): BreakFlag {
+  if (r.outside_end || (r.outside_end === undefined && r.near_end && (r.after_end_min ?? -1) >= 0)) return "outside_shift";
+  if (r.near_end) return "near_end";
+  if (r.beyond_end) return "overlaps_end";
+  return "normal";
+}
+
+export const FLAG_LABEL: Record<BreakFlag, string> = {
+  normal: "Normal",
+  near_end: "Near shift end",
+  overlaps_end: "Overlaps shift end",
+  outside_shift: "Outside shift",
+};
+
+/** The occurrence kind each flag is recorded as. */
+const KIND_OF_FLAG: Record<Exclude<BreakFlag, "normal">, OccurrenceKind> = {
+  near_end: "near_shift_end", overlaps_end: "beyond_shift_end", outside_shift: "outside_shift",
+};
+
+/** "+27 min after shift end", "8 min before shift end", "at the shift end". */
+export function fromShiftEndLabel(afterEndMin: number | undefined | null): string {
+  if (afterEndMin == null) return "—";
+  if (afterEndMin === 0) return "at the shift end";
+  return afterEndMin > 0 ? `+${afterEndMin} min after shift end` : `${-afterEndMin} min before shift end`;
+}
+
+/** Why a break is flagged, in words: "Outside shift +27 min". */
+export function flagReason(r: Pick<ComplianceBreakRow, "near_end" | "beyond_end" | "outside_end" | "after_end_min"> & { past_end_min?: number }): string {
+  switch (breakFlag(r)) {
+    case "outside_shift": return `Outside shift +${Math.max(0, r.after_end_min ?? 0)} min`;
+    case "near_end": return `Near shift end (${Math.abs(r.after_end_min ?? 0)} min before)`;
+    case "overlaps_end": return `Overlaps shift end${r.past_end_min ? ` by ${r.past_end_min} min` : ""}`;
+    default: return "Inside the shift";
+  }
+}
+
+/** An occurrence a supervisor settled: it leaves red, and stays in the history. */
+export const isSettled = (status: OccurrenceStatus) => status === "approved_exception" || status === "registration_error";
+
+export type Indicator = "green" | "yellow" | "red";
+const IRANK: Record<Indicator, number> = { green: 0, yellow: 1, red: 2 };
+export const worstIndicator = (xs: readonly Indicator[]): Indicator =>
+  xs.reduce<Indicator>((w, x) => (IRANK[x] > IRANK[w] ? x : w), "green");
+
+/** True when every occurrence of this kind on the break/shift was settled by a supervisor. */
+function settled(refs: readonly OccurrenceRef[] | undefined, kind: OccurrenceKind): boolean {
+  const mine = (refs ?? []).filter((o) => o.kind === kind);
+  return mine.length > 0 && mine.every((o) => isSettled(o.status));
+}
+
+/**
+ * One break's colour: red outside the shift, yellow near or overlapping the end, green
+ * inside. A flag a supervisor approved or recorded as a registration error is green.
+ */
+export function breakIndicator(r: ComplianceBreakRow): Indicator {
+  const f = breakFlag(r);
+  if (f === "normal" || settled(r.break_occurrences, KIND_OF_FLAG[f])) return "green";
+  return f === "outside_shift" ? "red" : "yellow";
+}
+
+export type CheckResult = "pass" | "warn" | "fail" | "settled";
+export interface AutomaticCheck { key: string; label: string; result: CheckResult; detail: string }
+
+/**
+ * The automatic checks for one shift, in the order a supervisor reads them. Each says
+ * pass, warn (yellow), fail (red) or settled (flagged, then approved by a supervisor).
+ */
+export function shiftChecks(s: ComplianceShift): AutomaticCheck[] {
+  const by = (flag: BreakFlag) => s.breaks.filter((b) => breakFlag(b) === flag);
+  const check = (key: string, flag: Exclude<BreakFlag, "normal">, label: string, bad: "warn" | "fail"): AutomaticCheck => {
+    const hits = by(flag);
+    if (hits.length === 0) return { key, label, result: "pass", detail: "None" };
+    const open = hits.filter((b) => !settled(b.break_occurrences, KIND_OF_FLAG[flag]));
+    return {
+      key, label,
+      result: open.length === 0 ? "settled" : bad,
+      detail: hits.map((b) => flagReason(b)).join("; "),
+    };
+  };
+  const overSettled = settled(s.breaks[0]?.shift_occurrences, "over_allowance");
+  return [
+    {
+      key: "allowance", label: "Within the break allowance",
+      result: s.standing === "over" ? (overSettled ? "settled" : "fail") : s.standing === "tolerance" ? "warn" : "pass",
+      detail: s.standing === "over"
+        ? `${s.usedMin} of ${s.allowanceMin} min, past the ${s.limitMin} min limit with extra time`
+        : s.standing === "tolerance"
+          ? `${s.usedMin} of ${s.allowanceMin} min, inside the extra time (limit ${s.limitMin} min)`
+          : `${s.usedMin} of ${s.allowanceMin} min`,
+    },
+    check("near", "near_end", "No break starts near the shift end", "warn"),
+    check("overlap", "overlaps_end", "No break overlaps the shift end", "warn"),
+    check("outside", "outside_shift", "No break outside the shift", "fail"),
+    {
+      key: "overtime", label: "Approved overtime considered",
+      result: "pass",
+      detail: s.overtime ? "Shift end moved by approved overtime" : "No approved overtime on this shift",
+    },
+  ];
+}
+
+/** A shift's colour: the worst of its checks, settled ones counting as green. */
+export function shiftIndicator(s: ComplianceShift): Indicator {
+  return worstIndicator(shiftChecks(s).map((c) => (c.result === "fail" ? "red" : c.result === "warn" ? "yellow" : "green")));
 }
 
 /** The limit the SQL uses, from the same rule as the rest of the app. */
@@ -202,6 +328,7 @@ export interface OccurrenceFacts {
   window_min?: number;
   minutes_over?: number | null;
   minutes_past_end?: number | null;
+  minutes_after_end?: number | null;
   still_applies?: boolean;
 }
 
@@ -214,6 +341,10 @@ export function occurrenceSummary(kind: OccurrenceKind, f: OccurrenceFacts, fmt:
   }
   if (kind === "near_shift_end") {
     return `Break started ${at(f.break_start)}; shift ends ${at(f.effective_end)} (window ${f.window_min ?? 0} min)`;
+  }
+  if (kind === "outside_shift") {
+    const after = f.minutes_after_end ?? null;
+    return `Break started ${at(f.break_start)}, after the shift ended at ${at(f.effective_end)}` + (after != null ? ` (+${Math.max(0, after)} min)` : "");
   }
   return `Break ${at(f.break_start)}–${f.break_end ? at(f.break_end) : "still running"}; shift ends ${at(f.effective_end)}` +
     (f.minutes_past_end ? ` (${f.minutes_past_end} min past)` : "");

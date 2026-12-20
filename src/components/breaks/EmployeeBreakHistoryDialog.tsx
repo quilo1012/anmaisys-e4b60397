@@ -14,7 +14,7 @@ import { londonTime, minutesLabel, PUNCH_LABEL, type PunchKind } from "@/lib/pun
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
-import { KIND_LABEL, occurrenceSummary, STATUS_LABEL, STATUS_TONE, type Occurrence } from "@/lib/breakCompliance";
+import { KIND_LABEL, occurrenceSummary, STATUS_LABEL, STATUS_TONE, type Occurrence, type OccurrenceStatus } from "@/lib/breakCompliance";
 import { ComplianceHistoryList, OccurrenceDecisionDialog } from "@/components/breaks/BreakComplianceReview";
 
 /**
@@ -59,14 +59,17 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
   const [deciding, setDeciding] = useState<Occurrence | null>(null);
   const [showAudit, setShowAudit] = useState(false);
 
-  // Break compliance (BLOCO 190): this person's occurrences in the last 90 days.
+  // Break compliance (BLOCO 190–191): this person's occurrences, by date range and status.
+  const isoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+  const [occFrom, setOccFrom] = useState(() => isoDay(new Date(Date.now() - 30 * 86400_000)));
+  const [occTo, setOccTo] = useState(() => isoDay(new Date()));
+  const [occStatus, setOccStatus] = useState<"all" | OccurrenceStatus>("all");
   const occurrences = useQuery({
-    queryKey: ["break_compliance", "employee", employee?.id],
-    enabled: open,
+    queryKey: ["break_compliance", "employee", employee?.id, occFrom, occTo, occStatus],
+    enabled: open && occFrom <= occTo,
     queryFn: async () => {
-      const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
       const { data, error } = await supabase.rpc("break_compliance_list", {
-        p_from: day(new Date(Date.now() - 90 * 86400_000)), p_to: day(new Date()), p_employee: employee!.id,
+        p_from: occFrom, p_to: occTo, p_employee: employee!.id, p_status: occStatus === "all" ? undefined : occStatus,
       });
       if (error) throw error;
       return (data ?? []) as unknown as Occurrence[];
@@ -192,12 +195,27 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
 
         <div className="space-y-2 rounded-lg border p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">Break compliance · last 90 days</p>
+            <p className="text-sm font-medium">Break compliance</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setShowAudit((v) => !v)}>{showAudit ? "Hide audit trail" : "Audit trail"}</Button>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs text-muted-foreground">From
+              <Input type="date" value={occFrom} max={occTo} onChange={(e) => setOccFrom(e.target.value)} className="mt-1 h-8 w-36" />
+            </label>
+            <label className="text-xs text-muted-foreground">To
+              <Input type="date" value={occTo} min={occFrom} onChange={(e) => setOccTo(e.target.value)} className="mt-1 h-8 w-36" />
+            </label>
+            <Select value={occStatus} onValueChange={(v) => setOccStatus(v as "all" | OccurrenceStatus)}>
+              <SelectTrigger className="h-8 w-48" aria-label="Status"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {(Object.keys(STATUS_LABEL) as OccurrenceStatus[]).map((k) => <SelectItem key={k} value={k}>{STATUS_LABEL[k]}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           {occurrences.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p>
             : occurrences.error ? <p className="text-sm text-destructive">Could not read compliance: {(occurrences.error as Error).message}</p>
-            : (occurrences.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No occurrences.</p>
+            : (occurrences.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No occurrences in this range.</p>
             : (
               <ul className="space-y-1.5 text-sm">
                 {occurrences.data!.map((o) => (
@@ -215,7 +233,9 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
                 ))}
               </ul>
             )}
-          {(occurrences.data ?? [])[0]?.recurring && <p className="text-xs font-medium text-destructive">Recurring pattern: {occurrences.data![0].recent_count} open or rejected occurrences recently.</p>}
+          {(occurrences.data ?? [])[0]?.recurring && (
+            <Badge variant="outline" className="border-destructive/50 text-destructive">Recurring pattern · {occurrences.data![0].recent_count} open or rejected recently</Badge>
+          )}
           {showAudit && employee && <ComplianceHistoryList employeeId={employee.id} />}
         </div>
 

@@ -40,6 +40,8 @@ const cases = [
   { n: 189, paste: "APLICAR-189-id-timemoto-e-o-numero.sql", migration: "20261219230000_timemoto_id_is_the_number.sql" },
   // Break compliance (BLOCO 190, 20/12/2026).
   { n: 190, paste: "APLICAR-190-break-compliance.sql", migration: "20261220210000_break_compliance.sql" },
+  // The break tracker: outside the shift, checks per break (BLOCO 191, 20/12/2026).
+  { n: 191, paste: "APLICAR-191-tracker-fora-do-turno.sql", migration: "20261220220000_break_tracker_outside_shift.sql" },
 ];
 
 for (const c of cases) {
@@ -57,10 +59,10 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, 189, and 189 until 190.
-describe("BLOCO 190 is the last block", () => {
+// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, 189, 190, and 190 until 191.
+describe("BLOCO 191 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[11].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[12].migration)).trimEnd())).toBe(true);
   });
 });
 

@@ -35,13 +35,13 @@ describe("By employee", () => {
     expect(people[0].shifts[0].workDate).toBe("2026-12-19");
   });
 
-  it("puts people with open alerts, then the worst standing, first", () => {
+  it("puts red first, then people with open alerts, then the worst standing", () => {
     const people = groupByEmployee([
       row({ employee_id: "a", full_name: "Aaron" }),
       row({ employee_id: "z", full_name: "Zoe", standing: "over" }),
       row({ employee_id: "m", full_name: "Mia", open_alerts: 2 }),
     ]);
-    expect(people.map((p) => p.full_name)).toEqual(["Mia", "Zoe", "Aaron"]);
+    expect(people.map((p) => p.full_name)).toEqual(["Zoe", "Mia", "Aaron"]);
   });
 
   it("counts shift-end flags and open alerts once per shift", () => {
@@ -109,5 +109,68 @@ describe("settings", () => {
     expect(settingError("near_shift_end_min", 121)).toMatch(/0 to 120/);
     expect(settingError("recurring_threshold", 0)).toMatch(/1 to 50/);
     expect(settingError("recurring_period_days", 30.5)).toMatch(/whole number/);
+  });
+});
+
+/* --------------------------------------------- the tracker's rules (BLOCO 191) ---- */
+import { breakFlag, breakIndicator, flagReason, fromShiftEndLabel, shiftChecks, shiftIndicator } from "./breakCompliance";
+
+describe("each break against the shift end", () => {
+  it("shift ends 18:00, break 18:27: outside the shift, +27 min", () => {
+    const r = row({ outside_end: true, near_end: false, beyond_end: false, after_end_min: 27 });
+    expect(breakFlag(r)).toBe("outside_shift");
+    expect(flagReason(r)).toBe("Outside shift +27 min");
+    expect(fromShiftEndLabel(27)).toBe("+27 min after shift end");
+    expect(breakIndicator(r)).toBe("red");
+  });
+  it("a break in the last minutes of the shift is near the end: yellow", () => {
+    const r = row({ outside_end: false, near_end: true, after_end_min: -6 });
+    expect(breakFlag(r)).toBe("near_end");
+    expect(flagReason(r)).toBe("Near shift end (6 min before)");
+    expect(breakIndicator(r)).toBe("yellow");
+  });
+  it("a break that starts inside and ends after the end overlaps it: yellow", () => {
+    const r = row({ outside_end: false, beyond_end: true, after_end_min: -40, past_end_min: 12 });
+    expect(flagReason(r)).toBe("Overlaps shift end by 12 min");
+    expect(breakIndicator(r)).toBe("yellow");
+  });
+  it("a break fully inside the shift is normal: green", () => {
+    expect(breakIndicator(row({ outside_end: false, after_end_min: -500 }))).toBe("green");
+    expect(fromShiftEndLabel(-500)).toBe("500 min before shift end");
+  });
+  it("a flag a supervisor approved leaves red, and a rejected one does not", () => {
+    const approved = row({ outside_end: true, after_end_min: 27, break_occurrences: [{ id: "o", kind: "outside_shift", status: "approved_exception" }] });
+    const rejected = row({ outside_end: true, after_end_min: 27, break_occurrences: [{ id: "o", kind: "outside_shift", status: "rejected" }] });
+    expect(breakIndicator(approved)).toBe("green");
+    expect(breakIndicator(rejected)).toBe("red");
+  });
+  it("reads BLOCO 190's rows (no outside_end) the old way: after the end is outside", () => {
+    expect(breakFlag(row({ near_end: true, after_end_min: 27 }))).toBe("outside_shift");
+  });
+});
+
+describe("the automatic checks and the indicator", () => {
+  const shiftOf = (rows: ComplianceBreakRow[]) => groupByEmployee(rows)[0].shifts[0];
+  it("all inside and within the allowance: every check passes, green", () => {
+    const s = shiftOf([row({ outside_end: false, after_end_min: -500 })]);
+    expect(shiftChecks(s).every((c) => c.result === "pass")).toBe(true);
+    expect(shiftIndicator(s)).toBe("green");
+  });
+  it("allowance exceeded is red", () => {
+    const s = shiftOf([row({ standing: "over", shift_used_min: 95, outside_end: false, after_end_min: -300 })]);
+    expect(shiftChecks(s).find((c) => c.key === "allowance")!.result).toBe("fail");
+    expect(shiftIndicator(s)).toBe("red");
+  });
+  it("past the allowance but inside the extra time is yellow", () => {
+    expect(shiftIndicator(shiftOf([row({ standing: "tolerance", shift_used_min: 80, after_end_min: -300 })]))).toBe("yellow");
+  });
+  it("outside the shift makes the shift and the person red", () => {
+    const people = groupByEmployee([row({ outside_end: true, after_end_min: 27 })]);
+    expect(shiftChecks(people[0].shifts[0]).find((c) => c.key === "outside")).toMatchObject({ result: "fail", detail: "Outside shift +27 min" });
+    expect(people[0].indicator).toBe("red");
+  });
+  it("approved overtime is listed among the checks", () => {
+    const s = shiftOf([row({ overtime: true, after_end_min: -300 })]);
+    expect(shiftChecks(s).find((c) => c.key === "overtime")!.detail).toBe("Shift end moved by approved overtime");
   });
 });
