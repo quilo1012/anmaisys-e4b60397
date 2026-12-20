@@ -369,7 +369,7 @@ export function applyFilter(list: readonly Occurrence[], f: ReviewFilter): Occur
 export interface AuditRow {
   id: string;
   at: string;
-  action: "detected" | "decision" | "correction" | "settings_changed" | "punch_removed";
+  action: "detected" | "decision" | "correction" | "settings_changed" | "punch_removed" | "reclassified";
   actor_name: string | null;
   occurrence_id: string | null;
   employee_id: string | null;
@@ -391,6 +391,7 @@ export function auditLine(a: AuditRow, fmt: (iso: string) => string): string {
     case "decision": return `${label(a.from_status)} → ${label(a.to_status)}`;
     case "correction": return `Corrected ${d.field === "break_end" ? "break end" : "break start"}: original ${at(d.original_value)}, corrected ${at(d.corrected_value)}`;
     case "settings_changed": return "Break settings changed";
+    case "reclassified": return `Reclassified: ${KIND_LABEL[d.from_kind as OccurrenceKind] ?? String(d.from_kind ?? "")} → ${KIND_LABEL[d.to_kind as OccurrenceKind] ?? String(d.to_kind ?? "")}`;
     case "punch_removed": {
       const p = (d.punch ?? {}) as { kind?: string; punched_at?: string };
       return `Punch removed: ${p.kind ?? "punch"} at ${at(p.punched_at)}`;

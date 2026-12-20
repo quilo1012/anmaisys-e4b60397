@@ -174,3 +174,10 @@ describe("the automatic checks and the indicator", () => {
     expect(shiftChecks(s).find((c) => c.key === "overtime")!.detail).toBe("Shift end moved by approved overtime");
   });
 });
+
+describe("the one-off reclassification reads in words", () => {
+  it("says from which kind to which", () => {
+    const a = { action: "reclassified", details: { from_kind: "near_shift_end", to_kind: "outside_shift" } } as unknown as AuditRow;
+    expect(auditLine(a, (x) => x)).toBe("Reclassified: Break near the shift end → Break outside the shift");
+  });
+});

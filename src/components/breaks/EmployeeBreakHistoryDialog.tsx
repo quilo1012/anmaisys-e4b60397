@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { isOverBreakLimit } from "@/lib/breakRule";
 import { cn } from "@/lib/utils";
 import { londonTime, minutesLabel, PUNCH_LABEL, type PunchKind } from "@/lib/punches";
+import { londonDay, londonInputToIso, londonInputValue } from "@/lib/londonDates";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/permissions";
@@ -31,12 +32,6 @@ const LONDON_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London",
 // shift's 02:00 punches stay on the day the shift began.
 const SIX_H = 6 * 3600_000;
 const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(new Date(iso).getTime() - SIX_H));
-
-/** `yyyy-MM-ddTHH:mm` for a datetime-local box, in the tablet's own clock. */
-function localInput(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 function how(r: Row): string {
   if (r.source === "admin") return "Admin";
@@ -60,9 +55,8 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
   const [showAudit, setShowAudit] = useState(false);
 
   // Break compliance (BLOCO 190–191): this person's occurrences, by date range and status.
-  const isoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
-  const [occFrom, setOccFrom] = useState(() => isoDay(new Date(Date.now() - 30 * 86400_000)));
-  const [occTo, setOccTo] = useState(() => isoDay(new Date()));
+  const [occFrom, setOccFrom] = useState(() => londonDay(new Date(Date.now() - 30 * 86400_000)));
+  const [occTo, setOccTo] = useState(() => londonDay());
   const [occStatus, setOccStatus] = useState<"all" | OccurrenceStatus>("all");
   const occurrences = useQuery({
     queryKey: ["break_compliance", "employee", employee?.id, occFrom, occTo, occStatus],
@@ -76,14 +70,14 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
     },
   });
   const [kind, setKind] = useState<PunchKind>("break_end");
-  const [at, setAt] = useState(localInput(new Date()));
+  const [at, setAt] = useState(() => londonInputValue(new Date()));
   const [note, setNote] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!employee) return;
     setKind(preset ?? "break_end");
-    setAt(localInput(new Date()));
+    setAt(londonInputValue(new Date()));
     setNote(preset === "break_end" ? "Forgot to pass the FOB when coming back" : "");
     setFormError(null);
   }, [employee, preset]);
@@ -140,8 +134,10 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
 
   const add = useMutation({
     mutationFn: async () => {
-      const when = new Date(at);
-      if (Number.isNaN(when.getTime())) throw new Error("Pick a date and time");
+      // London time, whatever zone this device is set to (`londonDates`).
+      const iso = londonInputToIso(at);
+      if (!iso) throw new Error("Pick a date and time");
+      const when = new Date(iso);
       if (!note.trim()) throw new Error("Say why: a correction needs a reason");
       const { error } = await supabase.rpc("breaks_admin_punch", {
         p_employee: employee!.id, p_kind: kind, p_at: when.toISOString(), p_note: note.trim(),
@@ -213,7 +209,8 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
               </SelectContent>
             </Select>
           </div>
-          {occurrences.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p>
+          {occFrom > occTo ? <p className="text-sm text-destructive">The start date is after the end date.</p>
+            : occurrences.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p>
             : occurrences.error ? <p className="text-sm text-destructive">Could not read compliance: {(occurrences.error as Error).message}</p>
             : (occurrences.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No occurrences in this range.</p>
             : (
