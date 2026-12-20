@@ -651,7 +651,7 @@ const App = () => (
                   path="/dashboard/my-breaks"
                   element={
                     <ProtectedRoute requiredAction="attendance.view_own">
-                      <MyBreaksPage />
+                      <EmployeeFeatureGate feature="myBreaks"><MyBreaksPage /></EmployeeFeatureGate>
                     </ProtectedRoute>
                   }
                 />

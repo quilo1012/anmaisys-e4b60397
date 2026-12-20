@@ -68,7 +68,8 @@ describe("Employee home", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Ana$/);
     expect(screen.getByText(/Day crew/)).toBeInTheDocument();
     expect(screen.getByTestId("home-next-shift")).toHaveTextContent("Day shift");
-    expect(screen.getByTestId("breaks")).toBeInTheDocument();
+    // My Breaks is off on the employee login while it is tested (EMPLOYEE_FEATURES.myBreaks).
+    expect(screen.queryByTestId("breaks")).toBeNull();
   });
 
   it("counts the overtime waiting for an answer, and not one already answered", () => {
@@ -82,10 +83,11 @@ describe("Employee home", () => {
   it("links to every own screen, and not to the Break Badge", () => {
     renderPage();
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    for (const to of ["/dashboard/my-attendance", "/dashboard/my-overtime", "/dashboard/my-breaks", "/dashboard/communication"]) {
+    for (const to of ["/dashboard/my-attendance", "/dashboard/my-overtime", "/dashboard/communication"]) {
       expect(links).toContain(to);
     }
     expect(links).not.toContain("/dashboard/my-break-badge");
+    expect(links).not.toContain("/dashboard/my-breaks");
   });
 
   it("asks an unlinked account to link its badge, and shows nobody's figures on a shared tablet", () => {
@@ -104,17 +106,17 @@ describe("Employee home", () => {
 });
 
 describe("Employee menu", () => {
-  it("shows Home and My Breaks, and keeps My Break Badge off on every device", () => {
+  it("shows Home, and keeps My Breaks and My Break Badge off on every device", () => {
     for (const device of ["desktop", "tablet", "mobile"] as const) {
       const shown = navItems.filter((i) => navItemShows(i, "employee", device)).map((i) => i.url);
       expect(shown, device).toContain("/dashboard/my-home");
-      expect(shown, device).toContain("/dashboard/my-breaks");
+      expect(shown, device).not.toContain("/dashboard/my-breaks");
       expect(shown, device).not.toContain("/dashboard/my-break-badge");
     }
   });
 
-  it("gives Home and My Breaks to the employee login only", () => {
-    for (const url of ["/dashboard/my-home", "/dashboard/my-breaks"]) {
+  it("gives Home to the employee login only", () => {
+    for (const url of ["/dashboard/my-home"]) {
       expect(navItems.find((i) => i.url === url)?.roles).toEqual(["employee"]);
     }
   });

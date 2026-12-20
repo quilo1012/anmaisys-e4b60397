@@ -284,7 +284,12 @@ export const navItems: NavItem[] = [
   // and the Permissions page can put the row back for a role without touching this
   // file. Same treatment /dashboard/workforce and Control Center already have.
   { title: "My Attendance", shortTitle: "Attendance", url: "/dashboard/my-attendance", icon: CalendarCheck, roles: ["employee"], group: "Production", action: "attendance.view_own" },
-  { title: "My Breaks", shortTitle: "Breaks", url: "/dashboard/my-breaks", icon: Coffee, roles: ["employee"], group: "Production", action: "attendance.view_own" },
+  // My Breaks: hidden on the employee login while the break system is tested before
+  // going live (owner, 20/12/2026). Same treatment as My Break Badge below;
+  // `EMPLOYEE_FEATURES.myBreaks = true` brings the row back.
+  ...(EMPLOYEE_FEATURES.myBreaks
+    ? [{ title: "My Breaks", shortTitle: "Breaks", url: "/dashboard/my-breaks", icon: Coffee, roles: ["employee"], group: "Production", action: "attendance.view_own" } as NavItem]
+    : []),
   // My Break Badge (BLOCO 177): the employee's own kiosk code as a badge and QR.
   // Hidden on the employee login for now (owner, 20/12/2026): the row is left out while
   // `EMPLOYEE_FEATURES.breakBadge` is off rather than given `roles: []`, because it

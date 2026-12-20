@@ -145,7 +145,7 @@ describe("sidebar", () => {
       // working left the menu on 24/11/2026 (owner's request).
       "My Attendance",
       // Their own breaks (20/12/2026), on a page of its own.
-      "My Breaks",
+      ...(EMPLOYEE_FEATURES.myBreaks ? ["My Breaks"] : []),
       // Their break code as a badge (BLOCO 177) comes last when it is on; it is off the
       // employee login for now (EMPLOYEE_FEATURES.breakBadge, 20/12/2026).
       ...(EMPLOYEE_FEATURES.breakBadge ? ["My Break Badge"] : []),
