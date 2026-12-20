@@ -963,8 +963,16 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
         .eq("session_id", sessionId);
       findQ = skuId ? findQ.eq("sku_id", skuId) : findQ.is("sku_id", null).eq("sku_code_text", skuText);
       findQ = findQ.eq("batch_code", batchClean);
-      const { data: existingItem, error: findErr } = await findQ.maybeSingle();
+      // Oldest row first, and never .maybeSingle(): nothing in the database stops two
+      // items for the same session + SKU + batch (editing a batch code onto another
+      // item's code makes one), and .maybeSingle() then fails the whole save with
+      // "JSON object requested, multiple (or no) rows returned". On 20/12 Line 1 DAY
+      // had two C26352 items and every further save of that batch was refused.
+      const { data: existingItems, error: findErr } = await findQ
+        .order("created_at", { ascending: true })
+        .limit(1);
       if (findErr) throw findErr;
+      const existingItem = existingItems?.[0] ?? null;
 
       let itemId: string | null = existingItem?.id ?? null;
       if (!itemId) {
@@ -1032,12 +1040,16 @@ function LogProductionCard({ sessionId, target = 0, produced = 0, plannedSkus = 
       if (!itemId) throw new Error("Could not resolve production item");
 
       // 2) Insert blender entry (upsert on unique (item, blender) to accumulate)
-      const { data: existingEntry } = await (supabase as any)
+      // Same reason as the item lookup: a duplicate label must not block the save.
+      const { data: existingEntries, error: entryFindErr } = await (supabase as any)
         .from("production_blender_entries")
         .select("id, quantity")
         .eq("production_item_id", itemId)
         .eq("blender_label", blenderLabel)
-        .maybeSingle();
+        .order("created_at", { ascending: true })
+        .limit(1);
+      if (entryFindErr) throw entryFindErr;
+      const existingEntry = existingEntries?.[0] ?? null;
 
       const { data: userRes } = await (supabase as any).auth.getUser();
       const uid = userRes?.user?.id ?? null;
