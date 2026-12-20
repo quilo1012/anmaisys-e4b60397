@@ -106,12 +106,12 @@ describe("Employee home", () => {
 });
 
 describe("Employee menu", () => {
-  it("shows Home, and keeps My Breaks and My Break Badge off on every device", () => {
+  it("shows Home and My Badge, and keeps My Breaks off on every device", () => {
     for (const device of ["desktop", "tablet", "mobile"] as const) {
       const shown = navItems.filter((i) => navItemShows(i, "employee", device)).map((i) => i.url);
       expect(shown, device).toContain("/dashboard/my-home");
       expect(shown, device).not.toContain("/dashboard/my-breaks");
-      expect(shown, device).not.toContain("/dashboard/my-break-badge");
+      expect(shown, device).toContain("/dashboard/my-break-badge");
     }
   });
 

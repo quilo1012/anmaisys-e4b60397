@@ -10,8 +10,12 @@
  * To bring a feature back, set it to `true`. Nothing else needs to change.
  */
 export const EMPLOYEE_FEATURES = {
-  /** My Break Badge (BLOCO 177): the employee's kiosk code as a badge and QR on their phone. */
-  breakBadge: false,
+  /**
+   * My Badge (BLOCO 177): the employee's kiosk code as a badge and QR on their phone.
+   * Back on for the employee login (owner, 20/12/2026), shown as "My Badge" with no
+   * mention of breaks while My Breaks stays off.
+   */
+  breakBadge: true,
   /**
    * My Breaks (BLOCO 176): the employee's own break used and remaining. Off on the
    * employee login while the break system is tested before going live (owner, 20/12/2026):

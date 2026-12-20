@@ -109,7 +109,7 @@ export default function MyBreakBadgePage() {
         svg = breakBadgeQrSvg(document, code, art.data?.mark);
       }
       const blob = await breakBadgePng(svg, what === "badge" ? 3 : 2);
-      await saveBadgeImage(blob, what === "badge" ? `break-badge-${code}.png` : `break-badge-qr-${code}.png`);
+      await saveBadgeImage(blob, what === "badge" ? `badge-${code}.png` : `badge-qr-${code}.png`);
     } catch (e) {
       toast.error((e as Error).message || "Could not save the picture");
     } finally {
@@ -119,7 +119,7 @@ export default function MyBreakBadgePage() {
 
   let body: React.ReactNode;
   if (sharedTablet) {
-    body = <p className="text-sm text-muted-foreground">This is a shared tablet. Open My Break Badge on your own phone.</p>;
+    body = <p className="text-sm text-muted-foreground">This is a shared tablet. Open My Badge on your own phone.</p>;
   } else if (me.isError || fob.isError) {
     body = <LoadFailed message="We couldn't load your badge just now." onRetry={() => { void me.refetch(); void fob.refetch(); }} />;
   } else if (me.isPending || (me.data && fob.isPending)) {
@@ -127,9 +127,9 @@ export default function MyBreakBadgePage() {
   } else if (!me.data) {
     body = <p className="text-sm text-muted-foreground" data-testid="badge-no-record">Your login is not linked to your employee record yet. Link it on My Overtime first.</p>;
   } else if (!code) {
-    body = <p className="text-sm text-muted-foreground" data-testid="badge-no-code">You don't have a break code yet. Ask your supervisor to give you one in Clock &amp; Breaks.</p>;
+    body = <p className="text-sm text-muted-foreground" data-testid="badge-no-code">You don't have a badge code yet. Ask your supervisor to give you one.</p>;
   } else if (!isBadgeCode(code)) {
-    body = <p className="text-sm text-muted-foreground" data-testid="badge-bad-code">Your break code is not a 10-digit badge code. Ask your supervisor for a new code in Clock &amp; Breaks.</p>;
+    body = <p className="text-sm text-muted-foreground" data-testid="badge-bad-code">Your code is not a 10-digit badge code. Ask your supervisor for a new code.</p>;
   } else {
     body = (
       <div className="space-y-4">
@@ -154,7 +154,7 @@ export default function MyBreakBadgePage() {
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-3xl space-y-4">
-        <ModuleHeader module="Breaks" title="My Break Badge" description="Show this at the break kiosk, or save it to your phone." brand />
+        <ModuleHeader module="Production" title="My Badge" description="Show this at the kiosk, or save it to your phone." brand />
         <Card>
           <CardContent className="p-4 sm:p-6">{body}</CardContent>
         </Card>
