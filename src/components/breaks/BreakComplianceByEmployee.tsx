@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { londonTime, minutesLabel } from "@/lib/punches";
+import { addDays, dayLabel, daysBetween, londonDay } from "@/lib/londonDates";
 import {
   breakFlag, breakIndicator, FLAG_LABEL, flagReason, fromShiftEndLabel, groupByEmployee, shiftChecks, shiftIndicator,
   type AutomaticCheck, type ComplianceBreakRow, type ComplianceShift, type Indicator, type Occurrence,
@@ -26,11 +27,6 @@ import {
  * Reads `break_compliance_by_employee`, which counts on corrected times where a supervisor
  * corrected one; the punches themselves are never changed.
  */
-
-const dayIso = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
-const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
-const dayLabel = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`));
 
 const DOT: Record<Indicator, string> = { green: "bg-emerald-600", yellow: "bg-amber-500", red: "bg-destructive" };
 const INDICATOR_TEXT: Record<Indicator, string> = { green: "All OK", yellow: "Check near shift end", red: "Needs review" };
@@ -94,7 +90,7 @@ function ShiftBlock({ shift }: { shift: ComplianceShift }) {
           <div>
             <div className="flex justify-between text-sm tabular-nums">
               <span>Used <b>{shift.usedMin} min</b> of {shift.allowanceMin} min</span>
-              <span className="text-muted-foreground">{pct >= 100 ? `${shift.usedMin - shift.allowanceMin} min over the allowance` : `${shift.allowanceMin - shift.usedMin} min left`}</span>
+              <span className="text-muted-foreground">{shift.usedMin > shift.allowanceMin ? `${shift.usedMin - shift.allowanceMin} min over the allowance` : `${shift.allowanceMin - shift.usedMin} min left`}</span>
             </div>
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
               <div className={cn("h-full rounded-full", shift.standing === "over" ? "bg-destructive" : shift.standing === "tolerance" ? "bg-amber-500" : "bg-emerald-600")} style={{ width: `${pct}%` }} />
@@ -162,13 +158,13 @@ function ShiftBlock({ shift }: { shift: ComplianceShift }) {
 }
 
 export function BreakComplianceByEmployee({ onOpenPerson }: { onOpenPerson: (employeeId: string) => void }) {
-  const today = dayIso(new Date());
+  const today = londonDay();
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
   const [q, setQ] = useState("");
   const [show, setShow] = useState<"all" | Indicator>("all");
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const rangeError = from > to ? "The start is after the end" : Math.round((Date.parse(to) - Date.parse(from)) / 86400000) > 62 ? "Pick up to 62 days" : null;
+  const rangeError = from > to ? "The start is after the end" : daysBetween(from, to) > 62 ? "Pick up to 62 days" : null;
 
   const rows = useQuery({
     queryKey: ["break_compliance", "by_employee", from, to],
@@ -185,7 +181,8 @@ export function BreakComplianceByEmployee({ onOpenPerson }: { onOpenPerson: (emp
     queryKey: ["break_compliance", "recurring", today],
     refetchInterval: 120_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("break_compliance_list", { p_from: addDays(today, -365), p_to: today });
+      // Only the people who are a pattern: the server counts it over its own period.
+      const { data, error } = await supabase.rpc("break_compliance_list", { p_from: addDays(today, -365), p_to: today, p_status: "recurring" });
       if (error) throw error;
       const m = new Map<string, number>();
       for (const o of (data ?? []) as unknown as Occurrence[]) if (o.recurring) m.set(o.employee_id, o.recent_count);

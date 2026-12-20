@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { londonTime } from "@/lib/punches";
+import { addDays, dayLabel, londonDay, londonInputToIso, londonInputValue } from "@/lib/londonDates";
 import {
   applyFilter, auditLine, FILTER_LABEL, filterCounts, justificationError, KIND_LABEL, occurrenceSummary, REVIEW_FILTERS,
   STATUS_LABEL, STATUS_TONE, type AuditRow, type Occurrence, type OccurrenceStatus, type ReviewFilter,
@@ -26,19 +27,8 @@ import {
  * audit trail (`break_compliance_audit`), which nobody can edit or delete.
  */
 
-const dayIso = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
-const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
 const STAMP = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const stamp = (iso: string) => STAMP.format(new Date(iso));
-
-/** `yyyy-MM-ddTHH:mm` for a datetime-local box, in the tablet's own clock (the site is in London). */
-function localInput(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const FILTER_ICON: Record<ReviewFilter, LucideIcon> = {
   open: AlertTriangle, approved_exception: CheckCircle2, registration_error: ClipboardCheck, rejected: XCircle, recurring: Repeat,
@@ -86,8 +76,8 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
     if (!occurrence) return;
     setStatus(occurrence.status === "open" ? "approved_exception" : "open");
     setJustification("");
-    setStart(localInput(occurrence.latest.break_start));
-    setEnd(localInput(occurrence.latest.break_end ?? null));
+    setStart(londonInputValue(occurrence.latest.break_start));
+    setEnd(londonInputValue(occurrence.latest.break_end ?? null));
     setFormError(null);
   }, [occurrence]);
 
@@ -95,7 +85,13 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
     mutationFn: async () => {
       const err = justificationError(justification);
       if (err) throw new Error(err);
-      const changed = (value: string, was: string | null | undefined) => (value && value !== localInput(was) ? new Date(value).toISOString() : undefined);
+      // The boxes are London time (`londonDates`), whatever zone this device is set to.
+      const changed = (value: string, was: string | null | undefined) => {
+        if (!value || value === londonInputValue(was)) return undefined;
+        const iso = londonInputToIso(value);
+        if (!iso) throw new Error("Type a full date and time");
+        return iso;
+      };
       const corrStart = status === "registration_error" ? changed(start, facts.break_start) : undefined;
       const corrEnd = status === "registration_error" ? changed(end, facts.break_end ?? null) : undefined;
       const { error } = await supabase.rpc("break_occurrence_decide", {
@@ -119,15 +115,29 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
         <DialogHeader>
           <DialogTitle>{occurrence?.full_name} · {occurrence && KIND_LABEL[occurrence.kind]}</DialogTitle>
           <DialogDescription>
-            {occurrence && `${DAY.format(new Date(`${occurrence.work_date}T00:00:00Z`))} · now ${STATUS_LABEL[occurrence.status]}`}
+            {occurrence && `${dayLabel(occurrence.work_date)} · now ${STATUS_LABEL[occurrence.status]}`}
           </DialogDescription>
         </DialogHeader>
         {occurrence && (
           <div className="space-y-4">
             <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-2">
-              <div><p className="text-xs uppercase text-muted-foreground">As detected</p><p>{occurrenceSummary(occurrence.kind, occurrence.original, londonTime)}</p>
-                <p className="text-xs text-muted-foreground">Detected {stamp(occurrence.detected_at)}</p></div>
-              <div><p className="text-xs uppercase text-muted-foreground">Now</p><p>{occurrenceSummary(occurrence.kind, occurrence.latest, londonTime)}</p>
+              {(() => {
+                // One block when nothing moved since detection; two when the facts changed
+                // (a break still running, a correction, overtime approved later).
+                const now = occurrenceSummary(occurrence.kind, occurrence.latest, londonTime);
+                const then = occurrenceSummary(occurrence.kind, occurrence.original, londonTime);
+                return then === now ? (
+                  <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">What happened</p><p>{now}</p>
+                    <p className="text-xs text-muted-foreground">Detected {stamp(occurrence.detected_at)}</p></div>
+                ) : (
+                  <>
+                    <div><p className="text-xs text-muted-foreground">As detected</p><p>{then}</p>
+                      <p className="text-xs text-muted-foreground">Detected {stamp(occurrence.detected_at)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Now</p><p>{now}</p></div>
+                  </>
+                );
+              })()}
+              <div className="sm:col-span-2">
                 {occurrence.latest.still_applies === false && <p className="text-xs font-medium text-sky-700">No longer applies after a correction or approved overtime.</p>}
                 {occurrence.recurring && <p className="text-xs font-medium text-destructive">Recurring pattern: {occurrence.recent_count} open or rejected recently.</p>}</div>
               <div className="sm:col-span-2 text-xs text-muted-foreground">
@@ -157,7 +167,7 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
                       <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1 w-56" />
                     </label>
                   </div>
-                  <p className="text-xs text-muted-foreground">Only a time you change is saved as a correction. The original punch stays as it was, beside it.</p>
+                  <p className="text-xs text-muted-foreground">London time. Only a time you change is saved as a correction; the original punch stays as it was, beside it.</p>
                 </div>
               )}
               <Textarea value={justification} onChange={(e) => { setJustification(e.target.value); setFormError(null); }} rows={3} maxLength={500}
@@ -178,7 +188,7 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
 }
 
 export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: boolean; onOpenPerson: (employeeId: string) => void }) {
-  const today = dayIso(new Date());
+  const today = londonDay();
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
   const [filter, setFilter] = useState<ReviewFilter>("open");
@@ -259,7 +269,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
                 <tbody>
                   {shown.map((o) => (
                     <tr key={o.id} className="border-b align-top last:border-0">
-                      <td className="whitespace-nowrap p-3">{DAY.format(new Date(`${o.work_date}T00:00:00Z`))}</td>
+                      <td className="whitespace-nowrap p-3">{dayLabel(o.work_date)}</td>
                       <td className="p-3">
                         <button type="button" className="font-medium hover:underline" onClick={() => onOpenPerson(o.employee_id)}>{o.full_name}</button>
                         <div className="text-xs text-muted-foreground">{o.department ?? ""}</div>

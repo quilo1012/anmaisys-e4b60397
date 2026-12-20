@@ -24,8 +24,10 @@ describe("BLOCO 192", () => {
     expect(all.indexOf("\n-- BLOCO 192\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 191\n"));
   });
 
-  it("ends the package", () => {
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+  // It ended the package until BLOCO 193 (break review hardening, 20/12/2026).
+  it("is carried whole, ahead of BLOCO 193", () => {
+    expect(all).toContain(migration.trimEnd());
+    expect(all.indexOf("\n-- BLOCO 192\n")).toBeLessThan(all.indexOf("\n-- BLOCO 193\n"));
   });
 
   it("keeps every status the board already writes, and adds other_department", () => {

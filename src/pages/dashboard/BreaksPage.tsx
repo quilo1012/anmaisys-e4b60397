@@ -159,12 +159,14 @@ function useBreaksData() {
       return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10, near_shift_end_min: 10, recurring_threshold: 3, recurring_period_days: 30, clock_punches_enabled: false }) as Settings;
     },
   });
-  // Break compliance (BLOCO 190): the monitor runs every 5 minutes on the server; it
-  // runs once more when the screen opens, so what is on screen is never 5 minutes old.
-  // A failure here hides nothing: the lists read what is already recorded.
+  // Break compliance (BLOCO 190): the monitor runs every 5 minutes on the server (pg_cron).
+  // The screen runs it once more when it opens, so what it shows is current, and never on
+  // a timer: the scan writes, and every open tab polling it would only queue behind the
+  // cron's lock. A failure here hides nothing: the lists read what is already recorded.
   const scan = useQuery({
     queryKey: ["break_compliance", "scan"],
-    refetchInterval: 120_000,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("break_compliance_scan", { p_days: 2 });
