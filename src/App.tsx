@@ -1,4 +1,5 @@
 import { Suspense, useEffect, type ReactNode } from "react";
+import { employeeFeatureOn, type EmployeeFeature } from "@/lib/employeeFeatures";
 import { installTelemetryHandlers, setTelemetryContext } from "@/lib/telemetry";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 import { useAppUpdater } from "@/hooks/useAppUpdater";
@@ -287,6 +288,16 @@ const MessagesRedirect = () => {
 const EmployeeLeavesWorkArea = ({ children }: { children: ReactNode }) => {
   const { role } = useAuth();
   if (role === "employee") return <Navigate to={roleDashMap.employee} replace />;
+  return <>{children}</>;
+};
+
+/**
+ * An employee-app feature switched off for the employee login (`EMPLOYEE_FEATURES`):
+ * an employee lands on their home screen; every other role still opens the page.
+ */
+const EmployeeFeatureGate = ({ feature, children }: { feature: EmployeeFeature; children: ReactNode }) => {
+  const { role } = useAuth();
+  if (role === "employee" && !employeeFeatureOn(feature)) return <Navigate to={roleDashMap.employee} replace />;
   return <>{children}</>;
 };
 
@@ -628,7 +639,7 @@ const App = () => (
                   path="/dashboard/my-break-badge"
                   element={
                     <ProtectedRoute requiredAction="attendance.view_own">
-                      <MyBreakBadgePage />
+                      <EmployeeFeatureGate feature="breakBadge"><MyBreakBadgePage /></EmployeeFeatureGate>
                     </ProtectedRoute>
                   }
                 />

@@ -1,4 +1,5 @@
 import { ReactNode, useState, useEffect, useRef } from "react";
+import { EMPLOYEE_FEATURES } from "@/lib/employeeFeatures";
 import { awaitingResumeSummary } from "@/lib/awaitingResume";
 import { useAuth } from "@/contexts/AuthContext";
 import { NavLink } from "@/components/NavLink";
@@ -283,7 +284,13 @@ export const navItems: NavItem[] = [
   // file. Same treatment /dashboard/workforce and Control Center already have.
   { title: "My Attendance", shortTitle: "Attendance", url: "/dashboard/my-attendance", icon: CalendarCheck, roles: ["employee"], group: "Production", action: "attendance.view_own" },
   // My Break Badge (BLOCO 177): the employee's own kiosk code as a badge and QR.
-  { title: "My Break Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" },
+  // Hidden on the employee login for now (owner, 20/12/2026): the row is left out while
+  // `EMPLOYEE_FEATURES.breakBadge` is off rather than given `roles: []`, because it
+  // shares `attendance.view_own` with My Attendance and an override of that action would
+  // put it back. The page, its route and its data stay; `true` brings the row back.
+  ...(EMPLOYEE_FEATURES.breakBadge
+    ? [{ title: "My Break Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" } as NavItem]
+    : []),
   // "Where I'm working" is OFF the employee login: owner's request, 24/11/2026. The row
   // is deleted rather than given `roles: []`, because it shared `attendance.view_own`
   // with My Attendance — a Permissions-page override of that action for `employee`

@@ -104,7 +104,7 @@ describe("overtime placed on the Headcount by the office", () => {
     renderPage();
     // Same read, same fortnight as Where I'm working.
     expect(state.attendance).toHaveBeenCalledWith(TODAY, iso(13));
-    expect(within(counter("Accepted")).getByText("0")).toBeInTheDocument();
+    expect(within(counter("Approved")).getByText("0")).toBeInTheDocument();
     const card = screen.getByTestId("board-booking");
     expect(card).not.toHaveTextContent("You're in");
     expect(card).toHaveTextContent("Not one you accepted");
@@ -117,13 +117,13 @@ describe("overtime placed on the Headcount by the office", () => {
     expect(screen.queryByText(/No upcoming overtime/)).not.toBeInTheDocument();
   });
 
-  it("shows under All only — not under Accepted, not under Needs response", () => {
+  it("shows under All only — not under Approved, not under Needs response", () => {
     state.asks = [ask("sun", iso(2))];
     state.attendance.mockReturnValue(attendanceWith([line2Tomorrow]));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Needs response" }));
     expect(screen.queryByTestId("board-booking")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Accepted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approved" }));
     expect(screen.queryByTestId("board-booking")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByTestId("board-booking")).toBeInTheDocument();

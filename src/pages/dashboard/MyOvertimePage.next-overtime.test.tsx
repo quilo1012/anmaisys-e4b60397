@@ -111,12 +111,12 @@ describe("the next booked overtime, as a reminder", () => {
     expect(screen.getByTestId("next-overtime-countdown")).toHaveTextContent("2 d 7 h");
   });
 
-  it("the more-booked link opens the Accepted list", () => {
+  it("the more-booked link opens the Approved list", () => {
     state.asks = [ask("mon", "2026-11-02", "06:00:00", "18:00:00"), ask("tue", "2026-11-03", "06:00:00", "14:00:00")];
     state.responses = [accepted("r1", "mon"), accepted("r2", "tue")];
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "+1 more booked" }));
-    expect(screen.getByRole("button", { name: "Accepted" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Approved" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("is not there when nothing is booked — an ask only answered is not a booking", () => {
