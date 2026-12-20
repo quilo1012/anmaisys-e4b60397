@@ -54,7 +54,7 @@ export default function EmployeeHomePage() {
         <ModuleHeader
           module="Employee portal"
           title={`${greetingFor(now)}${firstName ? `, ${firstName}` : ""}`}
-          description={crew ? `${crew} · Your overview` : "Your overview"}
+          description={crew ?? undefined}
           brand
         />
 

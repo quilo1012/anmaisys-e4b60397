@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
 import { sameTitle, useShellTitle } from "@/components/shell/shellTitle";
-// The plain mark, not public/appliedlogo.jpeg — that one is the "Applied Nutrition
-// MAINTENANCE" lockup with the gear and spanners, and has no business on a
-// production screen. Same import the print header uses.
-import appliedMark from "@/assets/appliedlogo.jpeg";
+// The white lockup on a transparent ground (the sign-in screen's). Not
+// `appliedlogo.jpeg`: that is the same lockup baked onto a blue box, 248 x 100, and
+// squeezed into a square tile with `object-cover` it was cut to "APPLIE / NUTRIT"
+// (employee Home, 20/12/2026). This one sits straight on the navy at its own shape.
+import appliedLockup from "@/assets/applied-nutrition-white.png";
 
 /**
  * The band at the top of a screen naming which module you are in.
@@ -83,16 +84,7 @@ export function ModuleHeader({
         className,
       )}
     >
-      <div className={cn("flex flex-wrap items-center justify-between", compact ? "gap-x-3 gap-y-2" : "gap-3")}>
-        {brand && (
-          <div className="md:hidden">
-            <img
-              src={appliedMark}
-              alt="Applied Nutrition"
-              className="h-9 w-9 shrink-0 rounded-md object-cover ring-1 ring-white/20 print:ring-0"
-            />
-          </div>
-        )}
+      <div className={cn("flex flex-wrap justify-between", brand && !compact ? "items-start" : "items-center", compact ? "gap-x-3 gap-y-2" : "gap-3")}>
         {compact ? (
           <h1
             className={cn(
@@ -116,6 +108,23 @@ export function ModuleHeader({
             {description && (
               <p className="text-xs text-white/70 print:text-black/70">{description}</p>
             )}
+          </div>
+        )}
+        {brand && (
+          // After the title, not before it: the title keeps the band's left edge, the
+          // same edge as the cards under it, and the mark signs the band from the right.
+          // Height-led with `w-auto`, so the lockup is never cropped or squashed,
+          // whatever its proportions; `order-first` on a narrow band would push the
+          // greeting off that edge, so it stays last.
+          <div className="flex shrink-0 items-center self-start pt-0.5 md:hidden">
+            <img
+              src={appliedLockup}
+              alt="Applied Nutrition"
+              width={248}
+              height={100}
+              className="h-7 w-auto select-none opacity-95 print:invert"
+              draggable={false}
+            />
           </div>
         )}
         {children && (
