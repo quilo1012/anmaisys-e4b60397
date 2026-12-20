@@ -39,6 +39,10 @@ import { overtimeOnTheBoardOnly, type MyShift } from "@/lib/myAttendance";
 import { areaTextOn, FUTURE_AREA_TEXT, plusDays } from "@/lib/myShiftText";
 import { boardSlotOf } from "@/lib/boardOvertime";
 import { countdownLabel, dayWord, nextBookedShift, type BookedShift, type NextShift } from "@/lib/overtimeCountdown";
+import { askBucket, hoursLabel, summariseMyAsks, type AskBucket, type MyAskFacts } from "@/lib/myOvertimeSummary";
+import { useMyOvertimeShifts } from "@/hooks/useMyOvertimeShifts";
+import { useMyBoardMarks } from "@/hooks/useMyBoardMarks";
+import { boardPlacements, defaultRange, summariseOvertimeShifts } from "@/lib/myAttendance";
 
 const NO_CLASHES: ReadonlyMap<string, string> = new Map();
 
@@ -388,6 +392,59 @@ function NextOvertimeCard({ next, more, now, onShowAll }: {
   );
 }
 
+/**
+ * Where the person's overtime stands, in three figures from the records (20/12/2026):
+ * pending (a yes that is not a booking), approved (booked, still to come) and worked this
+ * pay period (the same reading as My Attendance). Nothing here is a balance to take:
+ * hours are only ever counted on a booking.
+ */
+function MyOvertimeFigures({ me, summary, now }: {
+  me: { id: string };
+  summary: ReturnType<typeof summariseMyAsks>;
+  now: Date;
+}) {
+  const today = currentShift().operationalDate;
+  // The pay period running today, as My Attendance opens on it.
+  const { data: around } = useMyAttendance(today, today);
+  const range = around?.state === "ready" ? defaultRange(around.data.periods, today) : null;
+  const { data: period } = useMyAttendance(range?.from ?? "", range?.to ?? "");
+  const { data: records } = useMyOvertimeShifts(me.id, range?.from ?? "", range?.to ?? "");
+  const { data: marks } = useMyBoardMarks(range?.from ?? "", range?.to ?? "");
+  const worked = useMemo(() => {
+    if (!records || period?.state !== "ready") return null;
+    return summariseOvertimeShifts(records, period.data.clocks, now, boardPlacements(period.data.board, marks ?? null));
+  }, [records, period, marks, now]);
+  const fmt = (d: string) => d.split("-").slice(1).reverse().join("/");
+
+  const cell = (label: string, shifts: number | null, minutes: number | null, note: string, tone?: string) => (
+    <div className="min-w-0 px-3 py-2.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={cn("font-figure text-xl font-semibold leading-tight tabular-nums", tone)}>
+        {minutes == null ? "…" : hoursLabel(minutes)}
+      </div>
+      <div className="text-2xs text-muted-foreground">
+        {shifts == null ? note : `${shifts} shift${shifts === 1 ? "" : "s"} · ${note}`}
+      </div>
+    </div>
+  );
+
+  return (
+    <Card data-testid="my-overtime-figures">
+      <CardContent className="p-0">
+        <div className="grid grid-cols-3 divide-x">
+          {cell("Pending", summary.pending.shifts, summary.pending.minutes, "not approved yet")}
+          {cell("Approved", summary.approved.shifts, summary.approved.minutes, "booked, to come", summary.approved.shifts > 0 ? "text-success-strong" : undefined)}
+          {cell("Worked", worked ? worked.worked.length : null, worked ? worked.workedMinutes : null,
+            range ? `${fmt(range.from)}–${fmt(range.to)}` : "this pay period")}
+        </div>
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+          Only approved overtime is yours to work. Pending hours count once your supervisor books you.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function AsksForMe({ me }: { me: { id: string; full_name: string; department: string | null; shift_group: string | null } }) {
   const { data: requests = [], isLoading, isError, refetch } = useMyUpcomingOvertime();
   const { data: responses = [] } = useOvertimeResponses();
@@ -396,7 +453,7 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
   const { answer, cancelMyBooking, swapMyBooking, leaveReserve, rebookMyBooking } = useOvertimeMutations();
   // Whose cancellation it was: only one this login recorded can be booked again here.
   const { user } = useAuth();
-  const [filter, setFilter] = useState<"all" | "needs" | "accepted" | "declined">("all");
+  const [filter, setFilter] = useState<"all" | AskBucket>("all");
   /** Which booking is being moved to another day, and to which ask. */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const [swapTo, setSwapTo] = useState<string>("");
@@ -682,25 +739,22 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
   const waiting = visible.filter((r) => r.status === "open" && !mine.get(r.id)?.decision && !mine.get(r.id)?.answer && !askHasStarted(r, now) && !clashes.get(r.id)).length;
 
   /**
-   * One bucket per ask, read from the same records the cards read: needs a response,
-   * accepted (booked and not cancelled), or declined. Cancelled, closed or started asks
-   * fall in none of them, so they are never counted as available.
+   * One list per ask, read from the same records the cards read (`askBucket`): needs a
+   * response, pending (a yes that is not a booking yet), approved (booked, not cancelled)
+   * or declined. Cancelled, closed-unanswered or started asks fall in none of them, so
+   * they are never counted as available.
    */
-  const bucketOf = (r: OvertimeRequest): "needs" | "accepted" | "declined" | null => {
+  const factsOf = (r: OvertimeRequest): MyAskFacts => {
     const my = mine.get(r.id);
     const cancelled = !!my && myOutcomes.some((o) => o.response_id === my.id
       && (o.outcome === "cancelled_in_time" || o.outcome === "cancelled_late"));
-    if (cancelled || r.status !== "open") return null;
-    if (my?.decision === "accepted") return "accepted";
-    if (my?.decision === "declined" || my?.answer === "no") return "declined";
-    if (!my?.decision && !my?.answer && !askHasStarted(r, now) && !clashes.get(r.id)) return "needs";
-    return null;
+    return { request: r, response: my, cancelled, clash: !!clashes.get(r.id) };
   };
-  const buckets = visible.map((r) => ({ r, b: bucketOf(r) }));
-  // Only an accepted ask is accepted. A Headcount placement with no ask behind it is the
+  const buckets = visible.map((r) => ({ r, b: askBucket(factsOf(r), now) }));
+  const summary = summariseMyAsks(visible.map(factsOf), now);
+  // Only an accepted ask is approved. A Headcount placement with no ask behind it is the
   // rota's overtime stamp, not a yes, so it is listed under All only.
-  const countOf = (k: "needs" | "accepted" | "declined") =>
-    buckets.filter((x) => x.b === k).length;
+  const countOf = (k: AskBucket) => buckets.filter((x) => x.b === k).length;
   const shownAsks = filter === "all" ? visible : buckets.filter((x) => x.b === filter).map((x) => x.r);
   const shownBoard = filter === "all" ? boardBookings : [];
   // Grouped by the day the shift is for, earliest first; on a day, the board's
@@ -727,7 +781,7 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
         </span>
       </div>
       {next.next && (
-        <NextOvertimeCard next={next.next} more={next.more} now={now} onShowAll={() => setFilter("accepted")} />
+        <NextOvertimeCard next={next.next} more={next.more} now={now} onShowAll={() => setFilter("approved")} />
       )}
       {block && (
         <Card className="border-destructive/30 bg-destructive/5">
@@ -744,26 +798,28 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
         </Card>
       )}
       {goneNotice}
-      {/* One control, not two. The three count tiles and the row of filter buttons under
-          them did the same thing twice (19/12/2026); the counts now sit on the filters.
+      <MyOvertimeFigures me={me} summary={summary} now={now} />
+      {/* One control, not two (19/12/2026); the counts sit on the filters. "All" has no
+          number: a total of every offer on screen read as overtime available (20/12/2026).
           A count is aria-hidden: "6 waiting for your answer" above already says it, and
           each button keeps its plain name. */}
-      <div className="grid grid-cols-4 gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="Filter offers">
+      <div className="grid grid-cols-5 gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="Filter offers">
         {([
-          ["all", "All", visible.length + boardBookings.length],
+          ["all", "All", null],
           ["needs", "Needs response", countOf("needs")],
-          ["accepted", "Accepted", countOf("accepted")],
+          ["pending", "Pending", countOf("pending")],
+          ["approved", "Approved", countOf("approved")],
           ["declined", "Declined", countOf("declined")],
         ] as const).map(([k, label, n]) => (
           <button
             key={k} type="button" onClick={() => setFilter(k)}
             aria-pressed={filter === k}
             className={cn(
-              "flex min-h-11 flex-col items-center justify-start gap-0.5 rounded-md px-1 py-1.5 text-center text-xs font-medium leading-tight transition-colors",
+              "flex min-h-11 flex-col items-center justify-start gap-0.5 rounded-md px-0.5 py-1.5 text-center text-xs font-medium leading-tight transition-colors",
               filter === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <span aria-hidden="true" className={cn("text-base font-semibold tabular-nums", filter === k && k === "needs" && n > 0 && "text-primary")}>{n}</span>
+            <span aria-hidden="true" className={cn("text-base font-semibold tabular-nums", filter === k && k === "needs" && (n ?? 0) > 0 && "text-primary")}>{n ?? "\u00a0"}</span>
             <span>{label}</span>
           </button>
         ))}

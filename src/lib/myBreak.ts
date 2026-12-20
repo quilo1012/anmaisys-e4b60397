@@ -6,7 +6,7 @@
  * break in progress moves: a finished one is a fixed number.
  */
 import type { PunchState } from "@/lib/punches";
-import { breakStanding, toleranceMin, type BreakStanding } from "@/lib/breakRule";
+import { breakStanding, toleranceMin, TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, type BreakStanding } from "@/lib/breakRule";
 
 export interface MyBreakStatus {
   employee_id: string;
@@ -54,5 +54,39 @@ export function myBreakView(s: MyBreakStatus, answeredAt: Date, now: Date): MyBr
     toleranceMin: toleranceMin(s.breaks),
     breaks: s.breaks,
     since: s.since,
+  };
+}
+
+/** The most extra time the breaks can earn: 5 min per break, up to 3 (`breakRule`). */
+export const MAX_EXTRA_MIN = TOLERANCE_PER_BREAK_MIN * TOLERATED_BREAKS;
+
+export interface MyBreakFigures {
+  usedMin: number;
+  allowanceMin: number;
+  /** Allowance not used yet, never below 0. */
+  remainingMin: number;
+  /** Extra time earned by the breaks taken (5 per break, max 15). */
+  extraEarnedMin: number;
+  /** Of that extra time, what is still unused once the allowance is gone. */
+  extraLeftMin: number;
+  /** Minutes past the allowance and the extra time; 0 when not over. */
+  overByMin: number;
+  breaks: number;
+}
+
+/**
+ * The card's figures, all from `myBreakView`, so the rule stays in `breakRule`: the
+ * allowance first, then the extra time the breaks earned, then over.
+ */
+export function myBreakFigures(v: MyBreakView): MyBreakFigures {
+  const pastAllowance = Math.max(0, v.usedMin - v.allowanceMin);
+  return {
+    usedMin: v.usedMin,
+    allowanceMin: v.allowanceMin,
+    remainingMin: Math.max(0, v.leftMin),
+    extraEarnedMin: v.toleranceMin,
+    extraLeftMin: Math.max(0, v.toleranceMin - pastAllowance),
+    overByMin: Math.max(0, pastAllowance - v.toleranceMin),
+    breaks: v.breaks,
   };
 }
