@@ -43,13 +43,16 @@ export function looksLikeEmail(value: string): boolean {
 }
 
 /**
- * O número do crachá: uma a três letras e dois a seis algarismos, sem espaços.
+ * O número do funcionário. Desde 19/12/2026 (BLOCO 189) é o User ID do TimeMoto: só
+ * algarismos, de um a seis ("62", "4"). O formato antigo — uma a três letras e dois a
+ * seis algarismos ("E045") — continua a ser lido, porque `employee-signin` ainda aceita
+ * o número antigo enquanto as pessoas aprendem o novo.
  *
  * Deliberadamente estreito. "line3" não é um crachá e nunca deve ser lido como um —
  * é um rótulo de tablet, e os tablets decidem antes deste teste de qualquer forma.
  */
 export function looksLikeEmployeeRef(value: string): boolean {
-  return /^[A-Za-z]{1,3}\d{2,6}$/.test(value.trim());
+  return /^(?:[A-Za-z]{1,3}\d{2,6}|\d{1,6})$/.test(value.trim());
 }
 
 export function resolveIdentity<T extends TabletChoice>(

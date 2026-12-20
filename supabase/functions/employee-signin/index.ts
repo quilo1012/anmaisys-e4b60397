@@ -25,7 +25,7 @@ import { z } from "npm:zod@3";
 
 const BodySchema = z.object({
   mode: z.enum(["signin"]),
-  employee_ref: z.string().min(2).max(20),
+  employee_ref: z.string().min(1).max(20),
   password: z.string().min(6).max(200),
 });
 
@@ -72,9 +72,25 @@ const emailFor = (ref: string) => `${normRef(ref).toLowerCase()}@employee.pmsyst
  * the same badge and each had five fresh tries at its password. Nothing but letters,
  * digits and the separators badges actually carry gets as far as the query.
  */
-const REF_SHAPE = /^[A-Z0-9][A-Z0-9./-]{1,19}$/;
+// One character is enough since BLOCO 189 (19/12/2026): the number is the TimeMoto user
+// ID now, and some are a single digit ("4").
+const REF_SHAPE = /^[A-Z0-9][A-Z0-9./-]{0,19}$/;
 
 type EmployeeRow = { id: string; full_name: string; employee_ref: string; user_id: string | null; active: boolean };
+
+/**
+ * The person this number belongs to: their number (the TimeMoto user ID since BLOCO 189),
+ * or — while people learn the new one — the number they had before it
+ * (`previous_employee_ref`). Two live people on one old number is no answer at all.
+ */
+async function employeeFor(admin: ReturnType<typeof createClient>, ref: string): Promise<EmployeeRow | null> {
+  const cols = "id, full_name, employee_ref, user_id, active";
+  const { data: now } = await admin.from("employees").select(cols).ilike("employee_ref", ref).eq("active", true).maybeSingle();
+  if (now) return now as EmployeeRow;
+  const { data: before, error } = await admin.from("employees").select(cols).ilike("previous_employee_ref", ref).eq("active", true).limit(2);
+  if (error || !before || before.length !== 1) return null;
+  return before[0] as EmployeeRow;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -99,13 +115,7 @@ Deno.serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
     const anon = createClient(SUPABASE_URL, ANON_KEY);
 
-    const { data: emp } = await admin
-      .from("employees")
-      .select("id, full_name, employee_ref, user_id, active")
-      .ilike("employee_ref", ref)
-      .eq("active", true)
-      .maybeSingle();
-    const employee = emp as EmployeeRow | null;
+    const employee = await employeeFor(admin, ref);
 
     if (!employee?.user_id) {
       recordFailure(ref);

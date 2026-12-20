@@ -332,7 +332,7 @@ export default function Login() {
     setErrorField(null);
 
     if (!identifier.trim()) {
-      const msg = "Enter your email or employee ID, or pick your tablet.";
+      const msg = "Enter your email or TimeMoto ID, or pick your tablet.";
       setFormError(msg);
       setErrorField("identifier");
       requestAnimationFrame(() => identifierRef.current?.focus());
@@ -342,8 +342,8 @@ export default function Login() {
     // devolver "Unable to validate email address: invalid format".
     if (unrecognised) {
       const msg = hasTablets
-        ? "Not recognised. Use your work email, your employee ID (like E045), or pick your tablet from the list."
-        : "Not recognised. Use your work email address or your employee ID (like E045).";
+        ? "Not recognised. Use your work email, your TimeMoto ID (like 482), or pick your tablet from the list."
+        : "Not recognised. Use your work email address or your TimeMoto ID (like 482).";
       setFormError(msg);
       setErrorField("identifier");
       requestAnimationFrame(() => identifierRef.current?.focus());
@@ -533,7 +533,7 @@ export default function Login() {
             Um campo só. O que se escreve é que diz o que se é. */}
         <div className="space-y-1.5">
           <label htmlFor="identifier" className={authLabel}>
-            {onPersonalPhone ? "Email or employee ID" : hasTablets ? "Email, employee ID or tablet" : "Email or employee ID"}
+            {onPersonalPhone ? "Email or TimeMoto ID" : hasTablets ? "Email, TimeMoto ID or tablet" : "Email or TimeMoto ID"}
           </label>
           <div className="relative" ref={comboRef}>
             {matchedTablet ? (
@@ -563,7 +563,7 @@ export default function Login() {
               onFocus={() => { if (offerTablets && !identifier) setListOpen(true); }}
               onKeyDown={onIdentifierKeyDown}
               // .uk: é o domínio das contas reais. O .com do exemplo não existe.
-              placeholder={onPersonalPhone ? "E045 or your work email" : hasTablets ? "name@appliednutrition.uk, E045 or Line 3" : "name@appliednutrition.uk or E045"}
+              placeholder={onPersonalPhone ? "TimeMoto ID or your work email" : hasTablets ? "name@appliednutrition.uk, TimeMoto ID or Line 3" : "name@appliednutrition.uk or TimeMoto ID"}
               required
               autoComplete="username"
               spellCheck={false}
@@ -672,7 +672,7 @@ export default function Login() {
               // oito tablets seria contradizer o que está no ecrã.
               <span className="flex items-center gap-1.5 text-auth-warning">
                 <AlertCircle className="h-3.5 w-3.5" />
-                {hasTablets ? "Not a tablet name. Finish the email, or use an ID like E045." : "Finish the email address, or use an ID like E045."}
+                {hasTablets ? "Not a tablet name. Finish the email, or use your TimeMoto ID." : "Finish the email address, or use your TimeMoto ID."}
               </span>
             ) : null}
           </p>

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as XLSX from "xlsx";
-import { parseTimeMotoWorkbook, parseHm, parseDmy, matchNames, settlementsFor, dropDaysNotWorkedYet, type TimeMotoRow, type TimeMotoParse } from "@/lib/timeMotoSheet";
+import { parseTimeMotoWorkbook, parseHm, parseDmy, matchNames, settlementsFor, dropDaysNotWorkedYet, timeMotoIdsToFill, type TimeMotoRow, type TimeMotoParse } from "@/lib/timeMotoSheet";
 
 const book = (rows: unknown[][]) => {
   const wb = XLSX.utils.book_new();
@@ -381,5 +381,62 @@ describe("dropDaysNotWorkedYet", () => {
     ]), "2026-11-04");
     expect(out.rows).toHaveLength(2);
     expect(out.notWorkedYet).toBe(0);
+  });
+});
+
+/**
+ * BLOCO 189 (19/12/2026): the TimeMoto user ID is the employee number. When the export
+ * carries the "User ID" column it is read, carried down a person's block like the name,
+ * matches people before any name does, and fills in the IDs people do not have yet.
+ */
+describe("the TimeMoto user ID in the timesheet", () => {
+  const HEAD = ["UserId", "Firstname", "Lastname", "Date", "StartTime", "EndTime", "Duration"];
+
+  it("is read and carried down the person's block", () => {
+    const p = parseTimeMotoWorkbook(book([
+      HEAD,
+      ["482", "Rosana", "Cardozo", "13/07/26", "6:00", "18:00", "12:00"],
+      ["", "", "", "14/07/26", "6:00", "18:00", "12:00"],
+      ["62", "Abner Alex", "Silva", "13/07/26", "6:00", "14:00", "8:00"],
+    ]), 2026);
+    expect(p.columns.UserId).toBe("userId");
+    expect(p.rows.map((r) => r.userId)).toEqual(["482", "482", "62"]);
+    expect(p.userIdByName).toEqual({ "Rosana Cardozo": "482", "Abner Alex Silva": "62" });
+  });
+
+  it("is absent, and nothing changes, when the export has no such column", () => {
+    const p = parseTimeMotoWorkbook(book([
+      ["Firstname", "Lastname", "Date", "Duration"],
+      ["Rosana", "Cardozo", "13/07/26", "12:00"],
+    ]), 2026);
+    expect(p.userIdByName).toBeUndefined();
+    expect(p.rows[0].userId).toBeNull();
+  });
+
+  it("matches by ID before any name, so a different spelling still lands", () => {
+    const roster = [
+      { id: "a", full_name: "Abner Silva", timemoto_user_id: "62" },
+      { id: "b", full_name: "Abner Alex Silva", timemoto_user_id: null },
+    ];
+    const m = matchNames(["Abner Alex Silva"], roster, {}, { "Abner Alex Silva": "62" });
+    expect(m.matched).toEqual([{ name: "Abner Alex Silva", employeeId: "a" }]);
+  });
+
+  it("an office choice for the name still wins over the ID", () => {
+    const roster = [
+      { id: "a", full_name: "Abner Silva", timemoto_user_id: "62" },
+      { id: "b", full_name: "Abner Alex Silva", timemoto_user_id: null },
+    ];
+    const m = matchNames(["Abner Alex Silva"], roster, { "Abner Alex Silva": "b" }, { "Abner Alex Silva": "62" });
+    expect(m.matched).toEqual([{ name: "Abner Alex Silva", employeeId: "b" }]);
+  });
+
+  it("fills only people with no ID yet, once each", () => {
+    const pairs = timeMotoIdsToFill(
+      [{ name: "Rosana Cardozo", employeeId: "r" }, { name: "R Cardozo", employeeId: "r" }, { name: "Abner", employeeId: "a" }],
+      { "Rosana Cardozo": "482", "R Cardozo": "482", Abner: "62" },
+      [{ id: "r", timemoto_user_id: null }, { id: "a", timemoto_user_id: "62" }],
+    );
+    expect(pairs).toEqual([{ employee_id: "r", timemoto_id: "482" }]);
   });
 });

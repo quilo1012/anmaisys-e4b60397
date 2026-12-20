@@ -245,12 +245,12 @@ function LinkMyself() {
       <CardContent>
         <form onSubmit={submit} className="space-y-3" noValidate>
           <p className="text-sm text-muted-foreground">
-            Type the number on your badge, once. After this the page will know you.
+            Type your TimeMoto ID (your number on the clock), once. After this the page will know you.
           </p>
           <Input
             value={ref}
             onChange={(e) => setRef(e.target.value)}
-            placeholder="E045"
+            placeholder="482"
             autoCapitalize="characters"
             spellCheck={false}
             className="h-12 font-mono uppercase"

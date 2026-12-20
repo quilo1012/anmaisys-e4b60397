@@ -27,6 +27,12 @@ export interface TimeMotoRow {
   /** A manual correction the office made to overtime, kept apart from the clocked time. */
   overtimeAdjMinutes: number | null;
   remarks: string | null;
+  /**
+   * The person's TimeMoto user ID, when the export carries the column (BLOCO 189: the
+   * ID is the employee number). The timesheet the office downloads by default does
+   * not; add "User ID" to its columns in TimeMoto and every import reads it.
+   */
+  userId?: string | null;
 }
 
 export interface TimeMotoParse {
@@ -38,6 +44,8 @@ export interface TimeMotoParse {
   /** Rows skipped, with why — a total line, a blank, an unreadable date. */
   skipped: { row: number; reason: string }[];
   names: string[];
+  /** The TimeMoto user ID each name carries in the file, for the names that have one. */
+  userIdByName?: Record<string, string>;
   from: string | null;
   to: string | null;
   /** Days left out because they had not been worked yet when the file was exported. */
@@ -46,6 +54,8 @@ export interface TimeMotoParse {
 
 /** Every spelling of a column this parser answers to. */
 const FIELDS: { field: keyof TimeMotoRow | "firstname" | "lastname" | "ignore"; aliases: string[] }[] = [
+  // The TimeMoto user ID. "User ID No." is what TimeMoto's own users list calls it.
+  { field: "userId", aliases: ["userid", "user id", "user id no.", "user id no", "user no", "user no.", "employee id", "employeeid", "timemoto id"] },
   { field: "name", aliases: ["name", "employee", "employee name", "full name", "user", "person"] },
   // TimeMoto splits the person across two columns. Without these the header hunt
   // finds no name at all and the whole file is rejected as unreadable.
@@ -163,9 +173,11 @@ export function parseTimeMotoWorkbook(wb: XLSX.WorkBook, fallbackYear: number): 
   }
 
   const names = new Set<string>();
+  const userIdByName: Record<string, string> = {};
   // TimeMoto repeats the person only on their first line and leaves it blank after,
-  // so the last name seen carries down the block.
+  // so the last name seen carries down the block — and their user ID with it.
   let carriedName = "";
+  let carriedId: string | null = null;
 
   for (let i = headerAt + 1; i < grid.length; i++) {
     const cells = grid[i] ?? [];
@@ -178,7 +190,9 @@ export function parseTimeMotoWorkbook(wb: XLSX.WorkBook, fallbackYear: number): 
     const rawName = (String(get("name") ?? "").trim()
       || [get("firstname"), get("lastname")].map((v) => String(v ?? "").trim()).filter(Boolean).join(" ")).trim();
     if (rawName && NOT_A_PERSON.test(rawName)) { out.skipped.push({ row: i + 1, reason: `"${rawName}" is a total, not a person` }); continue; }
-    if (rawName) carriedName = rawName;
+    const rawId = String(get("userId") ?? "").trim().replace(/\.0+$/, "");
+    if (rawName) { carriedName = rawName; carriedId = null; }
+    if (rawId && /^[0-9A-Za-z-]{1,20}$/.test(rawId)) carriedId = rawId;
     if (!carriedName) continue;
 
     const date = parseDmy(get("date"), fallbackYear);
@@ -206,13 +220,16 @@ export function parseTimeMotoWorkbook(wb: XLSX.WorkBook, fallbackYear: number): 
       scheduledMinutes: parseHm(get("scheduledMinutes")),
       overtimeAdjMinutes: parseHm(get("overtimeAdjMinutes")),
       remarks: String(get("remarks") ?? "").trim() || null,
+      userId: carriedId,
     });
     names.add(carriedName);
+    if (carriedId) userIdByName[carriedName] = carriedId;
     if (!out.from || date < out.from) out.from = date;
     if (!out.to || date > out.to) out.to = date;
   }
 
   out.names = [...names].sort();
+  if (Object.keys(userIdByName).length) out.userIdByName = userIdByName;
   return out;
 }
 
@@ -248,8 +265,9 @@ export interface NameMatch {
  */
 export function matchNames(
   names: string[],
-  roster: { id: string; full_name: string; sheet_aliases?: string | null }[],
+  roster: { id: string; full_name: string; sheet_aliases?: string | null; timemoto_user_id?: string | null }[],
   assigned: Record<string, string> = {},
+  userIdByName: Record<string, string> = {},
 ): NameMatch {
   const clean = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const onRoster = new Map(roster.map((e) => [e.id, e]));
@@ -273,9 +291,17 @@ export function matchNames(
       if (!byAlias.get(alias)!.some((x) => x.id === e.id)) byAlias.get(alias)!.push(e);
     }
   }
+  // The TimeMoto user ID decides before any name does (BLOCO 189): it is the number,
+  // and two spellings of one person carry the same one.
+  const idKey = (v: string) => v.trim().toUpperCase().replace(/^0+(?=\d)/, "");
+  const byTimeMotoId = new Map<string, { id: string; full_name: string }>();
+  for (const e of roster) if (e.timemoto_user_id?.trim()) byTimeMotoId.set(idKey(e.timemoto_user_id), e);
   const matched: { name: string; employeeId: string }[] = [];
   const unmatched: UnsettledName[] = [];
   for (const n of names) {
+    const fileId = userIdByName[n];
+    const byId = fileId ? byTimeMotoId.get(idKey(fileId)) : undefined;
+    if (byId && !assigned[n]) { matched.push({ name: n, employeeId: byId.id }); continue; }
     // A choice made for somebody who has since left the payroll is dropped rather
     // than honoured: it would post hours to a record this screen cannot even show.
     const chosen = assigned[n];
@@ -421,4 +447,24 @@ export function settlementsFor(
     }
   }
   return out;
+}
+
+/**
+ * The TimeMoto IDs an import can fill in (BLOCO 189): for each settled name whose row
+ * carried an ID, the person it settled on — only those with no ID yet. The database
+ * (`attendance_fill_timemoto_ids`) checks again and refuses anything else.
+ */
+export function timeMotoIdsToFill(
+  matched: { name: string; employeeId: string }[],
+  userIdByName: Record<string, string>,
+  roster: { id: string; timemoto_user_id?: string | null }[],
+): { employee_id: string; timemoto_id: string }[] {
+  const hasId = new Set(roster.filter((e) => e.timemoto_user_id?.trim()).map((e) => e.id));
+  const out = new Map<string, string>();
+  for (const m of matched) {
+    const id = userIdByName[m.name];
+    if (!id || hasId.has(m.employeeId) || out.has(m.employeeId)) continue;
+    out.set(m.employeeId, id);
+  }
+  return [...out].map(([employee_id, timemoto_id]) => ({ employee_id, timemoto_id }));
 }
