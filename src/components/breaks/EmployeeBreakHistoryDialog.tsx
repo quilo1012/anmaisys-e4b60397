@@ -11,6 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { isOverBreakLimit } from "@/lib/breakRule";
 import { cn } from "@/lib/utils";
 import { londonTime, minutesLabel, PUNCH_LABEL, type PunchKind } from "@/lib/punches";
+import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/contexts/AuthContext";
+import { can } from "@/lib/permissions";
+import { KIND_LABEL, occurrenceSummary, STATUS_LABEL, STATUS_TONE, type Occurrence } from "@/lib/breakCompliance";
+import { ComplianceHistoryList, OccurrenceDecisionDialog } from "@/components/breaks/BreakComplianceReview";
 
 /**
  * One employee's punches over the last 31 days, day by day, and the admin's
@@ -49,6 +54,24 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
 }) {
   const qc = useQueryClient();
   const open = !!employee;
+  const { role } = useAuth();
+  const canReview = can(role, "breaks.review");
+  const [deciding, setDeciding] = useState<Occurrence | null>(null);
+  const [showAudit, setShowAudit] = useState(false);
+
+  // Break compliance (BLOCO 190): this person's occurrences in the last 90 days.
+  const occurrences = useQuery({
+    queryKey: ["break_compliance", "employee", employee?.id],
+    enabled: open,
+    queryFn: async () => {
+      const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+      const { data, error } = await supabase.rpc("break_compliance_list", {
+        p_from: day(new Date(Date.now() - 90 * 86400_000)), p_to: day(new Date()), p_employee: employee!.id,
+      });
+      if (error) throw error;
+      return (data ?? []) as unknown as Occurrence[];
+    },
+  });
   const [kind, setKind] = useState<PunchKind>("break_end");
   const [at, setAt] = useState(localInput(new Date()));
   const [note, setNote] = useState("");
@@ -167,6 +190,35 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
           </form>
         )}
 
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Break compliance · last 90 days</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowAudit((v) => !v)}>{showAudit ? "Hide audit trail" : "Audit trail"}</Button>
+          </div>
+          {occurrences.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p>
+            : occurrences.error ? <p className="text-sm text-destructive">Could not read compliance: {(occurrences.error as Error).message}</p>
+            : (occurrences.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No occurrences.</p>
+            : (
+              <ul className="space-y-1.5 text-sm">
+                {occurrences.data!.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-start justify-between gap-2 border-b pb-1.5 last:border-0">
+                    <div>
+                      <span className="font-medium">{o.work_date.split("-").reverse().join("/")} · {KIND_LABEL[o.kind]}</span>
+                      <div className="text-xs text-muted-foreground">{occurrenceSummary(o.kind, o.latest, londonTime)}</div>
+                      {o.justification && <div className="text-xs text-muted-foreground">“{o.justification}”{o.decided_by_name ? ` — ${o.decided_by_name}` : ""}</div>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge className={STATUS_TONE[o.status]}>{STATUS_LABEL[o.status]}</Badge>
+                      {canReview && <Button type="button" size="sm" variant="outline" onClick={() => setDeciding(o)}>{o.status === "open" ? "Review" : "Change"}</Button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          {(occurrences.data ?? [])[0]?.recurring && <p className="text-xs font-medium text-destructive">Recurring pattern: {occurrences.data![0].recent_count} open or rejected occurrences recently.</p>}
+          {showAudit && employee && <ComplianceHistoryList employeeId={employee.id} />}
+        </div>
+
         {history.isLoading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
           : history.error ? <p className="text-sm text-destructive">Could not read the punches: {(history.error as Error).message}</p>
           : days.length === 0 ? <p className="p-2 text-sm text-muted-foreground">No punches in the last 31 days.</p>
@@ -190,7 +242,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
                           {canManage && (
                             <td className="w-10 p-1 text-right">
                               <Button type="button" variant="ghost" size="icon" aria-label="Remove punch" title="Remove a wrong punch"
-                                onClick={() => { if (window.confirm("Remove this punch? It cannot be undone.")) remove.mutate(r.id); }}>
+                                onClick={() => { if (window.confirm("Remove this punch? It leaves every screen; a copy is kept in the break audit trail.")) remove.mutate(r.id); }}>
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </td>
@@ -204,6 +256,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
             </div>
           )}
       </DialogContent>
+      <OccurrenceDecisionDialog occurrence={deciding} onClose={() => setDeciding(null)} />
     </Dialog>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedPunches, autoPunch, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
+import { allowedPunches, kioskPunches, autoPunch, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
 
 const at = (hm: string) => `2026-12-18T${hm}:00Z`;
 const A75 = { allowanceMin: 75 };
@@ -112,5 +112,17 @@ describe("the one production kiosk: a pass starts or ends the break (19/12/2026)
   it("a second pass within 2 minutes of the start does not end it", () => {
     expect(autoPunch("break", "2026-12-19T14:58:30Z", now)).toBe("too_soon");
     expect(autoPunch("break", "2026-12-19T14:58:00Z", now)).toBe("break_end");
+  });
+});
+
+describe("clock in / clock out are off for now (BLOCO 190)", () => {
+  it("the kiosk offers only break buttons while the clock is off", () => {
+    expect(kioskPunches("off")).toEqual(["break_start"]);
+    expect(kioskPunches("in")).toEqual(["break_start"]);
+    expect(kioskPunches("break")).toEqual(["break_end"]);
+  });
+  it("turned on, it offers what it always did", () => {
+    expect(kioskPunches("off", true)).toEqual(allowedPunches("off"));
+    expect(kioskPunches("break", true)).toEqual(allowedPunches("break"));
   });
 });

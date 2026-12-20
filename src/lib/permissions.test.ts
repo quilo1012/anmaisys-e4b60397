@@ -104,6 +104,7 @@ const EXPECTED: Record<Action, Role[]> = {
   "breaks.kiosk": ["admin", "manager", "production_office_admin", "operator"],
   "breaks.view": ["admin", "manager", "production_office_admin"],
   "breaks.manage": ["admin", "manager", "production_office_admin"],
+  "breaks.review": ["admin", "manager", "production_office_admin"],
   "notifications.view": ["admin", "manager", "maintenance_manager", "engineer", "operator", "quality_supervisor", "production_office_admin"],
   "notifications.manage": ["admin", "manager"],
   "intouch.view": ["admin", "manager", "maintenance_manager", "production_office_admin"],

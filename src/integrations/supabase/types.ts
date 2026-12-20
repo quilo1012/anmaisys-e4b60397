@@ -1675,10 +1675,39 @@ export type Database = {
         Update: { active?: boolean; created_at?: string; created_by?: string | null; employee_id?: string; fob_number?: string; id?: string }
         Relationships: []
       }
+      break_compliance_occurrences: {
+        Row: {
+          break_end_id: string | null; break_start_id: string; decided_at: string | null; decided_by: string | null; dedupe_key: string
+          detected_at: string; effective_end: string; employee_id: string; id: string; justification: string | null; kind: string
+          latest: Json; original: Json; overtime_request_id: string | null; shift_end: string; shift_start: string; status: string
+          updated_at: string; work_date: string
+        }
+        Insert: { [k: string]: never }
+        Update: { [k: string]: never }
+        Relationships: []
+      }
+      break_registration_corrections: {
+        Row: {
+          break_start_id: string; corrected_value: string; created_at: string; created_by: string | null; employee_id: string
+          field: string; id: string; justification: string; occurrence_id: string; original_value: string | null
+        }
+        Insert: { [k: string]: never }
+        Update: { [k: string]: never }
+        Relationships: []
+      }
+      break_compliance_audit: {
+        Row: {
+          action: string; actor: string | null; at: string; details: Json; employee_id: string | null; from_status: string | null
+          id: string; justification: string | null; occurrence_id: string | null; to_status: string | null
+        }
+        Insert: { [k: string]: never }
+        Update: { [k: string]: never }
+        Relationships: []
+      }
       punch_settings: {
-        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null }
-        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
-        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
+        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean }
+        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean }
+        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean }
         Relationships: []
       }
       time_punches: {
@@ -8951,6 +8980,36 @@ export type Database = {
           line: string | null; line_kind: string | null; minutes: number; shift: string | null; start_how: string
           start_id: string; start_note: string | null; work_date: string
         }[]
+      }
+      break_compliance_scan: { Args: { p_days?: number }; Returns: number }
+      break_compliance_by_employee: {
+        Args: { p_employee?: string; p_from: string; p_to: string }
+        Returns: {
+          allowance_min: number; basis: string; beyond_end: boolean; department: string | null; effective_end: string; employee_id: string
+          end_at: string | null; forgotten: boolean; full_name: string; limit_min: number; minutes: number; near_end: boolean
+          open_alerts: number; orig_end: string | null; orig_start: string; corrected: boolean; overtime: boolean; shift_breaks: number
+          shift_end: string; shift_start: string; shift_used_min: number; standing: string; start_at: string; start_id: string; work_date: string
+        }[]
+      }
+      break_compliance_list: {
+        Args: { p_employee?: string; p_from: string; p_status?: string; p_to: string }
+        Returns: {
+          corrections: number; decided_at: string | null; decided_by_name: string | null; department: string | null; detected_at: string
+          effective_end: string; employee_id: string; full_name: string; id: string; justification: string | null; kind: string
+          latest: Json; original: Json; overtime: boolean; recent_count: number; recurring: boolean; shift_end: string
+          shift_start: string; status: string; work_date: string
+        }[]
+      }
+      break_compliance_history: {
+        Args: { p_employee?: string; p_limit?: number; p_occurrence?: string }
+        Returns: {
+          action: string; actor_name: string | null; at: string; details: Json; employee_id: string | null; from_status: string | null
+          full_name: string | null; id: string; justification: string | null; occurrence_id: string | null; to_status: string | null
+        }[]
+      }
+      break_occurrence_decide: {
+        Args: { p_corrected_end?: string; p_corrected_start?: string; p_id: string; p_justification: string; p_status: string }
+        Returns: Json
       }
       breaks_people: { Args: Record<PropertyKey, never>; Returns: { allowance_min: number; department: string | null; full_name: string; has_rota: boolean; id: string; shift_hours: number | null; shift_start: string }[] }
       fob_norm: { Args: { p: string }; Returns: string }
