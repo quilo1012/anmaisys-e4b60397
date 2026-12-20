@@ -3,6 +3,7 @@ import { Html5Qrcode, Html5QrcodeScannerState, Html5QrcodeSupportedFormats } fro
 import { Loader2, SwitchCamera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { qrboxFor } from "@/lib/scannerViewfinder";
+import { quietInterruptedPlay } from "@/lib/videoPlayAbort";
 
 /**
  * The break kiosk's camera (BLOCO 174). The tablet stands facing the person, so it opens
@@ -10,7 +11,10 @@ import { qrboxFor } from "@/lib/scannerViewfinder";
  * away. Reads one code and hands it back.
  *
  * Shut down the way the Stock scanner learnt to (StockScanOutDialog): handlers off the
- * video, then `stop()` gated on `getState()`, then `clear()`.
+ * video, then `stop()` gated on `getState()`, then `clear()`. Closing it before the video
+ * has started is normal here (a badge read in the first frame, Cancel, Switch camera),
+ * so the library's unwatched `play()` is kept from filing an UNHANDLED_REJECTION
+ * (`quietInterruptedPlay`).
  */
 async function closeScanner(s: Html5Qrcode, surface: HTMLVideoElement | null) {
   if (surface) { surface.onabort = null; surface.onerror = null; }
@@ -34,6 +38,7 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
     let cancelled = false;
     let scanner: Html5Qrcode | null = null;
     let surface: HTMLVideoElement | null = null;
+    const release = quietInterruptedPlay(READER_ID);
     setStarting(true);
     setError(null);
     done.current = false;
@@ -48,7 +53,7 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
     } catch (e) {
       setStarting(false);
       setError((e as Error)?.message || "Could not open the camera");
-      return;
+      return release;
     }
     const s = scanner;
     s.start(
@@ -70,7 +75,7 @@ export function KioskQrScanner({ onRead, onCancel }: { onRead: (text: string) =>
       setStarting(false);
       setError((e as Error)?.message || String(e) || "Camera unavailable");
     });
-    return () => { cancelled = true; void closeScanner(s, surface); };
+    return () => { cancelled = true; void closeScanner(s, surface); release(); };
   }, [facing]);
 
   return (
