@@ -11,7 +11,7 @@ import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
-import { allowedPunches, autoPunch, londonTime, MIN_BREAK_BEFORE_END_MIN, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
+import { kioskPunches, autoPunch, londonTime, MIN_BREAK_BEFORE_END_MIN, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
 import { useAuth } from "@/contexts/AuthContext";
 import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
@@ -125,6 +125,18 @@ export default function BreakKioskPage() {
   const wrongPins = useRef(0);
   const pausedUntil = useRef(0);
   const [screen, setScreen] = useState<Screen>({ kind: "idle" });
+  // BLOCO 190: clock in / clock out stay off until the office turns them on. Off by
+  // default, so a slow or failed read never shows the clock buttons.
+  const [clockEnabled, setClockEnabled] = useState(false);
+  // Whatever goes wrong with this read, the kiosk carries on with breaks only.
+  useEffect(() => {
+    try {
+      Promise.resolve(supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).maybeSingle())
+        .then(({ data }) => setClockEnabled(!!data?.clock_punches_enabled), () => setClockEnabled(false));
+    } catch {
+      setClockEnabled(false);
+    }
+  }, []);
   const [now, setNow] = useState(() => new Date());
   const reader = useRef(createFobReader());
   // An invisible box that holds the focus, so the reader's typing always lands on this
@@ -458,8 +470,8 @@ export default function BreakKioskPage() {
                 {stateLine(screen.who, now)}
               </p>
             </div>
-            <div className={cn("grid w-full gap-4", allowedPunches(screen.who.state).length > 1 ? "sm:grid-cols-2" : "max-w-md")}>
-              {allowedPunches(screen.who.state).map((k) => {
+            <div className={cn("grid w-full gap-4", kioskPunches(screen.who.state, clockEnabled).length > 1 ? "sm:grid-cols-2" : "max-w-md")}>
+              {kioskPunches(screen.who.state, clockEnabled).map((k) => {
                 const Icon = ICON[k];
                 return (
                   <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}

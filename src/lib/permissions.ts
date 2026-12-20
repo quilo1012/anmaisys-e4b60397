@@ -105,6 +105,8 @@ export type Action =
   | "breaks.kiosk"
   | "breaks.view"
   | "breaks.manage"
+  // Break compliance: decide on occurrences, correct registrations (BLOCO 190)
+  | "breaks.review"
   // Notifications
   | "notifications.view"
   | "notifications.manage"
@@ -346,6 +348,10 @@ const MATRIX: Record<Action, Role[]> = {
   "breaks.kiosk": ["admin", "manager", "production_office_admin", "operator", "kiosk"],
   "breaks.view": ["admin", "manager", "production_office_admin"],
   "breaks.manage": ["admin", "manager", "production_office_admin"],
+  // Break compliance (BLOCO 190), mirrored in can_review_breaks: an authorised
+  // supervisor decides on occurrences and corrects registrations, always with a
+  // justification. Give it to a supervisor role on the Permissions screen.
+  "breaks.review": ["admin", "manager", "production_office_admin"],
 
 
   "notifications.view": [...ALL, "quality_supervisor", "production_office_admin"],
@@ -697,7 +703,7 @@ export const ACTION_GROUPS: { key: string; label: string; actions: Action[] }[] 
   { key: "chat", label: "Chat & Messages", actions: ["chat.line", "chat.dm", "chat.groups.manage", "chat.settings"] },
   { key: "meetings", label: "Meetings", actions: ["meetings.view", "meetings.manage"] },
   { key: "announcements", label: "Announcements", actions: ["announcements.view", "announcements.publish"] },
-  { key: "breaks", label: "Clock & Breaks", actions: ["breaks.kiosk", "breaks.view", "breaks.manage"] },
+  { key: "breaks", label: "Clock & Breaks", actions: ["breaks.kiosk", "breaks.view", "breaks.manage", "breaks.review"] },
   { key: "notif", label: "Notifications", actions: ["notifications.view", "notifications.manage"] },
   { key: "intouch", label: "iTouching", actions: ["intouch.view", "intouch.manage"] },
   { key: "cc", label: "Control Center", actions: ["controlcenter.view", "assets.manage"] },
@@ -717,6 +723,7 @@ export const ACTION_LABELS: Partial<Record<Action, string>> = {
   "breaks.kiosk": "Run the FOB kiosk",
   "breaks.view": "See clock & breaks",
   "breaks.manage": "Manage FOBs & break limit",
+  "breaks.review": "Review break compliance",
   "chat.groups.manage": "Create & manage groups",
 };
 
@@ -786,6 +793,7 @@ export const ACTION_DESCRIPTIONS: Partial<Record<Action, string>> = {
   "breaks.kiosk": "Open the full-screen kiosk where people pass their FOB to clock in, start and end a break, and clock out.",
   "breaks.view": "See who is clocked in and who is on a break now, and the day's punches.",
   "breaks.manage": "Give FOBs to employees, set the break limit and remove a wrong punch.",
+  "breaks.review": "Decide on break compliance occurrences (approve an exception, record a registration error, reject) and correct break times, always with a justification.",
   "notifications.view": "See the notifications center.",
   "notifications.manage": "Configure and clear notifications.",
   "intouch.view": "Open the iTouching monitoring pages.",

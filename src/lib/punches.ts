@@ -38,6 +38,19 @@ export function allowedPunches(state: PunchState): PunchKind[] {
 }
 
 /**
+ * Clock in / clock out are switched off for now (owner, 20/12/2026, BLOCO 190): the full
+ * kiosk offers only the break buttons until `punch_settings.clock_punches_enabled` is
+ * turned on. Everything for clocking stays in place — the kinds, `punch_state`, the
+ * buttons — and the database refuses a kiosk clock punch while it is off. Breaks are
+ * never affected.
+ */
+export const CLOCK_PUNCHES_ENABLED_DEFAULT = false;
+export function kioskPunches(state: PunchState, clockEnabled: boolean = CLOCK_PUNCHES_ENABLED_DEFAULT): PunchKind[] {
+  const all = allowedPunches(state);
+  return clockEnabled ? all : all.filter((k) => k !== "clock_in" && k !== "clock_out");
+}
+
+/**
  * A kiosk can be a fixed station: the reception starts breaks, the production floor
  * ends them. One pass of the FOB is the punch, no button, so nobody ends a break while
  * still in the kitchen — the end is only ever recorded at the floor.

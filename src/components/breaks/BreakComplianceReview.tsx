@@ -1,0 +1,305 @@
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, History, Loader2, Repeat, Search, ShieldAlert, XCircle, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { londonTime } from "@/lib/punches";
+import {
+  applyFilter, auditLine, FILTER_LABEL, filterCounts, justificationError, KIND_LABEL, occurrenceSummary, REVIEW_FILTERS,
+  STATUS_LABEL, STATUS_TONE, type AuditRow, type Occurrence, type OccurrenceStatus, type ReviewFilter,
+} from "@/lib/breakCompliance";
+
+/**
+ * Clock & Breaks → Compliance (BLOCO 190): the supervisor's dashboard.
+ *
+ * Every occurrence the monitor found, by status — Open, Approved exception,
+ * Registration error, Rejected — and the people who are a Recurring pattern. A decision
+ * always carries a justification; a registration error may carry corrected break times,
+ * which are stored beside the original punch, never over it. Everything lands in the
+ * audit trail (`break_compliance_audit`), which nobody can edit or delete.
+ */
+
+const dayIso = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(d);
+const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
+const STAMP = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const stamp = (iso: string) => STAMP.format(new Date(iso));
+
+/** `yyyy-MM-ddTHH:mm` for a datetime-local box, in the tablet's own clock (the site is in London). */
+function localInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const FILTER_ICON: Record<ReviewFilter, LucideIcon> = {
+  open: AlertTriangle, approved_exception: CheckCircle2, registration_error: ClipboardCheck, rejected: XCircle, recurring: Repeat,
+};
+
+/** The audit trail, for one occurrence or one person. */
+export function ComplianceHistoryList({ occurrenceId, employeeId, limit = 100 }: { occurrenceId?: string; employeeId?: string; limit?: number }) {
+  const history = useQuery({
+    queryKey: ["break_compliance", "history", occurrenceId ?? null, employeeId ?? null],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("break_compliance_history", { p_occurrence: occurrenceId, p_employee: employeeId, p_limit: limit });
+      if (error) throw error;
+      return (data ?? []) as unknown as AuditRow[];
+    },
+  });
+  if (history.isLoading) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading history…</div>;
+  if (history.error) return <p className="text-sm text-destructive">Could not read the history: {(history.error as Error).message}</p>;
+  if ((history.data ?? []).length === 0) return <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>;
+  return (
+    <ol className="space-y-2 text-sm">
+      {(history.data ?? []).map((a) => (
+        <li key={a.id} className="rounded-md border p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">{auditLine(a, londonTime)}</span>
+            <span className="text-xs text-muted-foreground">{stamp(a.at)} · {a.actor_name ?? "Unknown user"}</span>
+          </div>
+          {a.justification && <p className="mt-1 text-xs text-muted-foreground">“{a.justification}”</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Decide on one occurrence. Only offered to someone with breaks.review; the database checks again. */
+export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: Occurrence | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<OccurrenceStatus>("approved_exception");
+  const [justification, setJustification] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const facts = occurrence?.latest ?? {};
+
+  useEffect(() => {
+    if (!occurrence) return;
+    setStatus(occurrence.status === "open" ? "approved_exception" : "open");
+    setJustification("");
+    setStart(localInput(occurrence.latest.break_start));
+    setEnd(localInput(occurrence.latest.break_end ?? null));
+    setFormError(null);
+  }, [occurrence]);
+
+  const decide = useMutation({
+    mutationFn: async () => {
+      const err = justificationError(justification);
+      if (err) throw new Error(err);
+      const changed = (value: string, was: string | null | undefined) => (value && value !== localInput(was) ? new Date(value).toISOString() : undefined);
+      const corrStart = status === "registration_error" ? changed(start, facts.break_start) : undefined;
+      const corrEnd = status === "registration_error" ? changed(end, facts.break_end ?? null) : undefined;
+      const { error } = await supabase.rpc("break_occurrence_decide", {
+        p_id: occurrence!.id, p_status: status, p_justification: justification.trim(),
+        p_corrected_start: corrStart, p_corrected_end: corrEnd,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(`Saved: ${STATUS_LABEL[status]}`);
+      qc.invalidateQueries({ queryKey: ["break_compliance"] });
+      onClose();
+    },
+    onError: (e: Error) => setFormError(e.message),
+  });
+
+  const choices: OccurrenceStatus[] = ["approved_exception", "registration_error", "rejected", "open"];
+  return (
+    <Dialog open={!!occurrence} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{occurrence?.full_name} · {occurrence && KIND_LABEL[occurrence.kind]}</DialogTitle>
+          <DialogDescription>
+            {occurrence && `${DAY.format(new Date(`${occurrence.work_date}T00:00:00Z`))} · now ${STATUS_LABEL[occurrence.status]}`}
+          </DialogDescription>
+        </DialogHeader>
+        {occurrence && (
+          <div className="space-y-4">
+            <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-2">
+              <div><p className="text-xs uppercase text-muted-foreground">As detected</p><p>{occurrenceSummary(occurrence.kind, occurrence.original, londonTime)}</p>
+                <p className="text-xs text-muted-foreground">Detected {stamp(occurrence.detected_at)}</p></div>
+              <div><p className="text-xs uppercase text-muted-foreground">Now</p><p>{occurrenceSummary(occurrence.kind, occurrence.latest, londonTime)}</p>
+                {occurrence.latest.still_applies === false && <p className="text-xs font-medium text-sky-700">No longer applies after a correction or approved overtime.</p>}
+                {occurrence.recurring && <p className="text-xs font-medium text-destructive">Recurring pattern: {occurrence.recent_count} open or rejected recently.</p>}</div>
+              <div className="sm:col-span-2 text-xs text-muted-foreground">
+                Original punches: {londonTime(occurrence.latest.original_break_start ?? occurrence.original.break_start ?? null)}–{occurrence.latest.original_break_end ? londonTime(occurrence.latest.original_break_end) : "not ended"}
+                {occurrence.latest.corrected && " · counted on corrected times"}
+                {" · "}shift {londonTime(occurrence.shift_start)}–{londonTime(occurrence.effective_end)}{occurrence.overtime ? " (with approved overtime)" : ""}
+              </div>
+            </div>
+
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setFormError(null); decide.mutate(); }}>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Decision">
+                {choices.filter((c) => c !== occurrence.status || c === "registration_error").map((c) => (
+                  <Button key={c} type="button" size="sm" variant={status === c ? "default" : "outline"} role="radio" aria-checked={status === c}
+                    onClick={() => { setStatus(c); setFormError(null); }}>
+                    {c === "open" ? "Reopen" : STATUS_LABEL[c]}
+                  </Button>
+                ))}
+              </div>
+              {status === "registration_error" && (
+                <div className="space-y-2 rounded-lg border p-3">
+                  <p className="text-sm font-medium">Corrected break times (optional)</p>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="text-xs text-muted-foreground">Break start
+                      <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 w-56" />
+                    </label>
+                    <label className="text-xs text-muted-foreground">Break end
+                      <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1 w-56" />
+                    </label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Only a time you change is saved as a correction. The original punch stays as it was, beside it.</p>
+                </div>
+              )}
+              <Textarea value={justification} onChange={(e) => { setJustification(e.target.value); setFormError(null); }} rows={3} maxLength={500}
+                placeholder="Justification (required): why this decision" aria-label="Justification" />
+              {formError && <p className="text-sm text-destructive" role="alert">{formError}</p>}
+              <Button type="submit" disabled={decide.isPending}>{decide.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Save decision</Button>
+            </form>
+
+            <div>
+              <p className="mb-2 flex items-center gap-1 text-sm font-medium"><History className="h-4 w-4" /> Audit trail</p>
+              <ComplianceHistoryList occurrenceId={occurrence.id} />
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: boolean; onOpenPerson: (employeeId: string) => void }) {
+  const today = dayIso(new Date());
+  const [from, setFrom] = useState(addDays(today, -29));
+  const [to, setTo] = useState(today);
+  const [filter, setFilter] = useState<ReviewFilter>("open");
+  const [q, setQ] = useState("");
+  const [deciding, setDeciding] = useState<Occurrence | null>(null);
+  const rangeError = from > to ? "The start is after the end" : null;
+
+  const list = useQuery({
+    queryKey: ["break_compliance", "list", from, to],
+    enabled: !rangeError,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("break_compliance_list", { p_from: from, p_to: to });
+      if (error) throw error;
+      return (data ?? []) as unknown as Occurrence[];
+    },
+  });
+
+  const counts = useMemo(() => filterCounts(list.data ?? []), [list.data]);
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return applyFilter(list.data ?? [], filter).filter((o) => !s || o.full_name.toLowerCase().includes(s) || (o.department ?? "").toLowerCase().includes(s));
+  }, [list.data, filter, q]);
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {REVIEW_FILTERS.map((f) => {
+          const Icon = FILTER_ICON[f];
+          const active = filter === f;
+          return (
+            <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={active}
+              className={cn("flex items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-sm transition-colors",
+                active ? "border-[#162636] ring-2 ring-[#162636]/30" : "hover:bg-accent")}>
+              <Icon className={cn("h-5 w-5 shrink-0", f === "open" || f === "recurring" ? (counts[f] > 0 ? "text-destructive" : "text-muted-foreground") : "text-muted-foreground")} />
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{FILTER_LABEL[f]}</p>
+                <p className="text-2xl font-bold tabular-nums">{counts[f]}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <Card>
+        <CardContent className="flex flex-wrap items-end gap-3 p-3">
+          <label className="text-xs text-muted-foreground">From
+            <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="mt-1 h-9 w-40" />
+          </label>
+          <label className="text-xs text-muted-foreground">To
+            <Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="mt-1 h-9 w-40" />
+          </label>
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or department" className="h-9 pl-9" aria-label="Search occurrences" />
+          </div>
+        </CardContent>
+      </Card>
+
+      {!canReview && (
+        <p className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
+          <ShieldAlert className="h-4 w-4" /> You can see occurrences. Deciding on them needs the "Review break compliance" permission.
+        </p>
+      )}
+
+      {rangeError ? <p className="text-sm text-destructive">{rangeError}</p>
+        : list.isLoading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+        : list.error ? <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">Could not read the occurrences: {(list.error as Error).message}</p>
+        : shown.length === 0 ? (
+          <Card><CardContent className="px-6 py-12 text-center text-sm text-muted-foreground">Nothing under {FILTER_LABEL[filter]} in this range.</CardContent></Card>
+        ) : (
+          <Card>
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full min-w-[820px] text-sm">
+                <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                  <tr><th className="p-3">Date</th><th className="p-3">Employee</th><th className="p-3">Occurrence</th><th className="p-3">Status</th><th className="p-3">Decision</th><th className="p-3" /></tr>
+                </thead>
+                <tbody>
+                  {shown.map((o) => (
+                    <tr key={o.id} className="border-b align-top last:border-0">
+                      <td className="whitespace-nowrap p-3">{DAY.format(new Date(`${o.work_date}T00:00:00Z`))}</td>
+                      <td className="p-3">
+                        <button type="button" className="font-medium hover:underline" onClick={() => onOpenPerson(o.employee_id)}>{o.full_name}</button>
+                        <div className="text-xs text-muted-foreground">{o.department ?? ""}</div>
+                        {o.recurring && <Badge variant="outline" className="mt-1 gap-1 border-destructive/50 text-destructive"><Repeat className="h-3 w-3" /> Recurring · {o.recent_count}</Badge>}
+                      </td>
+                      <td className="p-3">
+                        <div className="font-medium">{KIND_LABEL[o.kind]}</div>
+                        <div className="text-xs text-muted-foreground">{occurrenceSummary(o.kind, o.latest, londonTime)}</div>
+                        {o.latest.still_applies === false && <div className="text-xs text-sky-700">No longer applies</div>}
+                        {o.corrections > 0 && <div className="text-xs text-sky-700">{o.corrections} correction{o.corrections === 1 ? "" : "s"}</div>}
+                      </td>
+                      <td className="p-3"><Badge className={STATUS_TONE[o.status]}>{STATUS_LABEL[o.status]}</Badge></td>
+                      <td className="max-w-[220px] p-3 text-xs text-muted-foreground">
+                        {o.decided_at ? <>{o.decided_by_name ?? "—"} · {stamp(o.decided_at)}</> : null}
+                        {o.justification && <div className="truncate" title={o.justification}>“{o.justification}”</div>}
+                      </td>
+                      <td className="whitespace-nowrap p-3 text-right">
+                        <Button type="button" size="sm" variant={o.status === "open" && canReview ? "default" : "outline"} onClick={() => setDeciding(o)}>
+                          {canReview ? (o.status === "open" ? "Review" : "Change") : "History"}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        )}
+
+      {canReview
+        ? <OccurrenceDecisionDialog occurrence={deciding} onClose={() => setDeciding(null)} />
+        : (
+          <Dialog open={!!deciding} onOpenChange={(o) => { if (!o) setDeciding(null); }}>
+            <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+              <DialogHeader><DialogTitle>{deciding?.full_name} · {deciding && KIND_LABEL[deciding.kind]}</DialogTitle>
+                <DialogDescription>Audit trail</DialogDescription></DialogHeader>
+              {deciding && <ComplianceHistoryList occurrenceId={deciding.id} />}
+            </DialogContent>
+          </Dialog>
+        )}
+    </div>
+  );
+}

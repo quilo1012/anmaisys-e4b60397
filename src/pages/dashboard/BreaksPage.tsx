@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
+import { BreakComplianceByEmployee } from "@/components/breaks/BreakComplianceByEmployee";
+import { BreakComplianceReview } from "@/components/breaks/BreakComplianceReview";
+import { settingError } from "@/lib/breakCompliance";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,7 +39,7 @@ import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch,
  */
 
 type Employee = { id: string; full_name: string; department: string | null; allowance_min: number; shift_hours: number | null; shift_start: string; has_rota: boolean };
-type Settings = { long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number };
+type Settings = { long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean };
 type Fob = { id: string; employee_id: string; fob_number: string; active: boolean; created_at: string };
 
 const WINDOW_HOURS = 20;
@@ -151,12 +154,34 @@ function useBreaksData() {
     queryKey: ["punch_settings"],
     queryFn: async () => {
       const { data, error } = await supabase.from("punch_settings")
-        .select("long_shift_break_min, short_shift_break_min, long_shift_from_hours").eq("id", true).maybeSingle();
+        .select("long_shift_break_min, short_shift_break_min, long_shift_from_hours, near_shift_end_min, recurring_threshold, recurring_period_days, clock_punches_enabled").eq("id", true).maybeSingle();
       if (error) throw error;
-      return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10 }) as Settings;
+      return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10, near_shift_end_min: 10, recurring_threshold: 3, recurring_period_days: 30, clock_punches_enabled: false }) as Settings;
     },
   });
-  return { punches, employees, fobs, settings, todayLines };
+  // Break compliance (BLOCO 190): the monitor runs every 5 minutes on the server; it
+  // runs once more when the screen opens, so what is on screen is never 5 minutes old.
+  // A failure here hides nothing: the lists read what is already recorded.
+  const scan = useQuery({
+    queryKey: ["break_compliance", "scan"],
+    refetchInterval: 120_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("break_compliance_scan", { p_days: 2 });
+      if (error) throw error;
+      return data ?? 0;
+    },
+  });
+  const openOccurrences = useQuery({
+    queryKey: ["break_compliance", "open-count", scan.dataUpdatedAt],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { count, error } = await supabase.from("break_compliance_occurrences").select("id", { count: "exact", head: true }).eq("status", "open");
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+  return { punches, employees, fobs, settings, todayLines, openOccurrences };
 }
 
 function EmployeePicker({ employees, value, onChange, exclude }: {
@@ -205,8 +230,9 @@ export default function BreaksPage() {
   const { role } = useAuth();
   const canManage = can(role, "breaks.manage");
   const canKiosk = can(role, "breaks.kiosk");
+  const canReview = can(role, "breaks.review");
   const qc = useQueryClient();
-  const { punches, employees, fobs, settings, todayLines } = useBreaksData();
+  const { punches, employees, fobs, settings, todayLines, openOccurrences } = useBreaksData();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
 
@@ -283,21 +309,29 @@ export default function BreaksPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const [draft, setDraft] = useState({ long: "", short: "", from: "" });
+  const [draft, setDraft] = useState({ long: "", short: "", from: "", near: "", threshold: "", period: "" });
   useEffect(() => {
-    if (settings.data) setDraft({ long: String(settings.data.long_shift_break_min), short: String(settings.data.short_shift_break_min), from: String(settings.data.long_shift_from_hours) });
+    if (settings.data) setDraft({
+      long: String(settings.data.long_shift_break_min), short: String(settings.data.short_shift_break_min), from: String(settings.data.long_shift_from_hours),
+      near: String(settings.data.near_shift_end_min ?? 10), threshold: String(settings.data.recurring_threshold ?? 3), period: String(settings.data.recurring_period_days ?? 30),
+    });
   }, [settings.data]);
   const saveLimit = useMutation({
     mutationFn: async () => {
       const long = Number(draft.long), short = Number(draft.short), from = Number(draft.from);
       if (![long, short].every((n) => Number.isInteger(n) && n >= 1 && n <= 240)) throw new Error("Break minutes must be whole numbers, 1 to 240");
       if (!(from >= 1 && from <= 24)) throw new Error("A long shift starts from 1 to 24 hours");
+      const near = Number(draft.near), threshold = Number(draft.threshold), period = Number(draft.period);
+      const bad = settingError("near_shift_end_min", near) ?? settingError("recurring_threshold", threshold) ?? settingError("recurring_period_days", period);
+      if (bad) throw new Error(bad);
       const { error } = await supabase.from("punch_settings").update({
-        long_shift_break_min: long, short_shift_break_min: short, long_shift_from_hours: from, updated_at: new Date().toISOString(),
+        long_shift_break_min: long, short_shift_break_min: short, long_shift_from_hours: from,
+        near_shift_end_min: near, recurring_threshold: threshold, recurring_period_days: period,
+        updated_at: new Date().toISOString(),
       }).eq("id", true);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("Break allowance saved"); qc.invalidateQueries({ queryKey: ["punch_settings"] }); qc.invalidateQueries({ queryKey: ["breaks_people"] }); },
+    onSuccess: () => { toast.success("Break settings saved"); qc.invalidateQueries({ queryKey: ["punch_settings"] }); qc.invalidateQueries({ queryKey: ["breaks_people"] }); qc.invalidateQueries({ queryKey: ["break_compliance"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -388,6 +422,8 @@ export default function BreaksPage() {
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
               <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
+              <TabButton value="byemployee" icon={UserRound} label="By employee" />
+              <TabButton value="compliance" icon={ShieldCheck} label="Compliance" count={openOccurrences.data ?? 0} alert={(openOccurrences.data ?? 0) > 0} />
               <TabButton value="byline" icon={CalendarRange} label="By line & date" />
               <TabButton value="punches" icon={ListOrdered} label="Punches" count={(punches.data ?? []).length} />
               <TabButton value="fobs" icon={Nfc} label="FOBs" count={fobRows.length} />
@@ -456,6 +492,14 @@ export default function BreaksPage() {
             </Card>
           </TabsContent>
 
+          <TabsContent value="byemployee">
+            <BreakComplianceByEmployee onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
+          </TabsContent>
+
+          <TabsContent value="compliance">
+            <BreakComplianceReview canReview={canReview} onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
+          </TabsContent>
+
           <TabsContent value="byline">
             <BreakReportByLine onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
           </TabsContent>
@@ -487,7 +531,7 @@ export default function BreaksPage() {
                           {canManage && (
                             <td className="p-3 text-right">
                               <Button type="button" variant="ghost" size="icon" aria-label="Remove punch" title="Remove a wrong punch"
-                                onClick={() => { if (window.confirm("Remove this punch? It cannot be undone.")) removePunch.mutate(p.id); }}>
+                                onClick={() => { if (window.confirm("Remove this punch? It leaves every screen; a copy is kept in the break audit trail.")) removePunch.mutate(p.id); }}>
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </td>
@@ -610,7 +654,7 @@ export default function BreaksPage() {
           {canManage && (
             <TabsContent value="settings" className="space-y-4">
               <Card className="max-w-lg">
-                <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance per shift</CardTitle></CardHeader>
+                <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance and compliance</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
                   <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); saveLimit.mutate(); }}>
                     <label className="flex items-center gap-2 text-sm">
@@ -625,12 +669,30 @@ export default function BreaksPage() {
                       <span className="w-44">A shift is long from</span>
                       <Input type="number" min={1} max={24} step="0.5" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="w-24" aria-label="Long shift from hours" /> hours
                     </label>
+                    <p className="pt-2 text-sm font-medium">Break compliance</p>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">Near Shift End window</span>
+                      <Input type="number" min={0} max={120} value={draft.near} onChange={(e) => setDraft({ ...draft, near: e.target.value })} className="w-24" aria-label="Near Shift End window minutes" /> minutes
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">Recurring pattern from</span>
+                      <Input type="number" min={1} max={50} value={draft.threshold} onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} className="w-24" aria-label="Recurring occurrence threshold" /> occurrences
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="w-44">… within</span>
+                      <Input type="number" min={1} max={365} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })} className="w-24" aria-label="Recurring detection period days" /> days
+                    </label>
                     <Button type="submit" disabled={saveLimit.isPending}>Save</Button>
                   </form>
                   <p className="text-xs text-muted-foreground">
                     The shift length comes from each employee's rota. The allowance is the total of all breaks in the shift. Each break taken adds {TOLERANCE_PER_BREAK_MIN} min
                     of tolerance, up to {TOLERATED_BREAKS} breaks ({TOLERANCE_PER_BREAK_MIN * TOLERATED_BREAKS} min): past the allowance but inside the tolerance shows amber, past both turns red on the Now list.
                     People with no rota get the short allowance. This does not change the unpaid break used for pay.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    A break that starts inside the Near Shift End window, or runs past the end of the shift (moved later by approved overtime), is an occurrence for review.
+                    Someone with at least the recurring number of open or rejected occurrences in the period is a recurring pattern. Every change here is kept in the audit trail.
+                    Clock in / clock out at the kiosk: {settings.data?.clock_punches_enabled ? "on" : "off for now"}.
                   </p>
                 </CardContent>
               </Card>

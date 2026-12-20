@@ -1,0 +1,113 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  applyFilter, auditLine, filterCounts, groupByEmployee, justificationError, limitFor, occurrenceSummary, settingError,
+  type AuditRow, type ComplianceBreakRow, type Occurrence,
+} from "./breakCompliance";
+import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS } from "./breakRule";
+
+const row = (p: Partial<ComplianceBreakRow>): ComplianceBreakRow => ({
+  employee_id: "e1", full_name: "Ana", department: "Production", work_date: "2026-12-20",
+  shift_start: "2026-12-20T06:00:00Z", shift_end: "2026-12-20T18:00:00Z", effective_end: "2026-12-20T18:00:00Z",
+  overtime: false, basis: "rota", allowance_min: 75, limit_min: 90, shift_used_min: 60, shift_breaks: 2, standing: "within",
+  start_id: "b1", start_at: "2026-12-20T09:00:00Z", end_at: "2026-12-20T09:30:00Z",
+  orig_start: "2026-12-20T09:00:00Z", orig_end: "2026-12-20T09:30:00Z",
+  corrected: false, forgotten: false, minutes: 30, near_end: false, beyond_end: false, open_alerts: 0, ...p,
+});
+
+describe("By employee", () => {
+  it("groups breaks into people and shifts, newest shift first, breaks in order", () => {
+    const people = groupByEmployee([
+      row({ start_id: "b2", start_at: "2026-12-20T12:00:00Z" }),
+      row({ start_id: "b1" }),
+      row({ start_id: "y1", work_date: "2026-12-19", shift_start: "2026-12-19T06:00:00Z", start_at: "2026-12-19T10:00:00Z" }),
+    ]);
+    expect(people).toHaveLength(1);
+    expect(people[0].shifts.map((s) => s.workDate)).toEqual(["2026-12-20", "2026-12-19"]);
+    expect(people[0].shifts[0].breaks.map((b) => b.start_id)).toEqual(["b1", "b2"]);
+  });
+
+  it("an overnight shift is one shift, on the day it began", () => {
+    const night = { work_date: "2026-12-19", shift_start: "2026-12-19T18:00:00Z", shift_end: "2026-12-20T06:00:00Z", effective_end: "2026-12-20T06:00:00Z" };
+    const people = groupByEmployee([row({ ...night, start_id: "n1", start_at: "2026-12-19T22:00:00Z" }), row({ ...night, start_id: "n2", start_at: "2026-12-20T02:00:00Z" })]);
+    expect(people[0].shifts).toHaveLength(1);
+    expect(people[0].shifts[0].workDate).toBe("2026-12-19");
+  });
+
+  it("puts people with open alerts, then the worst standing, first", () => {
+    const people = groupByEmployee([
+      row({ employee_id: "a", full_name: "Aaron" }),
+      row({ employee_id: "z", full_name: "Zoe", standing: "over" }),
+      row({ employee_id: "m", full_name: "Mia", open_alerts: 2 }),
+    ]);
+    expect(people.map((p) => p.full_name)).toEqual(["Mia", "Zoe", "Aaron"]);
+  });
+
+  it("counts shift-end flags and open alerts once per shift", () => {
+    const people = groupByEmployee([row({ open_alerts: 1, near_end: true }), row({ start_id: "b2", open_alerts: 1, start_at: "2026-12-20T17:55:00Z" })]);
+    expect(people[0].openAlerts).toBe(1);
+    expect(people[0].shiftEndFlags).toBe(1);
+  });
+});
+
+describe("the SQL limit is the app's limit", () => {
+  const sql = readFileSync(resolve(__dirname, "../../supabase/migrations/20261220210000_break_compliance.sql"), "utf8");
+  it("break_limit_min adds the same tolerance per break, up to the same number of breaks", () => {
+    expect(sql).toContain(`select p_allowance + ${TOLERANCE_PER_BREAK_MIN} * least(greatest(coalesce(p_breaks, 0), 0), ${TOLERATED_BREAKS});`);
+    expect(limitFor(75, 3)).toBe(90);
+    expect(limitFor(75, 5)).toBe(90);
+  });
+});
+
+describe("decisions", () => {
+  it("need a justification", () => {
+    expect(justificationError("")).toMatch(/justification is required/);
+    expect(justificationError("  ok ")).toMatch(/justification is required/);
+    expect(justificationError("Machine breakdown, stayed late")).toBeNull();
+  });
+});
+
+const occ = (p: Partial<Occurrence>): Occurrence => ({
+  id: "o", employee_id: "e1", full_name: "Ana", department: null, kind: "over_allowance", status: "open", work_date: "2026-12-20",
+  shift_start: "", shift_end: "", effective_end: "", overtime: false, original: {}, latest: {}, justification: null,
+  detected_at: "", decided_at: null, decided_by_name: null, corrections: 0, recent_count: 1, recurring: false, ...p,
+});
+
+describe("the supervisor dashboard's filters", () => {
+  const list = [
+    occ({ id: "1" }), occ({ id: "2", status: "approved_exception" }), occ({ id: "3", status: "registration_error" }),
+    occ({ id: "4", status: "rejected", recurring: true }), occ({ id: "5", recurring: true }), occ({ id: "6", status: "approved_exception", recurring: true }),
+  ];
+  it("counts each status, and recurring only for open or rejected ones", () => {
+    expect(filterCounts(list)).toEqual({ open: 2, approved_exception: 2, registration_error: 1, rejected: 1, recurring: 2 });
+  });
+  it("recurring lists the open and rejected occurrences of people who are a pattern", () => {
+    expect(applyFilter(list, "recurring").map((o) => o.id)).toEqual(["4", "5"]);
+    expect(applyFilter(list, "open").map((o) => o.id)).toEqual(["1", "5"]);
+  });
+});
+
+describe("in words", () => {
+  const fmt = (iso: string) => iso.slice(11, 16);
+  it("an over-allowance occurrence says the minutes", () => {
+    expect(occurrenceSummary("over_allowance", { used_min: 95, breaks: 3, allowance_min: 75, limit_min: 90, minutes_over: 5 }, fmt))
+      .toBe("95 min of break in 3 breaks; allowance 75 min, limit 90 min (5 min over)");
+  });
+  it("a correction keeps the original beside the corrected time", () => {
+    const a = { action: "correction", details: { field: "break_end", original_value: "2026-12-20T10:40:00Z", corrected_value: "2026-12-20T10:20:00Z" } } as unknown as AuditRow;
+    expect(auditLine(a, fmt)).toBe("Corrected break end: original 10:40, corrected 10:20");
+  });
+  it("a decision says from and to", () => {
+    expect(auditLine({ action: "decision", from_status: "open", to_status: "approved_exception", details: {} } as unknown as AuditRow, fmt)).toBe("Open → Approved exception");
+  });
+});
+
+describe("settings", () => {
+  it("are whole numbers inside the database's bounds", () => {
+    expect(settingError("near_shift_end_min", 10)).toBeNull();
+    expect(settingError("near_shift_end_min", 121)).toMatch(/0 to 120/);
+    expect(settingError("recurring_threshold", 0)).toMatch(/1 to 50/);
+    expect(settingError("recurring_period_days", 30.5)).toMatch(/whole number/);
+  });
+});
