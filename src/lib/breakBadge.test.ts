@@ -28,7 +28,8 @@ describe("Break Badge", () => {
   it("draws the band, the name, the code and the hint", () => {
     const svg = breakBadgeSvg(document, { name: "Operator Demo", code: "2905548547" });
     const texts = Array.from(svg.querySelectorAll("text"), (t) => t.textContent);
-    expect(texts).toContain("BREAK BADGE");
+    expect(texts).toContain("BADGE");
+    expect(texts.join(" ")).not.toMatch(/break/i);
     expect(texts).toContain("Operator Demo");
     expect(texts).toContain("CODE");
     expect(texts).toContain("2905548547");

@@ -28,7 +28,7 @@ const HEADER_H = 140;
 const BAND = "#162636"; // Applied Nutrition navy, the sidebar and the printed badge
 const INK = "#111827";
 const GREY = "#6B7280";
-export const BADGE_HINT = "Scan at the break kiosk, pass your FOB, or type the code.";
+export const BADGE_HINT = "Scan at the kiosk, pass your FOB, or type the code.";
 
 /** A badge code: exactly ten digits. */
 export function isBadgeCode(code: string | null | undefined): code is string {
@@ -72,7 +72,7 @@ export function breakBadgeSvg(
 ): SVGSVGElement {
   const { w: W, h: H } = badgeSize(layout);
   const portrait = layout === "portrait";
-  if (strict ? !isBadgeCode(person.code) : !/^[0-9A-Z]{1,16}$/.test(person.code)) throw new Error("A break badge code is exactly 10 digits");
+  if (strict ? !isBadgeCode(person.code) : !/^[0-9A-Z]{1,16}$/.test(person.code)) throw new Error("A badge code is exactly 10 digits");
   const el = <K extends string>(tag: K, attrs: Record<string, string | number>, text?: string) => {
     const n = d.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
@@ -81,7 +81,7 @@ export function breakBadgeSvg(
   };
   const svg = el("svg", {
     xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H,
-    role: "img", "aria-label": `Break badge for ${person.name}, code ${person.code}`,
+    role: "img", "aria-label": `Badge for ${person.name}, code ${person.code}`,
   }) as SVGSVGElement;
   const r = 30;
   const sans = "Arial, Helvetica, sans-serif";
@@ -102,7 +102,7 @@ export function breakBadgeSvg(
   svg.appendChild(el("text", {
     x: W - (portrait ? 44 : 58), y: 82, "text-anchor": "end", fill: "#fff",
     "font-family": sans, "font-weight": 700, "font-size": portrait ? 24 : 30, "letter-spacing": portrait ? 4 : 6,
-  }, "BREAK BADGE"));
+  }, "BADGE"));
 
   const qr = brandedQrSvg(d, person.code, art.mark, "square");
   const qrSize = portrait ? 440 : 410;
@@ -128,7 +128,7 @@ export function breakBadgeSvg(
   svg.appendChild(el("text", {
     x, y: y0 + 60, "text-anchor": anchor, fill: INK, "font-family": "'Courier New', Courier, monospace", "font-weight": 700, "font-size": 50, "letter-spacing": 7,
   }, person.code));
-  svg.appendChild(el("text", { x, y: y0 + 126, "text-anchor": anchor, fill: GREY, "font-family": sans, "font-size": 26 }, "Scan at the break kiosk, pass your"));
+  svg.appendChild(el("text", { x, y: y0 + 126, "text-anchor": anchor, fill: GREY, "font-family": sans, "font-size": 26 }, "Scan at the kiosk, pass your"));
   svg.appendChild(el("text", { x, y: y0 + 160, "text-anchor": anchor, fill: GREY, "font-family": sans, "font-size": 26 }, "FOB, or type the code."));
   return svg;
 }
@@ -143,11 +143,11 @@ export const QR_CARD_H = 860;
  * the code printed under it, so it can still be typed at the keypad.
  */
 export function breakBadgeQrSvg(d: Document, code: string, mark?: string | null): SVGSVGElement {
-  if (!isBadgeCode(code)) throw new Error("A break badge code is exactly 10 digits");
+  if (!isBadgeCode(code)) throw new Error("A badge code is exactly 10 digits");
   const svg = d.createElementNS(NS, "svg") as SVGSVGElement;
   for (const [k, v] of Object.entries({
     xmlns: NS, viewBox: `0 0 ${QR_CARD_W} ${QR_CARD_H}`, width: QR_CARD_W, height: QR_CARD_H,
-    role: "img", "aria-label": `Break badge QR code ${code}`,
+    role: "img", "aria-label": `Badge QR code ${code}`,
   })) svg.setAttribute(k, String(v));
   const bg = d.createElementNS(NS, "rect");
   for (const [k, v] of Object.entries({ x: 0, y: 0, width: QR_CARD_W, height: QR_CARD_H, fill: "#fff" })) bg.setAttribute(k, String(v));
@@ -174,7 +174,7 @@ export async function saveBadgeImage(blob: Blob, fileName: string, nav: Navigato
   const file = typeof File !== "undefined" ? new File([blob], fileName, { type: blob.type || "image/png" }) : null;
   if (file && typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title: "Break Badge" });
+      await nav.share({ files: [file], title: "Badge" });
       return true;
     } catch (e) {
       if ((e as Error)?.name === "AbortError") return false;

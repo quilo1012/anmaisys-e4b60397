@@ -296,7 +296,7 @@ export const navItems: NavItem[] = [
   // shares `attendance.view_own` with My Attendance and an override of that action would
   // put it back. The page, its route and its data stay; `true` brings the row back.
   ...(EMPLOYEE_FEATURES.breakBadge
-    ? [{ title: "My Break Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" } as NavItem]
+    ? [{ title: "My Badge", shortTitle: "Badge", url: "/dashboard/my-break-badge", icon: QrCode, roles: ["employee"], group: "Production", action: "attendance.view_own" } as NavItem]
     : []),
   // "Where I'm working" is OFF the employee login: owner's request, 24/11/2026. The row
   // is deleted rather than given `roles: []`, because it shared `attendance.view_own`
@@ -818,7 +818,7 @@ export const routeTitles: Record<string, string> = {
   "/dashboard/finance-close": "Finance Close",
   "/dashboard/my-overtime": "My Overtime",
   "/dashboard/my-attendance": "My Attendance",
-  "/dashboard/my-break-badge": "My Break Badge",
+  "/dashboard/my-break-badge": "My Badge",
   "/dashboard/my-home": "Home",
   "/dashboard/my-breaks": "My Breaks",
   "/dashboard/breaks": "Clock & Breaks",
