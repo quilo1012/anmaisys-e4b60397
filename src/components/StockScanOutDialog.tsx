@@ -7,6 +7,7 @@ import { Loader2, Undo2, ScanLine } from "lucide-react";
 import type { Product } from "@/hooks/useStock";
 import { codeFromQr } from "@/lib/stockQrLabels";
 import { qrboxFor } from "@/lib/scannerViewfinder";
+import { quietInterruptedPlay } from "@/lib/videoPlayAbort";
 
 /**
  * Taking parts out of stock by pointing the phone at their shelf labels.
@@ -198,6 +199,8 @@ export function StockScanOutDialog({
     setCameraError(null); setStarting(true);
     setEntries([]); setFlash(null);
     knownQty.current = {}; lastReadAt.current = 0; lastCode.current = "";
+    // Closing before the video has started must not file an UNHANDLED_REJECTION.
+    const release = quietInterruptedPlay("stock-scan-out-reader");
 
     // The dialog mounts its content in a portal; the container element only exists a
     // frame or two later. Constructing the reader before it is there throws, so wait
@@ -257,6 +260,7 @@ export function StockScanOutDialog({
       const s = scannerRef.current;
       scannerRef.current = null;
       if (s) void closeScanner(s, surface);
+      release();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
