@@ -1676,9 +1676,9 @@ export type Database = {
         Relationships: []
       }
       punch_settings: {
-        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null }
-        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
-        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
+        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; near_shift_end_min: number; recurring_count: number; recurring_days: number; short_shift_break_min: number; updated_at: string; updated_by: string | null }
+        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; near_shift_end_min?: number; recurring_count?: number; recurring_days?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
+        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; near_shift_end_min?: number; recurring_count?: number; recurring_days?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null }
         Relationships: []
       }
       time_punches: {
@@ -8951,6 +8951,18 @@ export type Database = {
           line: string | null; line_kind: string | null; minutes: number; shift: string | null; start_how: string
           start_id: string; start_note: string | null; work_date: string
         }[]
+      }
+      breaks_occurrence_reviews: {
+        Args: { p_employee?: string; p_from: string; p_to: string }
+        Returns: { employee_id: string; id: string; justification: string; kind: string; occurrence_key: string; reviewed_at: string; reviewed_by: string; reviewer_name: string; status: string; work_date: string }[]
+      }
+      breaks_review_occurrence: {
+        Args: { p_employee: string; p_justification: string; p_key: string; p_kind: string; p_status: string; p_work_date: string }
+        Returns: string
+      }
+      breaks_shift_windows: {
+        Args: { p_employee?: string; p_from: string; p_to: string }
+        Returns: { employee_id: string; overtime_end: string | null; overtime_start: string | null; rota_end: string | null; rota_start: string | null; work_date: string }[]
       }
       breaks_people: { Args: Record<PropertyKey, never>; Returns: { allowance_min: number; department: string | null; full_name: string; has_rota: boolean; id: string; shift_hours: number | null; shift_start: string }[] }
       fob_norm: { Args: { p: string }; Returns: string }

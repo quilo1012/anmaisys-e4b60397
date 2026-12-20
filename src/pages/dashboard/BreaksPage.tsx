@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, UserCheck, ListOrdered, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
+import { BreakComplianceByEmployee } from "@/components/breaks/BreakComplianceByEmployee";
+import { BreakComplianceSettingsCard } from "@/components/breaks/BreakComplianceSettingsCard";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -388,6 +390,7 @@ export default function BreaksPage() {
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
               <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
+              <TabButton value="byemployee" icon={UserCheck} label="By employee" />
               <TabButton value="byline" icon={CalendarRange} label="By line & date" />
               <TabButton value="punches" icon={ListOrdered} label="Punches" count={(punches.data ?? []).length} />
               <TabButton value="fobs" icon={Nfc} label="FOBs" count={fobRows.length} />
@@ -454,6 +457,10 @@ export default function BreaksPage() {
                   )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="byemployee">
+            <BreakComplianceByEmployee canManage={canManage} onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
           </TabsContent>
 
           <TabsContent value="byline">
@@ -634,6 +641,7 @@ export default function BreaksPage() {
                   </p>
                 </CardContent>
               </Card>
+              <BreakComplianceSettingsCard />
               <KioskPinCard />
               <KioskStationsCard />
             </TabsContent>

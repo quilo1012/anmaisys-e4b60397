@@ -10,7 +10,7 @@ import { resolve } from "node:path";
  * throttled on the server) and BLOCO 186 (the kiosk counts the breaks, for the
  * 5-min-per-break tolerance) and BLOCO 187 (one tablet inside production starts and
  * ends breaks) and BLOCO 188 (the TimeMoto ID works at the kiosk until a FOB) and BLOCO 189 (the TimeMoto ID is the
- * employee number), 19/12/2026.
+ * employee number), 19/12/2026, and BLOCO 190 (break compliance by employee), 20/12/2026.
  */
 const root = resolve(__dirname, "../..");
 const dir = resolve(root, "docs/apply-passo-3");
@@ -38,6 +38,8 @@ const cases = [
   { n: 188, paste: "APLICAR-188-id-timemoto-ate-ter-fob.sql", migration: "20261219210000_timemoto_id_until_a_fob.sql" },
   // The TimeMoto user ID is the employee number (BLOCO 189).
   { n: 189, paste: "APLICAR-189-id-timemoto-e-o-numero.sql", migration: "20261219230000_timemoto_id_is_the_number.sql" },
+  // Break compliance by employee (BLOCO 190).
+  { n: 190, paste: "APLICAR-190-break-compliance-por-funcionario.sql", migration: "20261220210000_break_compliance_by_employee.sql" },
 ];
 
 for (const c of cases) {
@@ -55,10 +57,29 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, and 188 until 189.
-describe("BLOCO 189 is the last block", () => {
+// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, 189, and 189 until 190.
+describe("BLOCO 190 is the last block", () => {
   it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[10].migration)).trimEnd())).toBe(true);
+    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[11].migration)).trimEnd())).toBe(true);
+  });
+});
+
+describe("break compliance by employee (BLOCO 190)", () => {
+  const sql = code(read(resolve(root, "supabase/migrations", cases[11].migration)));
+  it("reviews are only ever added, through a breaks.manage function", () => {
+    expect(sql).toMatch(/revoke insert, update, delete on public\.break_occurrence_reviews from anon, authenticated;/);
+    expect(sql).not.toMatch(/create policy[^;]*break_occurrence_reviews[^;]*for (insert|update|delete|all)/);
+    expect(sql).toMatch(/breaks_review_occurrence[\s\S]*?if not public\.can_manage_breaks\(auth\.uid\(\)\)/);
+  });
+  it("the shift windows and reviews are read behind breaks.view and closed to anon", () => {
+    expect(sql.match(/if not public\.can_view_breaks\(auth\.uid\(\)\)/g)?.length).toBe(2);
+    for (const fn of ["breaks_shift_windows(date, date, uuid)", "breaks_review_occurrence(uuid, date, text, text, text, text)", "breaks_occurrence_reviews(date, date, uuid)"]) {
+      expect(sql).toContain(`revoke all on function public.${fn} from public, anon;`);
+    }
+  });
+  it("nothing blocks a break: no trigger, and the kiosk functions are untouched", () => {
+    expect(sql).not.toMatch(/create (or replace )?trigger/i);
+    expect(sql).not.toMatch(/kiosk_punch|time_punches\s+(add|alter)/);
   });
 });
 
