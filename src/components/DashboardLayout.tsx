@@ -17,7 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Timer, ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity, QrCode } from "lucide-react";
+import { Timer, ClipboardList, Users, UsersRound, Package, LogOut, LayoutDashboard, BarChart3, Cog, AlertCircle, Shield, ShieldCheck, Monitor, DollarSign, Sun, Moon, Clock, PowerOff, Settings as SettingsIcon, Factory, Boxes, History, Gauge, FileBarChart, AlertTriangle, Trophy, Calculator, Brain, Radar, Radio, MessageCircle, CalendarDays, Megaphone, TrendingUp, PanelLeft, PanelLeftClose, PanelLeftOpen, Target, Warehouse, HandCoins, Hand, CalendarCheck, Link2, Search, X, KeyRound, ListChecks, Activity, QrCode, Home, Coffee } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -264,6 +264,8 @@ export const navItems: NavItem[] = [
   // reachable by URL.
   // That matters for the admin account that is linked to a record and has answered
   // five times — admin never had this row and reached it that way already.
+  // The employee portal's home (20/12/2026): first row, so it is first on the phone too.
+  { title: "Home", shortTitle: "Home", url: "/dashboard/my-home", icon: Home, roles: ["employee"], group: "Production", action: "attendance.view_own" },
   { title: "My Overtime", shortTitle: "Overtime", url: "/dashboard/my-overtime", icon: Hand, roles: ["employee"], group: "Production", action: "overtime.respond" },
   // The signed-in person's own record, and where they work the next two weeks. The
   // database answers both from the session alone (`my_attendance`), so they can only
@@ -282,6 +284,7 @@ export const navItems: NavItem[] = [
   // and the Permissions page can put the row back for a role without touching this
   // file. Same treatment /dashboard/workforce and Control Center already have.
   { title: "My Attendance", shortTitle: "Attendance", url: "/dashboard/my-attendance", icon: CalendarCheck, roles: ["employee"], group: "Production", action: "attendance.view_own" },
+  { title: "My Breaks", shortTitle: "Breaks", url: "/dashboard/my-breaks", icon: Coffee, roles: ["employee"], group: "Production", action: "attendance.view_own" },
   // My Break Badge (BLOCO 177): the employee's own kiosk code as a badge and QR.
   // Hidden on the employee login for now (owner, 20/12/2026): the row is left out while
   // `EMPLOYEE_FEATURES.breakBadge` is off rather than given `roles: []`, because it
@@ -811,6 +814,8 @@ export const routeTitles: Record<string, string> = {
   "/dashboard/my-overtime": "My Overtime",
   "/dashboard/my-attendance": "My Attendance",
   "/dashboard/my-break-badge": "My Break Badge",
+  "/dashboard/my-home": "Home",
+  "/dashboard/my-breaks": "My Breaks",
   "/dashboard/breaks": "Clock & Breaks",
   "/dashboard/my-work-area": "Where I'm working",
   "/dashboard/link-accounts": "Link accounts",

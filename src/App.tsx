@@ -143,6 +143,8 @@ const FinanceClosePage = lazyWithReload(() => import("./pages/dashboard/FinanceC
 const LeavePage = lazyWithReload(() => import("./pages/dashboard/LeavePage"));
 const MyAttendancePage = lazyWithReload(() => import("./pages/dashboard/MyAttendancePage"));
 const MyBreakBadgePage = lazyWithReload(() => import("./pages/dashboard/MyBreakBadgePage"));
+const EmployeeHomePage = lazyWithReload(() => import("./pages/dashboard/EmployeeHomePage"));
+const MyBreaksPage = lazyWithReload(() => import("./pages/dashboard/MyBreaksPage"));
 const BreaksPage = lazyWithReload(() => import("./pages/dashboard/BreaksPage"));
 const BreakKioskPage = lazyWithReload(() => import("./pages/BreakKioskPage"));
 const MyWorkAreaPage = lazyWithReload(() => import("./pages/dashboard/MyWorkAreaPage"));
@@ -632,6 +634,24 @@ const App = () => (
                   element={
                     <ProtectedRoute requiredAction="attendance.view_own">
                       <MyAttendancePage />
+                    </ProtectedRoute>
+                  }
+                />
+                {/* The employee's home screen and their own breaks (20/12/2026). Same
+                    action as My Attendance: both read only the session's own record. */}
+                <Route
+                  path="/dashboard/my-home"
+                  element={
+                    <ProtectedRoute requiredAction="attendance.view_own">
+                      <EmployeeHomePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard/my-breaks"
+                  element={
+                    <ProtectedRoute requiredAction="attendance.view_own">
+                      <MyBreaksPage />
                     </ProtectedRoute>
                   }
                 />

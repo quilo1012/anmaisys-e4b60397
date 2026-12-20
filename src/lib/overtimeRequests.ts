@@ -434,6 +434,21 @@ export function upcomingForMe<R extends Pick<OvertimeRequest, "id" | "on_date" |
 }
 
 /**
+ * The asks still waiting for this person's answer: open, not answered, not started and
+ * not on hours already theirs. My Overtime's "waiting" line and the employee's home
+ * screen count with this one rule, so the two can never disagree.
+ */
+export function asksWaitingForMe<R extends Pick<OvertimeRequest, "id" | "on_date" | "starts_at" | "status">>(
+  visible: R[],
+  mine: ReadonlyMap<string, Pick<OvertimeResponse, "decision"> & Partial<Pick<OvertimeResponse, "answer">>>,
+  now: Date = new Date(),
+  clashes: ReadonlyMap<string, string> = new Map(),
+): R[] {
+  return visible.filter((r) => r.status === "open" && !mine.get(r.id)?.decision && !mine.get(r.id)?.answer
+    && !askHasStarted(r, now) && !clashes.get(r.id));
+}
+
+/**
  * How many people the ask wants, in words.
  *
  * Both screens built this as `{headcount} needed · {shift_group} · {department}` —

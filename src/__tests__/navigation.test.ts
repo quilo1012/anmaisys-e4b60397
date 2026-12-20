@@ -137,11 +137,15 @@ describe("sidebar", () => {
       // People, then what is asked of them: the two overtime rows sit under Headcount
       // because they are the same people seen from the ask, not a new subject.
       "Overtime",
+      // The employee portal's home (20/12/2026) heads the self-service rows.
+      "Home",
       "My Overtime",
       // The same person's own record beside their own overtime: the self-service rows
       // read together, and come last because they are about one person. Where I'm
       // working left the menu on 24/11/2026 (owner's request).
       "My Attendance",
+      // Their own breaks (20/12/2026), on a page of its own.
+      "My Breaks",
       // Their break code as a badge (BLOCO 177) comes last when it is on; it is off the
       // employee login for now (EMPLOYEE_FEATURES.breakBadge, 20/12/2026).
       ...(EMPLOYEE_FEATURES.breakBadge ? ["My Break Badge"] : []),

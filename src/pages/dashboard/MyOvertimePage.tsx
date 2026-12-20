@@ -18,7 +18,7 @@ import {
 } from "@/hooks/useOvertimeRequests";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
-  upcomingForMe, askHasStarted, myStatusLabel, myAnswerLabel, supervisorLabel, windowLabel,
+  upcomingForMe, asksWaitingForMe, askHasStarted, myStatusLabel, myAnswerLabel, supervisorLabel, windowLabel,
   headcountLine, audienceLine, placesLine, asksOverlap, type OvertimeRequest,
 } from "@/lib/overtimeRequests";
 import { askShift } from "@/lib/overtimeShifts";
@@ -28,7 +28,6 @@ import { OvertimeAuditLog } from "@/components/workforce/OvertimeAuditLog";
 import { OvertimePushNudge } from "@/components/workforce/OvertimePushNudge";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { TabletOvertimeNotice } from "@/components/workforce/TabletOvertimeNotice";
-import { MyBreaksCard } from "@/components/workforce/MyBreaksCard";
 import { isSharedTabletSession } from "@/lib/sharedTabletSession";
 import { useSignupInviteCode } from "@/hooks/useSignupInvite";
 import { MessageSupervisorDialog } from "@/components/workforce/MessageSupervisorDialog";
@@ -137,7 +136,6 @@ export default function MyOvertimePage() {
         ) : me ? (
           <>
             <OvertimePushNudge />
-            <MyBreaksCard />
             <MySupervisorChat />
             <AsksForMe me={me} />
             <OvertimeAuditLog mode="mine" />
@@ -736,7 +734,7 @@ function AsksForMe({ me }: { me: { id: string; full_name: string; department: st
     );
   }
 
-  const waiting = visible.filter((r) => r.status === "open" && !mine.get(r.id)?.decision && !mine.get(r.id)?.answer && !askHasStarted(r, now) && !clashes.get(r.id)).length;
+  const waiting = asksWaitingForMe(visible, mine, now, clashes).length;
 
   /**
    * One list per ask, read from the same records the cards read (`askBucket`): needs a
