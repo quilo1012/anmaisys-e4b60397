@@ -64,7 +64,7 @@ export async function withAppReloadHeld<T>(work: () => Promise<T>): Promise<T> {
  *     stuck on a stale build.
  *
  * Returns `{ updateReady, reloadNow, checkNow, checking }` for the banner in
- * <AppBanners/> and para o botão de "Check for updates".
+ * <AppBanners/>.
  *
  * `checkNow` existe porque a deteção automática tem um ritmo: 15 s depois de abrir, depois
  * de 2 em 2 minutos, e sempre que a app volta ao primeiro plano. Para quem acabou de
