@@ -59,10 +59,13 @@ for (const c of cases) {
   });
 }
 
-// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, 189, 190, and 190 until 191.
-describe("BLOCO 191 is the last block", () => {
-  it("ends the package", () => {
-    expect(all.trimEnd().endsWith(read(resolve(root, "supabase/migrations", cases[12].migration)).trimEnd())).toBe(true);
+// BLOCO 181 was the last block until 184, then 185, 186, 187, 188, 189, 190, 191, and 191
+// until 192 (thePaste192IsBlock192.test.ts now checks the end of the package).
+describe("BLOCO 191 is in the package, before BLOCO 192", () => {
+  it("is carried whole, ahead of the next block", () => {
+    const sql = read(resolve(root, "supabase/migrations", cases[12].migration)).trimEnd();
+    expect(all).toContain(sql);
+    expect(all.indexOf(sql)).toBeLessThan(all.indexOf("\n-- BLOCO 192\n"));
   });
 });
 

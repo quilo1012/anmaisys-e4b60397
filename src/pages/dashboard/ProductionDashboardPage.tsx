@@ -193,10 +193,10 @@ function useBoardTally(shift: Shift, day: string) {
 }
 
 function sumTallies(ts: BoardTally[]) {
-  const s = { onRota: 0, working: 0, inProduction: 0, onLines: 0, support: 0, overtime: 0, training: 0, notPlaced: 0, sick: 0, holiday: 0, unpaid: 0, away: 0 };
+  const s = { onRota: 0, working: 0, inProduction: 0, onLines: 0, support: 0, overtime: 0, training: 0, otherDepartment: 0, notPlaced: 0, sick: 0, holiday: 0, unpaid: 0, away: 0 };
   for (const t of ts) {
     s.onRota += t.onRota; s.working += t.working; s.inProduction += t.inProduction; s.onLines += t.onLines; s.support += t.support;
-    s.overtime += t.overtime; s.training += t.training; s.notPlaced += t.notPlaced;
+    s.overtime += t.overtime; s.training += t.training; s.otherDepartment += t.otherDepartment; s.notPlaced += t.notPlaced;
     s.sick += t.away.sick; s.holiday += t.away.holiday; s.unpaid += t.away.unpaid; s.away += t.away.total;
   }
   return s;
@@ -290,7 +290,7 @@ function StaffingHero({ t, boards, shifts, loading, boardLink }: {
                 <Link
                   to={boardLink(s)}
                   className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-md p-1 hover:bg-muted/50 sm:grid-cols-[5rem_minmax(0,1fr)_9rem]"
-                  aria-label={`${s} shift: ${b.working} of ${b.onRota} due in working, ${b.away.total} away, ${b.training} in training, ${b.notPlaced} not placed. Open the board.`}
+                  aria-label={`${s} shift: ${b.working} of ${b.onRota} due in working, ${b.away.total} away, ${b.training} in training, ${b.otherDepartment ? `${b.otherDepartment} in another department, ` : ""}${b.notPlaced} not placed. Open the board.`}
                 >
                   <span className={cn(
                     "justify-self-start rounded px-2 py-0.5 text-sm font-semibold",
@@ -299,7 +299,8 @@ function StaffingHero({ t, boards, shifts, loading, boardLink }: {
                   <span className="flex h-7 overflow-hidden rounded bg-muted" aria-hidden>
                     <span className={SEGMENTS.working} style={{ width: pct(b.working, widest) }} />
                     <span className={SEGMENTS.away} style={{ width: pct(b.away.total, widest) }} />
-                    <span className={SEGMENTS.training} style={{ width: pct(b.training, widest) }} />
+                    {/* Another department is here and paid, not on a line: drawn with Training. */}
+                    <span className={SEGMENTS.training} style={{ width: pct(b.training + b.otherDepartment, widest) }} />
                     <span className={SEGMENTS.notPlaced} style={{ width: pct(b.notPlaced, widest) }} />
                   </span>
                   <span className="col-start-2 text-sm text-muted-foreground sm:col-start-auto">
@@ -322,7 +323,7 @@ function StaffingHero({ t, boards, shifts, loading, boardLink }: {
             </span>
           </StatTile>
           <StatTile icon={GraduationCap} label="Training" value={t.training} swatch={SEGMENTS.training} tone="text-muted-foreground"
-            sub="here and paid" />
+            sub={t.otherDepartment ? `here and paid · ${t.otherDepartment} in another department` : "here and paid"} />
           <StatTile icon={Clock} label="Overtime" value={t.overtime} tone="text-shift-night-strong"
             sub={`${t.overtime === 1 ? "person" : "people"} on an overtime row`} />
           <StatTile icon={AlertTriangle} label="Not placed" value={t.notPlaced} swatch={SEGMENTS.notPlaced}
