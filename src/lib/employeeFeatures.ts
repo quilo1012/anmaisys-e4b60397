@@ -12,6 +12,12 @@
 export const EMPLOYEE_FEATURES = {
   /** My Break Badge (BLOCO 177): the employee's kiosk code as a badge and QR on their phone. */
   breakBadge: false,
+  /**
+   * My Breaks (BLOCO 176): the employee's own break used and remaining. Off on the
+   * employee login while the break system is tested before going live (owner, 20/12/2026):
+   * no menu row, no card or tile on the home screen, and the page sends them home.
+   */
+  myBreaks: false,
 } as const;
 
 export type EmployeeFeature = keyof typeof EMPLOYEE_FEATURES;

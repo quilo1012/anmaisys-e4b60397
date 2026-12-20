@@ -19,6 +19,7 @@ import { greetingFor, nextWorkingShift } from "@/lib/employeeHome";
 import { currentShift } from "@/lib/operationalShift";
 import { KIND_LABEL, areaTextOn, fmtDay, plusDays } from "@/lib/myShiftText";
 import { isSharedTabletSession } from "@/lib/sharedTabletSession";
+import { employeeFeatureOn } from "@/lib/employeeFeatures";
 import { cn } from "@/lib/utils";
 
 const NO_CLASHES: ReadonlyMap<string, string> = new Map();
@@ -60,7 +61,7 @@ export default function EmployeeHomePage() {
         {sharedTablet ? (
           <Card><CardContent className="p-4 text-sm">
             This tablet is signed in for the line, not for one person. Open the employee portal on your
-            own phone, signed in with your badge, to see your shifts, overtime and breaks.
+            own phone, signed in with your badge, to see your shifts{employeeFeatureOn("myBreaks") ? ", overtime and breaks" : " and overtime"}.
           </CardContent></Card>
         ) : me.isPending ? (
           <div role="status" aria-label="Loading your overview" className="grid gap-3 sm:grid-cols-2">
@@ -83,12 +84,14 @@ export default function EmployeeHomePage() {
             <OvertimeWaitingCard me={me.data!} now={now} />
           </div>
         )}
-        {linked && <MyBreaksCard />}
+        {linked && employeeFeatureOn("myBreaks") && <MyBreaksCard />}
 
         <nav aria-label="Your screens" className="grid gap-3 sm:grid-cols-2">
           <HomeTile to="/dashboard/my-attendance" icon={CalendarCheck} title="My Attendance" text="Shifts, hours and attendance history" />
           <HomeTile to="/dashboard/my-overtime" icon={Hand} title="My Overtime" text="Overtime on offer and your answers" />
-          <HomeTile to="/dashboard/my-breaks" icon={Coffee} title="My Breaks" text="Break used and remaining this shift" />
+          {employeeFeatureOn("myBreaks") && (
+            <HomeTile to="/dashboard/my-breaks" icon={Coffee} title="My Breaks" text="Break used and remaining this shift" />
+          )}
           <MessagesTile />
         </nav>
       </div>

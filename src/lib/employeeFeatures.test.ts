@@ -21,3 +21,21 @@ describe("My Break Badge on the employee login", () => {
     expect(app).toMatch(/if \(role === "employee" && !employeeFeatureOn\(feature\)\) return <Navigate/);
   });
 });
+
+/** My Breaks is hidden on the employee login while the break system is tested (20/12/2026). */
+describe("My Breaks on the employee login", () => {
+  it("is switched off", () => {
+    expect(EMPLOYEE_FEATURES.myBreaks).toBe(false);
+  });
+  it("has no menu row for the employee on any device", () => {
+    for (const device of ["desktop", "tablet", "mobile"] as const) {
+      const rows = navItems.filter((i) => navItemShows(i, "employee", device)).map((i) => i.url);
+      expect(rows, device).not.toContain("/dashboard/my-breaks");
+    }
+  });
+  it("keeps its route and page, behind the same gate", () => {
+    const app = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
+    expect(app).toContain('path="/dashboard/my-breaks"');
+    expect(app).toContain('<EmployeeFeatureGate feature="myBreaks"><MyBreaksPage /></EmployeeFeatureGate>');
+  });
+});
