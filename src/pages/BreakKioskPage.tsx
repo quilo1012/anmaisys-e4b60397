@@ -11,7 +11,7 @@ import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
-import { kioskPunches, autoPunch, londonTime, MIN_BREAK_BEFORE_END_MIN, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
+import { kioskPunches, breaksStationPass, londonTime, MIN_BREAK_BEFORE_END_MIN, minutesLabel, PUNCH_LABEL, STATION_LABEL, stationOf, type PunchKind, type PunchState, type Station } from "@/lib/punches";
 import { useAuth } from "@/contexts/AuthContext";
 import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN, MIN_PIN, readKioskLock, unlockKiosk, type KioskLock } from "@/lib/kioskLock";
 
@@ -128,15 +128,21 @@ export default function BreakKioskPage() {
   // BLOCO 190: clock in / clock out stay off until the office turns them on. Off by
   // default, so a slow or failed read never shows the clock buttons.
   const [clockEnabled, setClockEnabled] = useState(false);
-  // Whatever goes wrong with this read, the kiosk carries on with breaks only.
-  useEffect(() => {
+  // Whatever goes wrong with this read, the kiosk carries on with breaks only. It is
+  // read again on every pass, so the office turning the TimeMoto backup on or off
+  // reaches the tablet at the next FOB, with nobody touching it.
+  const readClockEnabled = useCallback(async (): Promise<boolean> => {
     try {
-      Promise.resolve(supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).maybeSingle())
-        .then(({ data }) => setClockEnabled(!!data?.clock_punches_enabled), () => setClockEnabled(false));
+      const { data, error } = await supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).maybeSingle();
+      const on = !error && !!data?.clock_punches_enabled;
+      setClockEnabled(on);
+      return on;
     } catch {
       setClockEnabled(false);
+      return false;
     }
   }, []);
+  useEffect(() => { void readClockEnabled(); }, [readClockEnabled]);
   const [now, setNow] = useState(() => new Date());
   const reader = useRef(createFobReader());
   // An invisible box that holds the focus, so the reader's typing always lands on this
@@ -255,7 +261,7 @@ export default function BreakKioskPage() {
     const fob = codeFromScan(raw);
     if (isRepeatPass(passKey(fob), lastDone.current, Date.now())) return;
     setScreen({ kind: "busy", fob });
-    const { data, error } = await supabase.rpc("kiosk_whois", { p_fob: fob });
+    const [{ data, error }, clockOn] = await Promise.all([supabase.rpc("kiosk_whois", { p_fob: fob }), readClockEnabled()]);
     if (error) { fail(kioskErrorText(error.message)); return; }
     if (!data) { fail(`${fob} is not a registered FOB or TimeMoto ID. Ask your supervisor to add it.`); return; }
     const who = data as unknown as Who;
@@ -269,7 +275,12 @@ export default function BreakKioskPage() {
       return;
     }
     if (station === "breaks") {
-      const does = autoPunch(who.state, who.since, new Date());
+      // TimeMoto backup on: someone not on a break chooses (clock in, break, clock out).
+      const does = breaksStationPass(who.state, who.since, new Date(), clockOn);
+      if (does === "ask") {
+        setScreen({ kind: "who", fob, who });
+        return;
+      }
       if (does === "too_soon") {
         fail(`${who.full_name}: your break started at ${londonTime(who.since)}. Pass again after ${MIN_BREAK_BEFORE_END_MIN} minutes to end it.`);
         return;
@@ -286,7 +297,7 @@ export default function BreakKioskPage() {
       return;
     }
     setScreen({ kind: "who", fob, who });
-  }, [station, punch, fail]);
+  }, [station, punch, fail, readClockEnabled]);
 
   // The reader is a keyboard (`fobReader`): digits fast, then Enter, Tab or
   // nothing at all — the same FOB, tablet and reader work on the evacuation system, so
@@ -380,6 +391,11 @@ export default function BreakKioskPage() {
           <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-black" : "text-white")}>
             {STATION_LABEL[station]}
           </span>
+          {clockEnabled && (station === "breaks" || station === "full") && (
+            <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-black" data-testid="kiosk-timemoto-backup">
+              TimeMoto backup · clock in &amp; out here
+            </span>
+          )}
           {lock ? (
             <span className="flex items-center gap-1 text-xs text-white/60" title="This tablet is locked to its station">
               <Lock className="h-3 w-3" /> Locked to this station
@@ -419,12 +435,14 @@ export default function BreakKioskPage() {
             </div>
             <div>
               <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : station === "breaks" ? "Break out · Break in" : "Pass your FOB"}
+                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : station === "breaks" ? (clockEnabled ? "Clock in · Breaks · Clock out" : "Break out · Break in") : "Pass your FOB"}
               </h1>
               <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
                 {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
                   : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
-                  : station === "breaks" ? "Pass your FOB as you leave the floor and again when you are back, ready to work. The system knows which."
+                  : station === "breaks" ? (clockEnabled
+                    ? "TimeMoto is not working: pass your FOB here to clock in when you arrive, for your breaks, and to clock out when you go home."
+                    : "Pass your FOB as you leave the floor and again when you are back, ready to work. The system knows which.")
                   : "Hold your FOB on the reader to clock in, take a break or clock out."}
               </p>
             </div>

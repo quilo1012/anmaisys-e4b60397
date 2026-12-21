@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedPunches, kioskPunches, autoPunch, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
+import { allowedPunches, kioskPunches, autoPunch, breaksStationPass, fobNorm, personNow, stationOf, whoIsInNow, type Punch } from "./punches";
 
 const at = (hm: string) => `2026-12-18T${hm}:00Z`;
 const A75 = { allowanceMin: 75 };
@@ -124,5 +124,25 @@ describe("clock in / clock out are off for now (BLOCO 190)", () => {
   it("turned on, it offers what it always did", () => {
     expect(kioskPunches("off", true)).toEqual(allowedPunches("off"));
     expect(kioskPunches("break", true)).toEqual(allowedPunches("break"));
+  });
+});
+
+describe("breaksStationPass: the TimeMoto backup (owner, 21/12/2026)", () => {
+  const now = new Date("2026-12-21T15:00:00Z");
+  it("off: exactly autoPunch", () => {
+    expect(breaksStationPass("off", null, now, false)).toBe("break_start");
+    expect(breaksStationPass("in", "2026-12-21T06:00:00Z", now, false)).toBe("break_start");
+    expect(breaksStationPass("break", "2026-12-21T14:30:00Z", now, false)).toBe("break_end");
+    expect(breaksStationPass("break", "2026-12-21T14:59:00Z", now, false)).toBe("too_soon");
+  });
+  it("on: asks anyone not on a break; a break still ends with one pass", () => {
+    expect(breaksStationPass("off", null, now, true)).toBe("ask");
+    expect(breaksStationPass("in", "2026-12-21T06:00:00Z", now, true)).toBe("ask");
+    expect(breaksStationPass("break", "2026-12-21T14:30:00Z", now, true)).toBe("break_end");
+    expect(breaksStationPass("break", "2026-12-21T14:59:00Z", now, true)).toBe("too_soon");
+  });
+  it("on: what it asks is clock in or break for someone arriving, break or clock out for someone working", () => {
+    expect(kioskPunches("off", true)).toEqual(["clock_in", "break_start"]);
+    expect(kioskPunches("in", true)).toEqual(["break_start", "clock_out"]);
   });
 });

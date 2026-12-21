@@ -1,0 +1,57 @@
+/** The TimeMoto backup switch on Clock & Breaks (owner, 21/12/2026). */
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+const db = vi.hoisted(() => ({ updates: [] as { table: string; values: Record<string, unknown>; where: [string, unknown] }[] }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    from: (table: string) => ({
+      update: (values: Record<string, unknown>) => ({
+        eq: async (col: string, v: unknown) => { db.updates.push({ table, values, where: [col, v] }); return { error: null }; },
+      }),
+    }),
+  },
+}));
+
+import { TimeMotoBackupBanner, TimeMotoBackupCard } from "./TimeMotoBackupCard";
+
+const wrap = (ui: React.ReactElement) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
+describe("TimeMoto backup", () => {
+  beforeEach(() => { db.updates = []; });
+
+  it("is off unless switched on, and switching it on writes clock_punches_enabled only", async () => {
+    wrap(<TimeMotoBackupCard on={false} canManage />);
+    const sw = screen.getByRole("switch", { name: /Clock in and clock out at the kiosk/ });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(/TimeMoto is the clock/)).toBeInTheDocument();
+    fireEvent.click(sw);
+    await waitFor(() => expect(db.updates).toHaveLength(1));
+    expect(db.updates[0].table).toBe("punch_settings");
+    expect(db.updates[0].where).toEqual(["id", true]);
+    expect(db.updates[0].values.clock_punches_enabled).toBe(true);
+    expect(Object.keys(db.updates[0].values).sort()).toEqual(["clock_punches_enabled", "updated_at"]);
+  });
+
+  it("switching it off writes false", async () => {
+    wrap(<TimeMotoBackupCard on canManage />);
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(db.updates[0]?.values.clock_punches_enabled).toBe(false));
+  });
+
+  it("cannot be changed by someone who does not manage breaks", () => {
+    wrap(<TimeMotoBackupCard on={false} canManage={false} />);
+    expect(screen.getByRole("switch")).toBeDisabled();
+  });
+
+  it("the banner shows only while it is on", () => {
+    const { rerender } = render(<TimeMotoBackupBanner on={false} />);
+    expect(screen.queryByTestId("timemoto-backup-banner")).toBeNull();
+    rerender(<TimeMotoBackupBanner on />);
+    expect(screen.getByTestId("timemoto-backup-banner")).toHaveTextContent(/TimeMoto backup is on/);
+  });
+});
