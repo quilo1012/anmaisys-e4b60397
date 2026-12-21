@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShiftTag } from "@/components/ShiftTag";
 import { MyBreaksCard } from "@/components/workforce/MyBreaksCard";
+import { MyLeaveRequestsCard } from "@/components/employee/MyLeaveRequestsCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMyEmployee } from "@/hooks/useOvertimeRequests";
 import { useMyOvertimeWaiting } from "@/hooks/useMyOvertimeWaiting";
@@ -83,6 +84,7 @@ export default function EmployeeHomePage() {
             <HolidayCard />
           </div>
         )}
+        {linked && <MyLeaveSection />}
         {linked && employeeFeatureOn("myBreaks") && <MyBreaksCard />}
 
         <nav aria-label="Your screens" className="grid gap-3 sm:grid-cols-2">
@@ -253,4 +255,17 @@ function HolidayCard() {
       )}
     </SummaryCard>
   );
+}
+
+/** My leave, fed the rota and the holiday left from the same `my_attendance` read. */
+function MyLeaveSection() {
+  const today = currentShift().operationalDate;
+  const to = plusDays(today, 13);
+  const { data } = useMyAttendance(today, to);
+  const ready = data?.state === "ready" ? data.data : null;
+  const remaining = useMemo(
+    () => (ready ? leaveBalance(ready.holiday_marks.map((date) => ({ date })), ready.pattern?.annual_leave_days ?? null, today).remaining : null),
+    [ready, today],
+  );
+  return <MyLeaveRequestsCard today={today} patternDays={ready?.pattern?.days ?? null} remaining={remaining} />;
 }

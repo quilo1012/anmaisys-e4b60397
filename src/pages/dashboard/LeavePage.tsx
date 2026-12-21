@@ -508,8 +508,9 @@ export default function LeavePage() {
   const decide = async (r: Req, approve: boolean) => {
     setBusy(true);
     try {
-      // Only reachable for rows raised before booking became immediate. Kept so the
-      // handful still sitting pending can be cleared rather than stranded.
+      // Pending rows are the ones employees ask for from their phone (BLOCO 194), plus
+      // a handful raised before booking here became immediate. Approving writes the
+      // board and payroll records; the employee is told either way (trigger).
       let said: { ok: boolean; message: string } | null = null;
       if (approve) {
         // The same guard the form has. Approving an old row never had one, so a range
@@ -968,12 +969,12 @@ export default function LeavePage() {
         )}
 
         {/* Only shown when something is actually waiting. Booking leave here approves
-            it, so nothing new ever lands in this queue — but rows raised before that
-            changed still can, and a queue that is permanently empty is furniture. */}
+            it at once; what lands in this queue now is what employees ask for from the
+            employee portal (BLOCO 194), oldest first, for Approve or Reject. */}
         {pending.length > 0 && (
           <div>
             <h2 className="mb-2 text-2xs font-bold uppercase tracking-widest text-muted-foreground">
-              Waiting for a decision ({pending.length}) · raised before booking became immediate
+              Waiting for a decision ({pending.length}) · asked for by employees
             </h2>
             <Card>
               <CardContent className="p-0">
