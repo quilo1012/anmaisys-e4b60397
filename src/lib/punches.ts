@@ -87,6 +87,22 @@ export function autoPunch(state: PunchState, since: string | null, now: Date): "
   return "break_end";
 }
 
+/**
+ * What a pass does at the `breaks` station, with the TimeMoto backup in mind (owner,
+ * 21/12/2026): clock in / clock out at the kiosk only when TimeMoto is not working,
+ * and only once the office switches it on (`punch_settings.clock_punches_enabled`).
+ *
+ * Switched off, nothing changes: a pass starts or ends a break (`autoPunch`).
+ * Switched on, a pass can no longer tell a break from going home, nor a break from
+ * arriving (anyone who clocked in on TimeMoto before it failed is "off" here), so for
+ * somebody who is not on a break the kiosk asks, with the buttons the database accepts
+ * (`kioskPunches`). Ending a break stays one pass: there is nothing to ask.
+ */
+export function breaksStationPass(state: PunchState, since: string | null, now: Date, clockEnabled: boolean): "break_start" | "break_end" | "too_soon" | "ask" {
+  if (clockEnabled && state !== "break") return "ask";
+  return autoPunch(state, since, now);
+}
+
 export interface PersonNow {
   employee_id: string;
   state: PunchState;

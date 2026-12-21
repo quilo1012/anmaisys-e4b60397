@@ -28,6 +28,7 @@ import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/b
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
+import { TimeMotoBackupBanner, TimeMotoBackupCard } from "@/components/breaks/TimeMotoBackupCard";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -420,6 +421,8 @@ export default function BreaksPage() {
           <StatCard icon={Nfc} tone="navy" label="FOBs active" value={fobRows.length} hint="People who can use the kiosk" />
         </div>
 
+        <TimeMotoBackupBanner on={!!settings.data?.clock_punches_enabled} />
+
         <Tabs defaultValue="now">
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
@@ -655,6 +658,7 @@ export default function BreaksPage() {
 
           {canManage && (
             <TabsContent value="settings" className="space-y-4">
+              <TimeMotoBackupCard on={!!settings.data?.clock_punches_enabled} canManage={canManage} />
               <Card className="max-w-lg">
                 <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance and compliance</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
@@ -694,7 +698,6 @@ export default function BreaksPage() {
                   <p className="text-xs text-muted-foreground">
                     A break that starts inside the Near Shift End window, or runs past the end of the shift (moved later by approved overtime), is an occurrence for review.
                     Someone with at least the recurring number of open or rejected occurrences in the period is a recurring pattern. Every change here is kept in the audit trail.
-                    Clock in / clock out at the kiosk: {settings.data?.clock_punches_enabled ? "on" : "off for now"}.
                   </p>
                 </CardContent>
               </Card>
