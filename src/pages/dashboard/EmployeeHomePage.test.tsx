@@ -80,14 +80,27 @@ describe("Employee home", () => {
     expect(screen.getByTestId("home-overtime-waiting")).toHaveTextContent("1 waiting for your answer");
   });
 
-  it("links to every own screen, and not to the Break Badge", () => {
+  it("links to every own screen, My Badge included, and not to My Breaks while it is off", () => {
     renderPage();
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    for (const to of ["/dashboard/my-attendance", "/dashboard/my-overtime", "/dashboard/communication"]) {
+    for (const to of ["/dashboard/my-attendance", "/dashboard/my-overtime", "/dashboard/my-break-badge", "/dashboard/communication"]) {
       expect(links).toContain(to);
     }
-    expect(links).not.toContain("/dashboard/my-break-badge");
     expect(links).not.toContain("/dashboard/my-breaks");
+  });
+
+  it("shows the holiday left against the pattern's allowance", () => {
+    env.attendance.mockReturnValue({
+      data: { state: "ready", data: { ...DATA, pattern: { name: "4 on 4 off", days: [], annual_leave_days: 20 }, holiday_marks: [] } },
+      isPending: false, isError: false,
+    });
+    renderPage();
+    expect(screen.getByTestId("home-holiday")).toHaveTextContent("20 days left");
+  });
+
+  it("says the allowance is missing rather than inventing one", () => {
+    renderPage();
+    expect(screen.getByTestId("home-holiday")).toHaveTextContent("Your allowance is not on file yet");
   });
 
   it("asks an unlinked account to link its badge, and shows nobody's figures on a shared tablet", () => {

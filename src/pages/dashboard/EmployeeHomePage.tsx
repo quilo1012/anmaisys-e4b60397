@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, ChevronRight, Coffee, Hand, MessageCircle, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarCheck, ChevronRight, Coffee, Hand, MessageCircle, type LucideIcon } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,12 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ShiftTag } from "@/components/ShiftTag";
 import { MyBreaksCard } from "@/components/workforce/MyBreaksCard";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  useMyEmployee, useMyOvertimeClashes, useMyUpcomingOvertime, useOvertimeResponses,
-} from "@/hooks/useOvertimeRequests";
+import { useMyEmployee } from "@/hooks/useOvertimeRequests";
+import { useMyOvertimeWaiting } from "@/hooks/useMyOvertimeWaiting";
 import { useMyAttendance } from "@/hooks/useMyAttendance";
-import { asksWaitingForMe, upcomingForMe } from "@/lib/overtimeRequests";
 import { myShifts } from "@/lib/myAttendance";
+import { leaveBalance } from "@/lib/leaveDays";
 import { greetingFor, nextWorkingShift } from "@/lib/employeeHome";
 import { currentShift } from "@/lib/operationalShift";
 import { KIND_LABEL, areaTextOn, fmtDay, plusDays } from "@/lib/myShiftText";
@@ -22,13 +21,12 @@ import { isSharedTabletSession } from "@/lib/sharedTabletSession";
 import { employeeFeatureOn } from "@/lib/employeeFeatures";
 import { cn } from "@/lib/utils";
 
-const NO_CLASHES: ReadonlyMap<string, string> = new Map();
-
 /**
  * The employee's home screen (20/12/2026): where an employee login lands.
  *
- * It answers the four questions the floor asks first — when is my next shift, is any
- * overtime waiting for my answer, how are my breaks, do I have messages — and links to
+ * It answers the questions the floor asks first — when is my next shift, is any
+ * overtime waiting for my answer, how much holiday is left, how are my breaks, do I
+ * have messages — as the phone's widgets would, and links to
  * each of their own screens in one tap. Nothing new is read: every figure comes from the
  * same session-scoped reads the other screens use (`my_attendance`, the overtime asks,
  * `my_break_status`, the message count already loaded by the menu), so this screen can
@@ -81,7 +79,8 @@ export default function EmployeeHomePage() {
         {linked && (
           <div className="grid gap-3 sm:grid-cols-2">
             <NextShiftCard />
-            <OvertimeWaitingCard me={me.data!} now={now} />
+            <OvertimeWaitingCard now={now} />
+            <HolidayCard />
           </div>
         )}
         {linked && employeeFeatureOn("myBreaks") && <MyBreaksCard />}
@@ -89,6 +88,9 @@ export default function EmployeeHomePage() {
         <nav aria-label="Your screens" className="grid gap-3 sm:grid-cols-2">
           <HomeTile to="/dashboard/my-attendance" icon={CalendarCheck} title="My Attendance" text="Shifts, hours and attendance history" />
           <HomeTile to="/dashboard/my-overtime" icon={Hand} title="My Overtime" text="Overtime on offer and your answers" />
+          {employeeFeatureOn("breakBadge") && (
+            <HomeTile to="/dashboard/my-break-badge" icon={BadgeCheck} title="My Badge" text="Your code for the kiosk" />
+          )}
           {employeeFeatureOn("myBreaks") && (
             <HomeTile to="/dashboard/my-breaks" icon={Coffee} title="My Breaks" text="Break used and remaining this shift" />
           )}
@@ -193,14 +195,9 @@ function NextShiftCard() {
   );
 }
 
-function OvertimeWaitingCard({ me, now }: { me: { id: string; department: string | null; shift_group: string | null }; now: Date }) {
-  const { data: requests = [], isPending } = useMyUpcomingOvertime();
-  const { data: responses = [] } = useOvertimeResponses();
-  const { data: clashes = NO_CLASHES } = useMyOvertimeClashes(true);
-  const waiting = useMemo(() => {
-    const mine = new Map(responses.filter((r) => r.employee_id === me.id).map((r) => [r.request_id, r]));
-    return asksWaitingForMe(upcomingForMe(requests, me, mine, now, clashes), mine, now, clashes).length;
-  }, [requests, responses, me, now, clashes]);
+function OvertimeWaitingCard({ now }: { now: Date }) {
+  const { ids, isPending } = useMyOvertimeWaiting(now);
+  const waiting = ids.length;
   return (
     <SummaryCard title="Overtime" to="/dashboard/my-overtime" testId="home-overtime-waiting">
       {isPending ? (
@@ -212,6 +209,45 @@ function OvertimeWaitingCard({ me, now }: { me: { id: string; department: string
           </p>
           <p className="text-sm text-muted-foreground">
             {waiting === 0 ? "You have answered every overtime offer." : "Tap to say yes or no."}
+          </p>
+        </>
+      )}
+    </SummaryCard>
+  );
+}
+
+/**
+ * Holiday left this leave year, from the same `my_attendance` read as Next shift (same
+ * range, same cache) and the same `leaveBalance` My Attendance shows, so the two agree.
+ * With no entitlement on file it says so instead of inventing a number.
+ */
+function HolidayCard() {
+  const today = currentShift().operationalDate;
+  const to = plusDays(today, 13);
+  const { data, isPending, isError } = useMyAttendance(today, to);
+  const leave = useMemo(
+    () => (data?.state === "ready"
+      ? leaveBalance(data.data.holiday_marks.map((date) => ({ date })), data.data.pattern?.annual_leave_days ?? null, today)
+      : null),
+    [data, today],
+  );
+  const days = (n: number) => `${n % 1 === 0 ? n : n.toFixed(1)} day${n === 1 ? "" : "s"}`;
+  return (
+    <SummaryCard title="Holiday" to="/dashboard/my-attendance" testId="home-holiday">
+      {isPending ? (
+        <Skeleton className="h-6 w-40" />
+      ) : isError || !leave ? (
+        <p className="text-sm text-muted-foreground">Open My Attendance to see your holiday.</p>
+      ) : leave.remaining == null ? (
+        <>
+          <p className="text-lg font-semibold">{days(leave.taken + leave.booked)} used or booked</p>
+          <p className="text-sm text-muted-foreground">Your allowance is not on file yet. Ask the office.</p>
+        </>
+      ) : (
+        <>
+          <p className="text-lg font-semibold">{days(leave.remaining)} left</p>
+          <p className="text-sm text-muted-foreground">
+            {days(leave.taken)} taken{leave.booked > 0 ? `, ${days(leave.booked)} booked` : ""}{leave.total != null ? ` of ${days(leave.total)}` : ""}
           </p>
         </>
       )}

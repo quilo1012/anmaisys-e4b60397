@@ -93,9 +93,10 @@ export async function asksOnDates(dates: string[]): Promise<OvertimeRequest[]> {
  * polled once a minute: a supervisor closing or cancelling an ask happens on another
  * device, and nothing else would tell this one.
  */
-export function useMyUpcomingOvertime() {
+export function useMyUpcomingOvertime(enabled = true) {
   return useQuery({
     queryKey: [...KEYS.requests, "upcoming"],
+    enabled,
     refetchInterval: 60_000,
     queryFn: async (): Promise<OvertimeRequest[]> => {
       const { data, error } = await db
@@ -111,9 +112,10 @@ export function useMyUpcomingOvertime() {
   });
 }
 
-export function useOvertimeResponses(requestId?: string) {
+export function useOvertimeResponses(requestId?: string, enabled = true) {
   return useQuery({
     queryKey: KEYS.responses(requestId),
+    enabled,
     queryFn: async (): Promise<OvertimeResponse[]> => {
       let q = db.from("overtime_responses").select("*");
       if (requestId) q = q.eq("request_id", requestId);
