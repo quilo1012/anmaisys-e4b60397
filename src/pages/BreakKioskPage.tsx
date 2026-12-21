@@ -72,16 +72,16 @@ const ICON: Record<PunchKind, React.ComponentType<{ className?: string }>> = {
 // and on the confirmation, so a glance from across the floor says what just happened.
 // Arriving is green, a break is amber, back to work is AN blue, going home is AN navy.
 const TONE: Record<PunchKind, string> = {
-  clock_in: "bg-[#1F7A4D] hover:bg-[#19663F] text-white",
-  break_start: "bg-[#F2B233] hover:bg-[#E5A41F] text-[#162636]",
-  break_end: "bg-[#0B5C9F] hover:bg-[#094E88] text-white",
-  clock_out: "bg-[#162636] hover:bg-[#22384D] text-white",
+  clock_in: "bg-an-green hover:bg-an-green-hover text-white",
+  break_start: "bg-an-amber hover:bg-an-amber-hover text-an-navy",
+  break_end: "bg-an-blue hover:bg-an-blue-hover text-white",
+  clock_out: "bg-an-navy hover:bg-an-navy-hover text-white",
 };
 
 /** The icon tile inside each action: a quiet step off the action's colour. */
 const TILE: Record<PunchKind, string> = {
   clock_in: "bg-white/15",
-  break_start: "bg-[#162636]/10",
+  break_start: "bg-an-navy/10",
   break_end: "bg-white/15",
   clock_out: "bg-white/10",
 };
@@ -96,10 +96,10 @@ const MEANS: Record<PunchKind, string> = {
 
 /** The confirmation panel: the action's colour, washed out so the text stays readable. */
 const DONE_PANEL: Record<PunchKind, string> = {
-  clock_in: "bg-[#1F7A4D]/10 text-[#14512F] ring-[#1F7A4D]/30",
-  break_start: "bg-[#F2B233]/20 text-[#162636] ring-[#F2B233]/60",
-  break_end: "bg-[#0B5C9F]/10 text-[#0A3F6B] ring-[#0B5C9F]/30",
-  clock_out: "bg-[#162636]/[0.06] text-[#162636] ring-[#162636]/20",
+  clock_in: "bg-an-green/10 text-an-green-ink ring-an-green/30",
+  break_start: "bg-an-amber/20 text-an-navy ring-an-amber/60",
+  break_end: "bg-an-blue/10 text-an-blue-ink ring-an-blue/30",
+  clock_out: "bg-an-navy/[0.06] text-an-navy ring-an-navy/20",
 };
 
 const DONE_TEXT: Record<PunchKind, string> = {
@@ -136,11 +136,11 @@ function stateTag(who: Who, now: Date): { tag: string; tone: string; detail: str
     const left = Math.max(0, who.allowance_min - who.used_min);
     return {
       tag: `On break since ${londonTime(who.since)}`,
-      tone: "bg-[#F2B233]/20 text-[#6B4A00] ring-[#F2B233]/60",
+      tone: "bg-an-amber/20 text-an-amber-ink ring-an-amber/60",
       detail: `${minutesLabel(so)} so far. ${left > 0 ? `${minutesLabel(left)} of break left this shift.` : "No break time left this shift."}`,
     };
   }
-  return { tag: "At work", tone: "bg-[#1F7A4D]/10 text-[#14512F] ring-[#1F7A4D]/30", detail: who.since ? `Last punch at ${londonTime(who.since)}` : null };
+  return { tag: "At work", tone: "bg-an-green/10 text-an-green-ink ring-an-green/30", detail: who.since ? `Last punch at ${londonTime(who.since)}` : null };
 }
 
 export default function BreakKioskPage() {
@@ -412,7 +412,7 @@ export default function BreakKioskPage() {
           box.value = "";
         }}
       />
-      <header className="grid grid-cols-3 items-center bg-[#162636] px-6 py-4 text-white sm:px-10">
+      <header className="grid grid-cols-3 items-center bg-an-navy px-6 py-4 text-white sm:px-10">
         <img src={brandLogo} alt="Applied Nutrition" className="h-11 w-auto sm:h-14" />
         <button
           type="button"
@@ -432,7 +432,7 @@ export default function BreakKioskPage() {
             {STATION_LABEL[station]}
           </span>
           {clockEnabled && (station === "breaks" || station === "full") && (
-            <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-black" data-testid="kiosk-timemoto-backup">
+            <span className="rounded-full bg-an-amber px-3 py-1 text-xs font-semibold text-an-navy" data-testid="kiosk-timemoto-backup">
               TimeMoto backup on
             </span>
           )}
@@ -465,68 +465,83 @@ export default function BreakKioskPage() {
       <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
         <div className={cn("flex w-full max-w-4xl flex-col items-center rounded-3xl p-6 shadow-sm ring-1 sm:p-12",
           screen.kind === "done" ? cn(DONE_PANEL[screen.punch], "ring-2") : "bg-card ring-border")}>
-        {screen.kind === "idle" && (
-          <div className="flex w-full flex-col items-center gap-6 text-center">
-            <div className={cn("rounded-full p-8",
-              station === "break_start" ? "bg-amber-500/15" : station === "break_end" || station === "breaks" ? "bg-sky-600/15" : "bg-emerald-600/10")}>
-              {station === "break_start" ? <Coffee className="h-20 w-20 text-amber-600" />
-                : station === "break_end" ? <Play className="h-20 w-20 text-sky-700" />
-                : station === "breaks" ? (clockEnabled ? <Nfc className="h-20 w-20 text-[#0B5C9F]" /> : <Coffee className="h-20 w-20 text-sky-700" />)
-                : <Nfc className="h-20 w-20 text-emerald-700" />}
-            </div>
-            <div>
-              <h1 className="font-display text-4xl font-extrabold tracking-tight text-[#162636] sm:text-5xl">
-                {station === "break_start" ? "Start your break"
-                  : station === "break_end" ? "Back from break"
-                  : station === "breaks" ? (clockEnabled ? "Pass your FOB" : "Going on break or coming back?")
-                  : "Pass your FOB"}
-              </h1>
-              <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
-                {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
-                  : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
-                  : station === "breaks" ? (clockEnabled ? "Then tap what you are doing." : "Pass your FOB. The kiosk knows which.")
-                  : "Then tap what you are doing."}
-              </p>
-              {clockEnabled && (station === "breaks" || station === "full") && (
-                <ul className="mt-6 flex flex-wrap justify-center gap-2 text-base font-semibold" aria-label="What you can do here" data-testid="kiosk-actions-legend">
-                  {(["clock_in", "break_start", "clock_out"] as const).map((k) => {
-                    const Icon = ICON[k];
-                    return (
-                      <li key={k} className={cn("flex items-center gap-2 rounded-full px-4 py-2 ring-1", DONE_PANEL[k])}>
-                        <Icon className="h-5 w-5" aria-hidden="true" /> {k === "clock_in" ? "Arriving" : k === "break_start" ? "Break" : "Going home"}
+        {screen.kind === "idle" && (() => {
+          const backup = clockEnabled && (station === "breaks" || station === "full");
+          const title = station === "break_start" ? "Start your break"
+            : station === "break_end" ? "Back from break"
+            : station === "breaks" && !clockEnabled ? "Going on break or coming back?"
+            : "Pass your FOB";
+          const lead = station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
+            : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
+            : station === "breaks" && !clockEnabled ? "Pass your FOB. The kiosk knows which."
+            : "Then tap what you are doing.";
+          // What a pass does here, so the screen itself is the instruction.
+          const steps: { tone: string; label: string; means: string }[] = backup
+            ? [
+                { tone: "bg-an-green", label: "Arriving", means: "Clock in to start your shift" },
+                { tone: "bg-an-amber", label: "Break", means: "Start or end your break" },
+                { tone: "bg-an-navy", label: "Going home", means: "Clock out at the end of your shift" },
+              ]
+            : station === "breaks"
+              ? [
+                  { tone: "bg-an-amber", label: "Going on break", means: "Pass your FOB as you leave the floor" },
+                  { tone: "bg-an-blue", label: "Back from break", means: "Pass it again when you are ready to work" },
+                ]
+              : [];
+          return (
+            <div className="grid w-full items-stretch gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
+              <div className="flex flex-col justify-center text-left">
+                <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">{title}</h1>
+                <p className="mt-3 max-w-md text-lg text-muted-foreground sm:text-xl">{lead}</p>
+                {steps.length > 0 && (
+                  <ul className="mt-8 divide-y divide-an-line border-y border-an-line" aria-label="What a pass does here" data-testid="kiosk-actions-legend">
+                    {steps.map((st) => (
+                      <li key={st.label} className="flex items-center gap-4 py-4">
+                        <span className={cn("h-10 w-1.5 shrink-0 rounded-full", st.tone)} aria-hidden="true" />
+                        <span className="flex flex-col">
+                          <span className="font-display text-xl font-bold text-an-navy">{st.label}</span>
+                          <span className="text-base text-muted-foreground">{st.means}</span>
+                        </span>
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-            {online ? (
-              <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-600" />
-                </span>
-                Reader ready
+                    ))}
+                  </ul>
+                )}
               </div>
-            ) : (
-              <div className="flex items-center gap-2 rounded-full bg-destructive/10 px-4 py-1.5 text-sm font-semibold text-destructive" role="alert">
-                <span className="inline-flex h-2.5 w-2.5 rounded-full bg-destructive" />
-                No connection — check the tablet's wifi. Passes will not be recorded.
+              <div className="flex flex-col items-center justify-center gap-6 rounded-2xl bg-an-navy px-6 py-10 text-center text-white">
+                <div className="relative flex h-36 w-36 items-center justify-center">
+                  {online && <span className="absolute inset-0 rounded-full bg-white/10 motion-safe:animate-ping" aria-hidden="true" />}
+                  <span className="relative flex h-36 w-36 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20">
+                    <Nfc className="h-16 w-16" aria-hidden="true" />
+                  </span>
+                </div>
+                <div>
+                  <p className="font-display text-2xl font-bold">Hold your FOB here</p>
+                  {online ? (
+                    <p className="mt-2 flex items-center justify-center gap-2 text-sm font-medium text-emerald-300">
+                      <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden="true" /> Reader ready
+                    </p>
+                  ) : (
+                    <p className="mt-2 flex items-center justify-center gap-2 rounded-full bg-red-500/20 px-4 py-1.5 text-sm font-semibold text-red-100" role="alert">
+                      <span className="inline-flex h-2.5 w-2.5 rounded-full bg-red-400" aria-hidden="true" />
+                      No connection — check the tablet's wifi. Passes will not be recorded.
+                    </p>
+                  )}
+                </div>
+                <div className="w-full max-w-sm border-t border-white/15 pt-5">
+                  <p className="text-sm text-white/70">No FOB with you?</p>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <Button type="button" variant="outline" className="h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "keypad" })}>
+                      <Keyboard className="mr-2" aria-hidden="true" /> Type code
+                    </Button>
+                    <Button type="button" variant="outline" className="h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "camera" })}>
+                      <QrCode className="mr-2" aria-hidden="true" /> Scan QR
+                    </Button>
+                  </div>
+                </div>
               </div>
-            )}
-            <div className="flex w-full max-w-xl items-center gap-4 text-sm uppercase tracking-widest text-muted-foreground">
-              <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
             </div>
-            <div className="grid w-full max-w-xl gap-4 sm:grid-cols-2">
-              <Button type="button" className="h-24 rounded-2xl bg-[#162636] text-xl font-bold text-white hover:bg-[#22384d] [&_svg]:!size-8" onClick={() => setScreen({ kind: "camera" })}>
-                <QrCode className="mr-3 h-8 w-8" /> Scan QR badge
-              </Button>
-              <Button type="button" variant="outline" className="h-24 rounded-2xl text-xl font-bold [&_svg]:!size-8" onClick={() => setScreen({ kind: "keypad" })}>
-                <Keyboard className="mr-3 h-8 w-8" /> Type code
-              </Button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {screen.kind === "keypad" && <KioskKeypad minLength={1} title="Type your code" placeholder="FOB number or TimeMoto ID"
           hint="No FOB yet? Type your TimeMoto user ID." onSubmit={(c) => { via.current = "keypad"; void lookUp(c); }} onCancel={() => setScreen({ kind: "idle" })} />}
@@ -538,20 +553,20 @@ export default function BreakKioskPage() {
           const st = stateTag(screen.who, now);
           const actions = kioskPunches(screen.who.state, clockEnabled);
           return (
-            <div className="flex w-full max-w-2xl flex-col gap-6">
-              <div className="text-center">
-                <h1 className="font-display text-5xl font-extrabold tracking-tight text-[#162636]">Hi, {screen.who.full_name.split(/\s+/)[0]}</h1>
-                <p className="mt-1 text-xl text-muted-foreground">{screen.who.full_name}</p>
-                <p className={cn("mx-auto mt-4 inline-flex rounded-full px-4 py-1.5 text-lg font-semibold ring-1", st.tone)} data-testid="kiosk-state">{st.tag}</p>
+            <div className="grid w-full items-center gap-8 lg:grid-cols-[1fr_1.25fr] lg:gap-x-10 lg:gap-y-6">
+              <div className="text-center lg:col-start-1 lg:row-start-1 lg:self-end lg:text-left">
+                <h1 className="font-display text-5xl font-extrabold leading-[1.05] tracking-tight text-an-navy">Hi, {screen.who.full_name.trim().split(/\s+/)[0]}</h1>
+                <p className="mt-2 text-xl text-muted-foreground">{screen.who.full_name}</p>
+                <p className={cn("mt-6 inline-flex rounded-full px-4 py-1.5 text-lg font-semibold ring-1", st.tone)} data-testid="kiosk-state">{st.tag}</p>
                 {st.detail && <p className="mt-2 text-lg text-muted-foreground">{st.detail}</p>}
               </div>
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
                 {actions.map((k) => {
                   const Icon = ICON[k];
                   return (
                     <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
-                      className={cn("h-auto min-h-28 justify-start gap-5 whitespace-normal rounded-2xl px-6 py-5 text-left shadow-sm [&_svg]:!size-10", TONE[k])}>
-                      <span className={cn("flex h-16 w-16 shrink-0 items-center justify-center rounded-xl", TILE[k])}><Icon aria-hidden="true" /></span>
+                      className={cn("h-auto min-h-28 justify-start gap-5 whitespace-normal rounded-xl px-6 py-5 text-left [&_svg]:!size-10", TONE[k])}>
+                      <span className={cn("flex h-16 w-16 shrink-0 items-center justify-center rounded-lg", TILE[k])}><Icon aria-hidden="true" /></span>
                       <span className="flex flex-col">
                         <span className="font-display text-3xl font-extrabold tracking-tight">{PUNCH_LABEL[k]}</span>
                         <span className="text-lg font-medium opacity-90">{MEANS[k]}</span>
@@ -560,9 +575,11 @@ export default function BreakKioskPage() {
                   );
                 })}
               </div>
-              <Button type="button" variant="outline" size="lg" className="mx-auto h-14 px-10 text-lg" onClick={() => setScreen({ kind: "idle" })}>
-                Not me
-              </Button>
+              <div className="border-t border-an-line pt-6 text-center lg:col-start-1 lg:row-start-2 lg:self-start lg:text-left">
+                <Button type="button" variant="outline" size="lg" className="h-14 border-an-line px-10 text-lg" onClick={() => setScreen({ kind: "idle" })}>
+                  Not me
+                </Button>
+              </div>
             </div>
           );
         })()}
@@ -577,7 +594,7 @@ export default function BreakKioskPage() {
             {(screen.punch === "break_start" || screen.punch === "break_end") && (
               <p className={cn("text-2xl font-semibold",
                 screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "over" && "text-destructive",
-                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-[#8A5A00]")}>
+                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-an-amber-ink")}>
                 {screen.punch === "break_start"
                   ? (screen.allowance - screen.used > 0
                       ? `You have ${minutesLabel(screen.allowance - screen.used)} of break left this shift`
@@ -604,7 +621,7 @@ export default function BreakKioskPage() {
         )}
         {screen.kind === "lock" && screen.step === "station" && (
           <div className="flex w-full max-w-2xl flex-col items-center gap-6 text-center">
-            <Lock className="h-14 w-14 text-[#162636]" />
+            <Lock className="h-14 w-14 text-an-navy" />
             <h1 className="text-4xl font-extrabold tracking-tight">Lock this tablet</h1>
             <p className="text-lg text-muted-foreground">
               This tablet starts and ends breaks. Locked, nobody can change it or leave the kiosk without the PIN.
@@ -614,7 +631,7 @@ export default function BreakKioskPage() {
               {(["breaks"] as const).map((s) => (
                 <button key={s} type="button" onClick={() => setScreen({ ...screen, station: s })}
                   className={cn("flex h-32 flex-col items-center justify-center gap-2 rounded-2xl border-2 text-2xl font-bold transition",
-                    screen.station === s ? "border-[#162636] bg-muted" : "border-border text-muted-foreground hover:border-foreground/40")}>
+                    screen.station === s ? "border-an-navy bg-muted" : "border-border text-muted-foreground hover:border-foreground/40")}>
                   <Coffee className="h-9 w-9 text-sky-700" />
                   {STATION_LABEL[s]}
                 </button>
@@ -622,12 +639,12 @@ export default function BreakKioskPage() {
             </div>
             <div className="flex gap-3">
               {centralPin ? (
-                <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]"
+                <Button type="button" size="lg" className="bg-an-navy text-white hover:bg-an-navy-hover"
                   onClick={() => { setLock(lockKioskCentral(screen.station)); setScreen({ kind: "idle" }); }}>
                   <Lock className="mr-2 h-5 w-5" /> Lock with the office PIN
                 </Button>
               ) : (
-                <Button type="button" size="lg" className="bg-[#162636] text-white hover:bg-[#22384d]" onClick={() => setScreen({ kind: "lock", step: "pin", station: screen.station })}>
+                <Button type="button" size="lg" className="bg-an-navy text-white hover:bg-an-navy-hover" onClick={() => setScreen({ kind: "lock", step: "pin", station: screen.station })}>
                   Next: set a PIN
                 </Button>
               )}
@@ -663,7 +680,7 @@ export default function BreakKioskPage() {
         </div>
       </main>
       <footer className="pb-4 text-center text-xs text-muted-foreground">
-        Applied Nutrition · Clock &amp; breaks · Something wrong? Ask your supervisor.
+        Something wrong with a punch? Ask your supervisor.
       </footer>
     </div>
   );
