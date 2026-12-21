@@ -63,6 +63,25 @@ export default {
   				ink: 'hsl(var(--wall-ink))',
   				'ink-muted': 'hsl(var(--wall-ink-muted))'
   			},
+  			/* Applied Nutrition, fixed in both themes: the FOB kiosk (BreakKioskPage) and
+  			   anything else that must look like AN rather than follow the app theme.
+  			   navy = header and lockup ground; blue = AN blue; the three action colours
+  			   are the kiosk's arriving / break / back-to-work signals. */
+  			an: {
+  				navy: '#162636',
+  				'navy-hover': '#22384D',
+  				blue: '#0B5C9F',
+  				'blue-hover': '#094E88',
+  				'blue-ink': '#0A3F6B',
+  				green: '#1F7A4D',
+  				'green-hover': '#19663F',
+  				'green-ink': '#14512F',
+  				amber: '#F2B233',
+  				'amber-hover': '#E5A41F',
+  				'amber-ink': '#6B4A00',
+  				paper: '#F4F6F8',
+  				line: '#D9E0E7'
+  			},
   			/* Fixo nos dois temas — o cartão de autenticação é sempre claro. Ver index.css. */
   			auth: {
   				field: 'hsl(var(--auth-field))',

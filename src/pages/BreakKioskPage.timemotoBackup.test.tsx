@@ -118,4 +118,12 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     await act(async () => {});
     expect(screen.getByRole("status").textContent).toMatch(/Clocked out.*Abner Alex Silva.*See you next time\./);
   });
+
+  it("greets by first name even when the record has stray spaces", async () => {
+    settings.clock = true;
+    answer({ state: "off", full_name: "  Abner Alex Silva " } as never);
+    open();
+    await pass("3870125");
+    expect(screen.getByText("Hi, Abner")).toBeTruthy();
+  });
 });
