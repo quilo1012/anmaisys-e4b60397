@@ -79,7 +79,7 @@ describe("Breaks · Production: one tablet starts and ends (19/12/2026)", () => 
       return { data: false, error: null };
     });
     open();
-    expect(screen.getByText("Break out · Break in")).toBeTruthy();
+    expect(screen.getByText("Going on break or coming back?")).toBeTruthy();
     await pass("3870125");
     expect(kinds()).toEqual(["break_start"]);
     expect(screen.getByText("Break started")).toBeTruthy();
@@ -112,6 +112,6 @@ describe("one screen for everybody (19/12/2026)", () => {
   beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: false, error: null }); localStorage.clear(); });
   it("a kiosk login with no station opens Breaks · Production", () => {
     render(<MemoryRouter initialEntries={["/kiosk/breaks"]}><BreakKioskPage /></MemoryRouter>);
-    expect(screen.getByText("Break out · Break in")).toBeTruthy();
+    expect(screen.getByText("Going on break or coming back?")).toBeTruthy();
   });
 });

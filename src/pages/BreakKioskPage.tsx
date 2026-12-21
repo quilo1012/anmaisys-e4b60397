@@ -68,11 +68,38 @@ const ICON: Record<PunchKind, React.ComponentType<{ className?: string }>> = {
   clock_out: LogOut,
 };
 
+// Applied Nutrition kiosk (21/12/2026): one colour per action, the same on the button
+// and on the confirmation, so a glance from across the floor says what just happened.
+// Arriving is green, a break is amber, back to work is AN blue, going home is AN navy.
 const TONE: Record<PunchKind, string> = {
-  clock_in: "bg-emerald-600 hover:bg-emerald-700 text-white",
-  break_start: "bg-amber-500 hover:bg-amber-600 text-black",
-  break_end: "bg-sky-600 hover:bg-sky-700 text-white",
-  clock_out: "bg-slate-700 hover:bg-slate-800 text-white",
+  clock_in: "bg-[#1F7A4D] hover:bg-[#19663F] text-white",
+  break_start: "bg-[#F2B233] hover:bg-[#E5A41F] text-[#162636]",
+  break_end: "bg-[#0B5C9F] hover:bg-[#094E88] text-white",
+  clock_out: "bg-[#162636] hover:bg-[#22384D] text-white",
+};
+
+/** The icon tile inside each action: a quiet step off the action's colour. */
+const TILE: Record<PunchKind, string> = {
+  clock_in: "bg-white/15",
+  break_start: "bg-[#162636]/10",
+  break_end: "bg-white/15",
+  clock_out: "bg-white/10",
+};
+
+/** What the action means, in the words of the person standing at the kiosk. */
+const MEANS: Record<PunchKind, string> = {
+  clock_in: "I'm starting my shift",
+  break_start: "I'm going on break",
+  break_end: "I'm back, ready to work",
+  clock_out: "I'm going home",
+};
+
+/** The confirmation panel: the action's colour, washed out so the text stays readable. */
+const DONE_PANEL: Record<PunchKind, string> = {
+  clock_in: "bg-[#1F7A4D]/10 text-[#14512F] ring-[#1F7A4D]/30",
+  break_start: "bg-[#F2B233]/20 text-[#162636] ring-[#F2B233]/60",
+  break_end: "bg-[#0B5C9F]/10 text-[#0A3F6B] ring-[#0B5C9F]/30",
+  clock_out: "bg-[#162636]/[0.06] text-[#162636] ring-[#162636]/20",
 };
 
 const DONE_TEXT: Record<PunchKind, string> = {
@@ -80,6 +107,11 @@ const DONE_TEXT: Record<PunchKind, string> = {
   break_start: "Break started",
   break_end: "Break ended",
   clock_out: "Clocked out",
+};
+
+const DONE_NOTE: Partial<Record<PunchKind, string>> = {
+  clock_in: "Have a good shift.",
+  clock_out: "See you next time.",
 };
 
 const LONDON_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
@@ -96,11 +128,19 @@ function doneBreakLine(used: number, allowance: number, breaks: number): string 
   }
 }
 
-function stateLine(who: Who, now: Date): string {
-  if (who.state === "off") return "Not clocked in";
-  const since = who.since ? Math.max(0, Math.floor((now.getTime() - new Date(who.since).getTime()) / 60000)) : 0;
-  if (who.state === "break") return `On a break since ${londonTime(who.since)} · ${minutesLabel(since)} · ${minutesLabel(Math.max(0, who.allowance_min - who.used_min))} of break left`;
-  return `Clocked in · last punch ${londonTime(who.since)}`;
+/** Where the person stands, as a coloured tag and a line of detail under it. */
+function stateTag(who: Who, now: Date): { tag: string; tone: string; detail: string | null } {
+  if (who.state === "off") return { tag: "Not clocked in", tone: "bg-slate-100 text-slate-700 ring-slate-300", detail: null };
+  if (who.state === "break") {
+    const so = who.since ? Math.max(0, Math.floor((now.getTime() - new Date(who.since).getTime()) / 60000)) : 0;
+    const left = Math.max(0, who.allowance_min - who.used_min);
+    return {
+      tag: `On break since ${londonTime(who.since)}`,
+      tone: "bg-[#F2B233]/20 text-[#6B4A00] ring-[#F2B233]/60",
+      detail: `${minutesLabel(so)} so far. ${left > 0 ? `${minutesLabel(left)} of break left this shift.` : "No break time left this shift."}`,
+    };
+  }
+  return { tag: "At work", tone: "bg-[#1F7A4D]/10 text-[#14512F] ring-[#1F7A4D]/30", detail: who.since ? `Last punch at ${londonTime(who.since)}` : null };
 }
 
 export default function BreakKioskPage() {
@@ -393,7 +433,7 @@ export default function BreakKioskPage() {
           </span>
           {clockEnabled && (station === "breaks" || station === "full") && (
             <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-black" data-testid="kiosk-timemoto-backup">
-              TimeMoto backup · clock in &amp; out here
+              TimeMoto backup on
             </span>
           )}
           {lock ? (
@@ -423,28 +463,42 @@ export default function BreakKioskPage() {
       <div className={cn("h-1.5", accent)} />
 
       <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
-        <div className="flex w-full max-w-4xl flex-col items-center rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border sm:p-12">
+        <div className={cn("flex w-full max-w-4xl flex-col items-center rounded-3xl p-6 shadow-sm ring-1 sm:p-12",
+          screen.kind === "done" ? cn(DONE_PANEL[screen.punch], "ring-2") : "bg-card ring-border")}>
         {screen.kind === "idle" && (
           <div className="flex w-full flex-col items-center gap-6 text-center">
             <div className={cn("rounded-full p-8",
               station === "break_start" ? "bg-amber-500/15" : station === "break_end" || station === "breaks" ? "bg-sky-600/15" : "bg-emerald-600/10")}>
               {station === "break_start" ? <Coffee className="h-20 w-20 text-amber-600" />
                 : station === "break_end" ? <Play className="h-20 w-20 text-sky-700" />
-                : station === "breaks" ? <Coffee className="h-20 w-20 text-sky-700" />
+                : station === "breaks" ? (clockEnabled ? <Nfc className="h-20 w-20 text-[#0B5C9F]" /> : <Coffee className="h-20 w-20 text-sky-700" />)
                 : <Nfc className="h-20 w-20 text-emerald-700" />}
             </div>
             <div>
-              <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                {station === "break_start" ? "Start your break" : station === "break_end" ? "Back from break" : station === "breaks" ? (clockEnabled ? "Clock in · Breaks · Clock out" : "Break out · Break in") : "Pass your FOB"}
+              <h1 className="font-display text-4xl font-extrabold tracking-tight text-[#162636] sm:text-5xl">
+                {station === "break_start" ? "Start your break"
+                  : station === "break_end" ? "Back from break"
+                  : station === "breaks" ? (clockEnabled ? "Pass your FOB" : "Going on break or coming back?")
+                  : "Pass your FOB"}
               </h1>
               <p className="mx-auto mt-3 max-w-lg text-lg text-muted-foreground sm:text-xl">
                 {station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
                   : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
-                  : station === "breaks" ? (clockEnabled
-                    ? "TimeMoto is not working: pass your FOB here to clock in when you arrive, for your breaks, and to clock out when you go home."
-                    : "Pass your FOB as you leave the floor and again when you are back, ready to work. The system knows which.")
-                  : "Hold your FOB on the reader to clock in, take a break or clock out."}
+                  : station === "breaks" ? (clockEnabled ? "Then tap what you are doing." : "Pass your FOB. The kiosk knows which.")
+                  : "Then tap what you are doing."}
               </p>
+              {clockEnabled && (station === "breaks" || station === "full") && (
+                <ul className="mt-6 flex flex-wrap justify-center gap-2 text-base font-semibold" aria-label="What you can do here" data-testid="kiosk-actions-legend">
+                  {(["clock_in", "break_start", "clock_out"] as const).map((k) => {
+                    const Icon = ICON[k];
+                    return (
+                      <li key={k} className={cn("flex items-center gap-2 rounded-full px-4 py-2 ring-1", DONE_PANEL[k])}>
+                        <Icon className="h-5 w-5" aria-hidden="true" /> {k === "clock_in" ? "Arriving" : k === "break_start" ? "Break" : "Going home"}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
             {online ? (
               <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
@@ -480,38 +534,50 @@ export default function BreakKioskPage() {
 
         {screen.kind === "busy" && <Loader2 className="h-20 w-20 animate-spin text-primary" aria-label="Working" />}
 
-        {screen.kind === "who" && (
-          <div className="flex w-full max-w-3xl flex-col items-center gap-8 text-center">
-            <div>
-              <h1 className="text-5xl font-extrabold tracking-tight">{screen.who.full_name}</h1>
-              <p className={cn("mt-3 text-2xl", screen.who.state === "break" ? "text-amber-600" : "text-muted-foreground")}>
-                {stateLine(screen.who, now)}
-              </p>
+        {screen.kind === "who" && (() => {
+          const st = stateTag(screen.who, now);
+          const actions = kioskPunches(screen.who.state, clockEnabled);
+          return (
+            <div className="flex w-full max-w-2xl flex-col gap-6">
+              <div className="text-center">
+                <h1 className="font-display text-5xl font-extrabold tracking-tight text-[#162636]">Hi, {screen.who.full_name.split(/\s+/)[0]}</h1>
+                <p className="mt-1 text-xl text-muted-foreground">{screen.who.full_name}</p>
+                <p className={cn("mx-auto mt-4 inline-flex rounded-full px-4 py-1.5 text-lg font-semibold ring-1", st.tone)} data-testid="kiosk-state">{st.tag}</p>
+                {st.detail && <p className="mt-2 text-lg text-muted-foreground">{st.detail}</p>}
+              </div>
+              <div className="flex flex-col gap-4">
+                {actions.map((k) => {
+                  const Icon = ICON[k];
+                  return (
+                    <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
+                      className={cn("h-auto min-h-28 justify-start gap-5 whitespace-normal rounded-2xl px-6 py-5 text-left shadow-sm [&_svg]:!size-10", TONE[k])}>
+                      <span className={cn("flex h-16 w-16 shrink-0 items-center justify-center rounded-xl", TILE[k])}><Icon aria-hidden="true" /></span>
+                      <span className="flex flex-col">
+                        <span className="font-display text-3xl font-extrabold tracking-tight">{PUNCH_LABEL[k]}</span>
+                        <span className="text-lg font-medium opacity-90">{MEANS[k]}</span>
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <Button type="button" variant="outline" size="lg" className="mx-auto h-14 px-10 text-lg" onClick={() => setScreen({ kind: "idle" })}>
+                Not me
+              </Button>
             </div>
-            <div className={cn("grid w-full gap-4", kioskPunches(screen.who.state, clockEnabled).length > 1 ? "sm:grid-cols-2" : "max-w-md")}>
-              {kioskPunches(screen.who.state, clockEnabled).map((k) => {
-                const Icon = ICON[k];
-                return (
-                  <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
-                    className={cn("h-36 rounded-2xl text-3xl font-bold shadow-sm [&_svg]:!size-10", TONE[k])}>
-                    <Icon className="mr-3 h-10 w-10" /> {PUNCH_LABEL[k]}
-                  </Button>
-                );
-              })}
-            </div>
-            <Button type="button" variant="ghost" size="lg" onClick={() => setScreen({ kind: "idle" })}>Not me — cancel</Button>
-          </div>
-        )}
+          );
+        })()}
 
         {screen.kind === "done" && (
-          <div className="flex flex-col items-center gap-5 text-center" role="status">
-            <CheckCircle2 className="h-28 w-28 text-emerald-600" />
-            <h1 className="text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
-            <p className="text-3xl">{screen.name} · {londonTime(screen.at)}</p>
+          <div className="flex w-full max-w-2xl flex-col items-center gap-4 py-4 text-center" role="status">
+            <CheckCircle2 className="h-24 w-24" aria-hidden="true" />
+            <h1 className="font-display text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
+            <p className="text-3xl font-semibold"><span className="font-figure">{londonTime(screen.at)}</span></p>
+            <p className="text-2xl">{screen.name}</p>
+            {DONE_NOTE[screen.punch] && <p className="text-xl opacity-80">{DONE_NOTE[screen.punch]}</p>}
             {(screen.punch === "break_start" || screen.punch === "break_end") && (
               <p className={cn("text-2xl font-semibold",
                 screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "over" && "text-destructive",
-                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-amber-600")}>
+                screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-[#8A5A00]")}>
                 {screen.punch === "break_start"
                   ? (screen.allowance - screen.used > 0
                       ? `You have ${minutesLabel(screen.allowance - screen.used)} of break left this shift`
@@ -520,7 +586,7 @@ export default function BreakKioskPage() {
               </p>
             )}
             {screen.punch === "break_start" && (
-              <p className="text-xl text-muted-foreground">
+              <p className="text-xl opacity-80">
                 {station === "break_start" ? "Pass your FOB on the production floor when you come back."
                   : station === "breaks" ? "Pass your FOB here again when you are back."
                   : "Pass your FOB again when you come back."}
