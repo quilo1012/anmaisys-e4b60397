@@ -126,4 +126,15 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     await pass("3870125");
     expect(screen.getByText("Hi, Abner")).toBeTruthy();
   });
+
+  it("an unknown FOB says nothing was recorded and offers to try again", async () => {
+    rpc.mockImplementation(async (fn) => ({ data: fn === "kiosk_whois" ? null : false, error: null }));
+    open();
+    await pass("3870125");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/Not recorded/);
+    expect(alert.textContent).toMatch(/3870125 is not a registered FOB or TimeMoto ID/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
