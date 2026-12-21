@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Coffee, LogIn, LogOut, Play, Nfc, Loader2, CheckCircle2, XCircle, ArrowLeft, QrCode, Keyboard, Lock, LockOpen, LogOut as SignOutIcon } from "lucide-react";
+import { Check, X, Coffee, LogIn, LogOut, Play, Nfc, WifiOff, Loader2, ArrowLeft, QrCode, Keyboard, Lock, LockOpen, LogOut as SignOutIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -94,12 +94,12 @@ const MEANS: Record<PunchKind, string> = {
   clock_out: "I'm going home",
 };
 
-/** The confirmation panel: the action's colour, washed out so the text stays readable. */
-const DONE_PANEL: Record<PunchKind, string> = {
-  clock_in: "bg-an-green/10 text-an-green-ink ring-an-green/30",
-  break_start: "bg-an-amber/20 text-an-navy ring-an-amber/60",
-  break_end: "bg-an-blue/10 text-an-blue-ink ring-an-blue/30",
-  clock_out: "bg-an-navy/[0.06] text-an-navy ring-an-navy/20",
+/** The band across the top of the confirmation card. */
+const BAND: Record<PunchKind, string> = {
+  clock_in: "bg-an-green",
+  break_start: "bg-an-amber",
+  break_end: "bg-an-blue",
+  clock_out: "bg-an-navy",
 };
 
 const DONE_TEXT: Record<PunchKind, string> = {
@@ -386,7 +386,7 @@ export default function BreakKioskPage() {
     return () => window.clearInterval(t);
   }, [screen.kind]);
 
-  const accent = station === "break_start" ? "bg-amber-500" : station === "break_end" || station === "breaks" ? "bg-sky-600" : "bg-emerald-600";
+  const accent = station === "break_start" ? "bg-an-amber" : station === "break_end" || station === "breaks" ? "bg-an-blue" : "bg-an-green";
   return (
     <div className="flex min-h-svh flex-col bg-muted/40 text-foreground"
       // On an iPad, Safari lets a page take the focus only from a touch. One touch
@@ -428,7 +428,7 @@ export default function BreakKioskPage() {
           <div className="text-sm text-white/70">{londonDate(now)}</div>
         </button>
         <div className="flex flex-col items-end gap-1">
-          <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-black" : "text-white")}>
+          <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-an-navy" : "text-white")}>
             {STATION_LABEL[station]}
           </span>
           {clockEnabled && (station === "breaks" || station === "full") && (
@@ -463,8 +463,8 @@ export default function BreakKioskPage() {
       <div className={cn("h-1.5", accent)} />
 
       <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
-        <div className={cn("flex w-full max-w-4xl flex-col items-center rounded-3xl p-6 shadow-sm ring-1 sm:p-12",
-          screen.kind === "done" ? cn(DONE_PANEL[screen.punch], "ring-2") : "bg-card ring-border")}>
+        <div className="relative flex w-full max-w-4xl flex-col items-center overflow-hidden rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border sm:p-12">
+        {screen.kind === "done" && <div className={cn("absolute inset-x-0 top-0 h-3", BAND[screen.punch])} aria-hidden="true" />}
         {screen.kind === "idle" && (() => {
           const backup = clockEnabled && (station === "breaks" || station === "full");
           const title = station === "break_start" ? "Start your break"
@@ -521,10 +521,10 @@ export default function BreakKioskPage() {
                       <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden="true" /> Reader ready
                     </p>
                   ) : (
-                    <p className="mt-2 flex items-center justify-center gap-2 rounded-full bg-red-500/20 px-4 py-1.5 text-sm font-semibold text-red-100" role="alert">
-                      <span className="inline-flex h-2.5 w-2.5 rounded-full bg-red-400" aria-hidden="true" />
-                      No connection — check the tablet's wifi. Passes will not be recorded.
-                    </p>
+                    <div className="mt-3 rounded-xl bg-red-600 px-4 py-3 text-left text-white" role="alert">
+                      <p className="flex items-center gap-2 font-semibold"><WifiOff className="h-5 w-5" aria-hidden="true" /> No connection</p>
+                      <p className="mt-1 text-sm text-white/90">Passes are not recorded until the tablet is back on the wifi. Tell your supervisor.</p>
+                    </div>
                   )}
                 </div>
                 <div className="w-full max-w-sm border-t border-white/15 pt-5">
@@ -586,13 +586,15 @@ export default function BreakKioskPage() {
 
         {screen.kind === "done" && (
           <div className="flex w-full max-w-2xl flex-col items-center gap-4 py-4 text-center" role="status">
-            <CheckCircle2 className="h-24 w-24" aria-hidden="true" />
-            <h1 className="font-display text-5xl font-extrabold tracking-tight">{DONE_TEXT[screen.punch]}</h1>
-            <p className="text-3xl font-semibold"><span className="font-figure">{londonTime(screen.at)}</span></p>
-            <p className="text-2xl">{screen.name}</p>
-            {DONE_NOTE[screen.punch] && <p className="text-xl opacity-80">{DONE_NOTE[screen.punch]}</p>}
+            <span className={cn("flex h-24 w-24 items-center justify-center rounded-full", TONE[screen.punch])}>
+              <Check className="h-14 w-14" strokeWidth={3} aria-hidden="true" />
+            </span>
+            <h1 className="font-display text-5xl font-extrabold tracking-tight text-an-navy">{DONE_TEXT[screen.punch]}</h1>
+            <p className="font-figure text-4xl font-bold text-an-navy tabular-nums">{londonTime(screen.at)}</p>
+            <p className="text-2xl text-an-navy">{screen.name}</p>
+            {DONE_NOTE[screen.punch] && <p className="text-xl text-muted-foreground">{DONE_NOTE[screen.punch]}</p>}
             {(screen.punch === "break_start" || screen.punch === "break_end") && (
-              <p className={cn("text-2xl font-semibold",
+              <p className={cn("text-2xl font-semibold text-an-navy",
                 screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "over" && "text-destructive",
                 screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "tolerance" && "text-an-amber-ink")}>
                 {screen.punch === "break_start"
@@ -603,7 +605,7 @@ export default function BreakKioskPage() {
               </p>
             )}
             {screen.punch === "break_start" && (
-              <p className="text-xl opacity-80">
+              <p className="text-xl text-muted-foreground">
                 {station === "break_start" ? "Pass your FOB on the production floor when you come back."
                   : station === "breaks" ? "Pass your FOB here again when you are back."
                   : "Pass your FOB again when you come back."}
@@ -613,10 +615,15 @@ export default function BreakKioskPage() {
         )}
 
         {screen.kind === "error" && (
-          <div className="flex flex-col items-center gap-5 text-center" role="alert">
-            <XCircle className="h-28 w-28 text-destructive" />
-            <h1 className="text-4xl font-extrabold tracking-tight">{screen.message}</h1>
-            <Button type="button" size="lg" variant="outline" onClick={() => setScreen({ kind: "idle" })}>OK</Button>
+          <div className="flex w-full max-w-2xl flex-col items-center gap-5 text-center" role="alert">
+            <span className="flex h-24 w-24 items-center justify-center rounded-full bg-destructive text-white">
+              <X className="h-14 w-14" strokeWidth={3} aria-hidden="true" />
+            </span>
+            <h1 className="font-display text-4xl font-extrabold tracking-tight text-an-navy">Not recorded</h1>
+            <p className="max-w-xl text-2xl text-an-navy">{screen.message}</p>
+            <Button type="button" size="lg" className="mt-2 h-14 bg-an-navy px-10 text-lg text-white hover:bg-an-navy-hover" onClick={() => setScreen({ kind: "idle" })}>
+              Try again
+            </Button>
           </div>
         )}
         {screen.kind === "lock" && screen.step === "station" && (

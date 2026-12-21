@@ -60,7 +60,7 @@ describe("the kiosk after the review (19/12/2026)", () => {
     open();
     expect(screen.getByText("Reader ready")).toBeTruthy();
     await act(async () => { window.dispatchEvent(new Event("offline")); });
-    expect(screen.getByText(/No connection — check the tablet's wifi/)).toBeTruthy();
+    expect(screen.getByText(/Passes are not recorded until the tablet is back on the wifi/)).toBeTruthy();
     await act(async () => { window.dispatchEvent(new Event("online")); });
     expect(screen.getByText("Reader ready")).toBeTruthy();
   });
