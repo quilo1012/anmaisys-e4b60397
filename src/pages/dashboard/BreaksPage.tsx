@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Timer, Clock, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
@@ -29,6 +29,7 @@ import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
 import { TimeMotoBackupBanner, TimeMotoBackupCard } from "@/components/breaks/TimeMotoBackupCard";
+import { ClockHoursTab } from "@/components/breaks/ClockHoursTab";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
 /**
@@ -427,6 +428,7 @@ export default function BreaksPage() {
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
               <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
+              <TabButton value="hours" icon={Clock} label="Hours" />
               <TabButton value="byemployee" icon={UserRound} label="By employee" />
               <TabButton value="compliance" icon={ShieldCheck} label="Compliance" count={openOccurrences.data ?? 0} alert={(openOccurrences.data ?? 0) > 0} />
               <TabButton value="byline" icon={CalendarRange} label="By line & date" />
@@ -495,6 +497,11 @@ export default function BreaksPage() {
                   )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="hours">
+            <ClockHoursTab people={employees.data ?? []} canManage={canManage} clockOn={!!settings.data?.clock_punches_enabled}
+              now={now} onCorrect={(id, preset) => setHistoryOf({ id, preset })} />
           </TabsContent>
 
           <TabsContent value="byemployee">
