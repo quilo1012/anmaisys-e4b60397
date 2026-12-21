@@ -8,7 +8,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { useLocation, useNavigate } from "react-router-dom";
-import { dashboardPathFor, type Role } from "@/lib/permissions";
+import { can, dashboardPathFor, type Role } from "@/lib/permissions";
+import { useMyOvertimeWaiting } from "@/hooks/useMyOvertimeWaiting";
+import { appBadgeCount } from "@/lib/appBadge";
 import { plainText } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
 import { PushNotificationSetup } from "@/components/PushNotificationSetup";
@@ -288,10 +290,21 @@ export function NotificationPanel() {
     notifications.filter((n) => !n.read && (n.priority === "critical" || n.priority === "high")).length
     + storedUnread.filter((n) => n.priority === "critical" || n.priority === "high").length;
 
-  // The Home Screen icon carries the same number as the bell (iOS 16.4+ installed app,
-  // Chrome/Edge installed). Only the stored rows count: the live ones vanish on reload, and a
-  // badge that outlives what it counted is a badge nobody believes.
-  const badgeCount = stored.loaded ? storedUnread.length : null;
+  // The Home Screen icon (iOS 16.4+ installed app, Chrome/Edge installed) carries the
+  // bell's stored unread rows plus the overtime asks still waiting for this person's
+  // answer (`appBadgeCount`). Only stored rows count: the live ones vanish on reload, and a
+  // badge that outlives what it counted is a badge nobody believes. An unanswered ask is
+  // not like that: it is still there until it is answered or closed.
+  const [badgeNow, setBadgeNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setBadgeNow(new Date()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const answersOvertime = can(role as Role | null, "overtime.respond");
+  const waiting = useMyOvertimeWaiting(badgeNow, answersOvertime);
+  const badgeCount = stored.loaded && (!answersOvertime || waiting.loaded || !waiting.isPending)
+    ? appBadgeCount(storedUnread, waiting.ids)
+    : null;
   useEffect(() => {
     if (badgeCount === null) return;
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };

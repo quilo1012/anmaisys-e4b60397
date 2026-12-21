@@ -25,6 +25,8 @@ let feed: {
   invites: Map<string, InviteState>;
 };
 vi.mock("@/hooks/useMyNotifications", () => ({ useMyNotifications: () => ({ ...feed, markRead, respondToInvite }) }));
+// The app icon also counts unanswered overtime (`appBadgeCount`); none waits here.
+vi.mock("@/hooks/useMyOvertimeWaiting", () => ({ useMyOvertimeWaiting: () => ({ ids: [], isPending: false, loaded: true }) }));
 
 import { NotificationPanel } from "./NotificationPanel";
 

@@ -44,5 +44,46 @@
     "business",
     "productivity"
   ],
-  "orientation": "any"
+  "orientation": "any",
+  "shortcuts": [
+    {
+      "name": "My Overtime",
+      "short_name": "Overtime",
+      "description": "Overtime on offer and your answers",
+      "url": "/dashboard/my-overtime",
+      "icons": [
+        {
+          "src": "/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "My Badge",
+      "short_name": "Badge",
+      "description": "Your code for the kiosk",
+      "url": "/dashboard/my-break-badge",
+      "icons": [
+        {
+          "src": "/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "My Attendance",
+      "short_name": "Attendance",
+      "description": "Shifts, hours and holiday",
+      "url": "/dashboard/my-attendance",
+      "icons": [
+        {
+          "src": "/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
