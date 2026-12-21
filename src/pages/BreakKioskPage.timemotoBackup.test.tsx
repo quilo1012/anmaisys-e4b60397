@@ -49,7 +49,7 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     answer({ state: "off" });
     open();
     await act(async () => {});
-    expect(screen.getByText("Break out · Break in")).toBeTruthy();
+    expect(screen.getByText("Going on break or coming back?")).toBeTruthy();
     expect(screen.queryByTestId("kiosk-timemoto-backup")).toBeNull();
     await pass("3870125");
     expect(kinds()).toEqual(["break_start"]);
@@ -62,7 +62,7 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     open();
     await act(async () => {});
     expect(screen.getByTestId("kiosk-timemoto-backup")).toBeTruthy();
-    expect(screen.getByText("Clock in · Breaks · Clock out")).toBeTruthy();
+    expect(screen.getByText("Pass your FOB")).toBeTruthy();
     await pass("3870125");
     expect(kinds()).toEqual([]);
     expect(screen.getByRole("button", { name: /Start break/ })).toBeTruthy();
@@ -100,5 +100,22 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     await pass("3870125");
     expect(settings.reads).toBeGreaterThan(before);
     expect(kinds()).toEqual(["break_start"]);
+  });
+
+  it("the choice screen greets the person, says where they stand, and says what each action means", async () => {
+    settings.clock = true;
+    answer({ state: "in", since: new Date(Date.now() - 3600_000).toISOString() });
+    open();
+    await act(async () => {});
+    expect(screen.getByTestId("kiosk-actions-legend").textContent).toMatch(/Arriving.*Break.*Going home/);
+    await pass("3870125");
+    expect(screen.getByText("Hi, Abner")).toBeTruthy();
+    expect(screen.getByTestId("kiosk-state").textContent).toBe("At work");
+    expect(screen.getByRole("button", { name: /Start break\s*I'm going on break/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Clock out\s*I'm going home/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not me" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Clock out/ }));
+    await act(async () => {});
+    expect(screen.getByRole("status").textContent).toMatch(/Clocked out.*Abner Alex Silva.*See you next time\./);
   });
 });
