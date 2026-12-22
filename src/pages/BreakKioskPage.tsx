@@ -127,6 +127,7 @@ const DONE_TEXT: Record<PunchKind, string> = {
 const DONE_NOTE: Partial<Record<PunchKind, string>> = {
   // "Shift", not "day": the night crew reads it too.
   clock_in: "Welcome to Applied Nutrition. Have a great shift!",
+  break_end: "Welcome back!",
   clock_out: "See you next time.",
 };
 

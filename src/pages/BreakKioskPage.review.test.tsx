@@ -132,6 +132,7 @@ describe("Breaks · Production: one tablet starts and ends (19/12/2026)", () => 
     open();
     await pass("3870125");
     expect(kinds()).toEqual(["break_end"]);
+    expect(screen.getByRole("status").textContent).toMatch(/Break ended.*Gustavo Braz.*Welcome back!.*Break used/);
   });
 
   it("a pass a minute after the start does not end the break", async () => {
