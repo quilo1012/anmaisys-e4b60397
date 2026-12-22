@@ -104,6 +104,12 @@ describe("Breaks · Production: one tablet starts and ends (19/12/2026)", () => 
   const open = () => render(<MemoryRouter initialEntries={["/kiosk/breaks?station=breaks"]}><BreakKioskPage /></MemoryRouter>);
   const kinds = () => rpc.mock.calls.filter((c) => c[0] === "kiosk_punch").map((c) => (c[1] as { p_kind: string }).p_kind);
 
+  it("the header does not name the station", () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    open();
+    expect(screen.queryByText("Breaks · Production")).toBeNull();
+  });
+
   it("someone working: the pass starts the break", async () => {
     rpc.mockImplementation(async (fn) => {
       if (fn === "kiosk_whois") return { data: { ...who, state: "in" }, error: null };
