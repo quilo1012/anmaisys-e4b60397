@@ -17,6 +17,10 @@ export function kioskErrorText(raw: string | null | undefined): string {
   if (/jwt|token|not authenticated|cannot use the break kiosk/i.test(m)) {
     return "This tablet is not signed in to the kiosk. Ask your supervisor.";
   }
+  // The server's rule (BLOCO 184), read by somebody who may well be standing at that kiosk.
+  if (/^end your break at the production kiosk/i.test(m)) {
+    return "This tablet's login cannot end a break. Use another kiosk, or ask your supervisor to check this tablet's login.";
+  }
   return m;
 }
 

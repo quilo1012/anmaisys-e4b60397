@@ -131,6 +131,13 @@ const DONE_NOTE: Partial<Record<PunchKind, string>> = {
   clock_out: "See you next time.",
 };
 
+/**
+ * An office login can open this page, but the server ends a break only for a kiosk login
+ * (BLOCO 184). It did take the start, so the break stayed open with no way to end it
+ * here (22/12/2026). Any other login therefore records nothing on this page.
+ */
+const WRONG_LOGIN = "This device is not signed in as a kiosk";
+
 const LONDON_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
 const londonDate = (d: Date) => LONDON_DATE.format(d);
 
@@ -331,6 +338,7 @@ export default function BreakKioskPage() {
   }, [station, fail]);
 
   const lookUp = useCallback(async (raw: string) => {
+    if (!tabletLogin) { fail(`${WRONG_LOGIN}. Ask your supervisor.`); return; }
     const fob = codeFromScan(raw);
     if (isRepeatPass(passKey(fob), lastDone.current, Date.now())) return;
     setScreen({ kind: "busy", fob });
@@ -370,7 +378,7 @@ export default function BreakKioskPage() {
       return;
     }
     setScreen({ kind: "who", fob, who });
-  }, [station, punch, fail, readClockEnabled]);
+  }, [tabletLogin, station, punch, fail, readClockEnabled]);
 
   // The reader is a keyboard (`fobReader`): digits fast, then Enter, Tab or
   // nothing at all — the same FOB, tablet and reader work on the evacuation system, so
@@ -543,7 +551,12 @@ export default function BreakKioskPage() {
                 </span>
               </span>
               <div className="flex flex-col gap-5 lg:col-span-2">
-                {online ? (
+                {!tabletLogin ? (
+                  <div className="max-w-3xl rounded-xl bg-white px-5 py-4 text-an-navy" role="alert" data-testid="kiosk-wrong-login">
+                    <p className="text-xl font-bold">{WRONG_LOGIN}</p>
+                    <p className="mt-1 text-lg">Nothing is recorded here. A supervisor needs to sign out and sign in with the kiosk login.</p>
+                  </div>
+                ) : online ? (
                   <p className="flex items-center gap-2 text-base font-medium text-an-online">
                     <span className="h-2.5 w-2.5 rounded-full bg-an-online" aria-hidden="true" /> Online
                   </p>
@@ -553,7 +566,7 @@ export default function BreakKioskPage() {
                     <p className="mt-1 text-lg">Passes are not recorded until the tablet is connected again. Tell your supervisor.</p>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-3">
+                {tabletLogin && <div className="flex flex-wrap items-center gap-3">
                   <p className="w-full text-lg text-white/80 sm:mr-2 sm:w-auto">No FOB with you?</p>
                   <Button type="button" variant="outline" className={GHOST} onClick={() => setScreen({ kind: "keypad" })}>
                     <Keyboard className="mr-2" aria-hidden="true" /> Type code
@@ -561,7 +574,7 @@ export default function BreakKioskPage() {
                   <Button type="button" variant="outline" className={GHOST} onClick={() => setScreen({ kind: "camera" })}>
                     <QrCode className="mr-2" aria-hidden="true" /> Scan QR
                   </Button>
-                </div>
+                </div>}
               </div>
             </div>
           );
