@@ -40,9 +40,10 @@ describe("BLOCO 200 in the package", () => {
     expect(paste).toContain(block.trimEnd());
     expect(code(paste.replace(block.trimEnd(), ""))).toBe("notify pgrst, 'reload schema';");
   });
-  it("comes after BLOCO 199 and ends the package", () => {
+  // Ended the package until BLOCO 201 (the kiosk on the tablet list) came after it.
+  it("comes after BLOCO 199 and before BLOCO 201", () => {
     expect(all.indexOf("\n-- BLOCO 200\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 199\n"));
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+    expect(all.indexOf("\n-- BLOCO 201\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 200\n"));
   });
   it("VERIFY-200 only reads", () => {
     expect(code(verify)).not.toMatch(/\b(insert|update|delete|create|alter|drop|grant|revoke)\b/i);

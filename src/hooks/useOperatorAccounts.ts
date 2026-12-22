@@ -29,6 +29,12 @@ export interface PublicTabletAccount {
    */
   line_names: string[];
   favicon_url?: string | null;
+  /**
+   * "kiosk" for the FOB kiosk login (BLOCO 201): listed with the line tablets so it is
+   * picked the same way, but it writes to no line. Absent before BLOCO 201 is pasted,
+   * which reads as a line.
+   */
+  kind?: "line" | "kiosk";
 }
 
 export function usePublicTabletAccounts() {

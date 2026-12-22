@@ -160,6 +160,40 @@ Deno.serve(async (req) => {
 
     // Resolve email server-side using service role (never exposed to client)
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
+
+    // The FOB kiosk on the same list (BLOCO 201, 22/12/2026). Its id is opaque and is
+    // not an operator_line_accounts row: kiosk_signin_user() resolves it, only for a live
+    // user holding the kiosk role. A kiosk is signed in with the password typed and
+    // nothing else: no user is ever created and no role is ever granted for one, so
+    // ensureOperatorIdentity (which grants "operator") is never reached.
+    const { data: kioskUserId, error: kioskErr } = await admin.rpc("kiosk_signin_user", { p_id: account_id });
+    if (!kioskErr && typeof kioskUserId === "string" && kioskUserId) {
+      const { data: kioskUser } = await admin.auth.admin.getUserById(kioskUserId);
+      const kioskEmail = kioskUser?.user?.email;
+      const { data: kioskIn, error: kioskSignErr } = kioskEmail
+        ? await signInTablet(SUPABASE_URL, ANON_KEY, kioskEmail, password)
+        : { data: null, error: new Error("no email") };
+      if (kioskSignErr || !kioskIn?.session) {
+        recordFailure(account_id);
+        return new Response(
+          JSON.stringify({ error: "Invalid credentials" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      clearAttempts(account_id);
+      return new Response(
+        JSON.stringify({
+          access_token: kioskIn.session.access_token,
+          refresh_token: kioskIn.session.refresh_token,
+          expires_at: kioskIn.session.expires_at,
+          expires_in: kioskIn.session.expires_in,
+          token_type: kioskIn.session.token_type,
+          user_id: kioskIn.user?.id ?? null,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const { data: acc, error: accErr } = await admin
       .from("operator_line_accounts")
       .select("id, user_id, email, label, line_ids")

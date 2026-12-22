@@ -15,6 +15,7 @@ import {
   IdCard,
   ShieldAlert,
   Tablet,
+  Nfc,
 } from "lucide-react";
 import { logAuditEvent } from "@/hooks/useAuditLogs";
 import { useAuth } from "@/contexts/AuthContext";
@@ -610,9 +611,12 @@ export default function Login() {
                   // A linha a que o posto escreve, dita antes de alguém entrar nele.
                   // O rótulo é texto livre: "Capsules Line" aponta para a Tablet Line,
                   // e sem isto não havia como sabê-lo de pé ao lado do tablet.
-                  const lineText = acc.line_names?.length
-                    ? acc.line_names.join(" · ")
-                    : "No line assigned";
+                  const isKiosk = acc.kind === "kiosk";
+                  const lineText = isKiosk
+                    ? "Clock in and breaks kiosk"
+                    : acc.line_names?.length
+                      ? acc.line_names.join(" · ")
+                      : "No line assigned";
                   return (
                     <li key={acc.id} id={`tablet-option-${acc.id}`} role="option" aria-selected={active}>
                       <button
@@ -623,14 +627,16 @@ export default function Login() {
                           active || onKey ? "bg-auth-brand/[0.06]" : "hover:bg-auth-ink/[0.04]"
                         }`}
                       >
-                        <Tablet className="h-4 w-4 shrink-0 text-auth-ink-muted" />
+                        {isKiosk
+                          ? <Nfc className="h-4 w-4 shrink-0 text-auth-ink-muted" />
+                          : <Tablet className="h-4 w-4 shrink-0 text-auth-ink-muted" />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-auth-ink">
                             {acc.label}
                           </span>
                           <span
                             className={`block truncate text-[13px] ${
-                              acc.line_names?.length ? "text-auth-ink-muted" : "text-auth-warning"
+                              isKiosk || acc.line_names?.length ? "text-auth-ink-muted" : "text-auth-warning"
                             }`}
                           >
                             {lineText}
@@ -650,13 +656,15 @@ export default function Login() {
           <p id="identifier-status" className="flex min-h-[1.25rem] flex-wrap items-center gap-1.5 text-[13px] leading-snug">
             {matchedTablet ? (
               <span className="flex items-center gap-1.5 font-medium text-auth-brand">
-                <Tablet className="h-3.5 w-3.5" />
+                {matchedTablet.kind === "kiosk" ? <Nfc className="h-3.5 w-3.5" /> : <Tablet className="h-3.5 w-3.5" />}
                 {/* Diz a LINHA, não só que é um tablet. É a última oportunidade de
                     alguém reparar que está prestes a escrever produção no sítio
                     errado — e a única, porque depois de entrar o ecrã já assume. */}
-                {matchedTablet.line_names?.length
-                  ? `Operator access for ${matchedTablet.line_names.join(", ")}`
-                  : "Shared tablet with no line assigned"}
+                {matchedTablet.kind === "kiosk"
+                  ? "Kiosk access for clock in and breaks"
+                  : matchedTablet.line_names?.length
+                    ? `Operator access for ${matchedTablet.line_names.join(", ")}`
+                    : "Shared tablet with no line assigned"}
               </span>
             ) : isEmail ? (
               <span className="flex items-center gap-1.5 text-auth-ink-muted">
