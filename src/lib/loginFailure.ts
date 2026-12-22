@@ -23,7 +23,7 @@
  * para a regra poder ser afirmada num teste em vez de vivida num `catch`.
  */
 
-export type LoginFailureKind = "credentials" | "network" | "not_activated" | "unknown";
+export type LoginFailureKind = "credentials" | "network" | "not_activated" | "disabled" | "unknown";
 
 export interface LoginFailure {
   kind: LoginFailureKind;
@@ -45,9 +45,16 @@ export const NOT_ACTIVATED_MESSAGE =
   + "to activate it in Users.";
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
+  // Supabase's AuthApiError carries the reason in `code` too ("user_banned"), and a
+  // plain object can arrive from a wrapped call, so read both when they are there.
+  const code = typeof error === "object" && error !== null && typeof (error as { code?: unknown }).code === "string"
+    ? ` ${(error as { code: string }).code}` : "";
+  if (error instanceof Error) return error.message + code;
   if (typeof error === "string") return error;
-  return "";
+  if (typeof error === "object" && error !== null && typeof (error as { message?: unknown }).message === "string") {
+    return (error as { message: string }).message + code;
+  }
+  return code;
 }
 
 /**
@@ -62,6 +69,11 @@ function messageOf(error: unknown): string {
 export function classifyLoginFailure(error: unknown): LoginFailure {
   const m = messageOf(error).toLowerCase();
 
+  // A login switched off on the server (employee left, or deactivated in Users,
+  // BLOCO 200). Trying again cannot help, so it never counts towards the lock.
+  if (m.includes("user is banned") || m.includes("user_banned")) {
+    return { kind: "disabled", countsAgainstLockout: false };
+  }
   if (m.includes("email not confirmed") || m.includes("email_not_confirmed")) {
     return { kind: "not_activated", countsAgainstLockout: false };
   }

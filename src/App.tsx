@@ -21,6 +21,8 @@ import SignUp from "./pages/SignUp";
 import Privacy from "./pages/Privacy";
 import OAuthConsent from "./pages/OAuthConsent";
 import ResetPassword from "./pages/ResetPassword";
+import AccountDisabled from "./pages/AccountDisabled";
+import { announceAccountDisabled, ACCOUNT_DISABLED_PATH } from "@/lib/accountDisabled";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppBanners } from "@/components/AppBanners";
 import { PresenceHeartbeat } from "@/components/chat/PresenceHeartbeat";
@@ -218,12 +220,15 @@ const queryClient = new QueryClient({
   // below extends to a mutation with its own onError.
   queryCache: new QueryCache({
     onError: (error, query) => {
+      // A revoked login (BLOCO 200) is not a backend fault: AuthContext signs it out.
+      if (announceAccountDisabled(error)) return;
       noteBackendError(error);
       reportQueryError(error, undefined, query.meta as QueryErrorMeta | undefined);
     },
   }),
   mutationCache: new MutationCache({
     onError: (error, _vars, _ctx, mutation) => {
+      if (announceAccountDisabled(error)) return;
       noteBackendError(error);
       // A mutation with its own onError is already telling the user in its own words.
       if (mutation.options.onError) return;
@@ -380,6 +385,7 @@ const App = () => (
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path={ACCOUNT_DISABLED_PATH} element={<AccountDisabled />} />
                 <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                 <Route
                   path="/dashboard/operator"
