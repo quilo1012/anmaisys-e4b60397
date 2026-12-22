@@ -24,6 +24,7 @@ vi.mock("@/components/DashboardLayout", async (orig) => ({
   DashboardLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/workforce/MyBreaksCard", () => ({ MyBreaksCard: () => <div data-testid="breaks" /> }));
+vi.mock("@/components/employee/MyLeaveRequestsCard", () => ({ MyLeaveRequestsCard: () => <div data-testid="my-leave" /> }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" }, profile: { name: "Ana Silva" } }) }));
 vi.mock("@/hooks/useMyAttendance", () => ({ useMyAttendance: env.attendance }));
 vi.mock("@/hooks/useOvertimeRequests", () => ({
@@ -87,6 +88,12 @@ describe("Employee home", () => {
       expect(links).toContain(to);
     }
     expect(links).not.toContain("/dashboard/my-breaks");
+  });
+
+  // Built, kept, and hidden from the employee login until the owner turns it on (22/12/2026).
+  it("does not show the ask-for-leave card while askForLeave is off", () => {
+    renderPage();
+    expect(screen.queryByTestId("my-leave")).not.toBeInTheDocument();
   });
 
   it("shows the holiday left against the pattern's allowance", () => {

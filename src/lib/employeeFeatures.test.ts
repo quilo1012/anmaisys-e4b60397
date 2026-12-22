@@ -39,3 +39,15 @@ describe("My Breaks on the employee login", () => {
     expect(app).toContain('<EmployeeFeatureGate feature="myBreaks"><MyBreaksPage /></EmployeeFeatureGate>');
   });
 });
+
+/** Ask for leave is built but hidden on the employee login (owner, 22/12/2026). */
+describe("Ask for leave on the employee login", () => {
+  it("is switched off", () => {
+    expect(EMPLOYEE_FEATURES.askForLeave).toBe(false);
+  });
+  it("keeps the card on the home screen behind the switch, so true brings it back", () => {
+    const home = readFileSync(resolve(__dirname, "../pages/dashboard/EmployeeHomePage.tsx"), "utf8");
+    expect(home).toContain('{linked && employeeFeatureOn("askForLeave") && <MyLeaveSection />}');
+    expect(home.match(/<MyLeaveSection \/>/g)).toHaveLength(1);
+  });
+});
