@@ -736,7 +736,10 @@ export default function LeavePage() {
             key={editing.id}
             entitlement={editing}
             onClose={() => setEditEntId(null)}
-            onSaved={() => qc.invalidateQueries({ queryKey: ["leave-patterns"] })}
+            onSaved={() => Promise.all([
+              qc.invalidateQueries({ queryKey: ["leave-patterns"] }),
+              qc.invalidateQueries({ queryKey: ["shift_patterns"] }),
+            ])}
           />
         )}
 

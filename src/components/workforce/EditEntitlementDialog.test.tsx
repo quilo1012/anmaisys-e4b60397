@@ -34,7 +34,7 @@ describe("EditEntitlementDialog", () => {
     fireEvent.change(input, { target: { value: "17" } });
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(h.update).toHaveBeenCalledWith({ annual_leave_days: 17, leave_includes_bank_holidays: true });
+    expect(h.update).toHaveBeenCalledWith({ name: row.name, annual_leave_days: 17, leave_includes_bank_holidays: true });
     expect(h.eq).toHaveBeenCalledWith("id", "p1");
     expect(onSaved).toHaveBeenCalled();
   });
@@ -45,6 +45,31 @@ describe("EditEntitlementDialog", () => {
     fireEvent.change(input, { target: { value: "" } });
     save();
     await waitFor(() => expect(h.update).toHaveBeenCalledWith(expect.objectContaining({ annual_leave_days: null })));
+  });
+
+  it("renames the pattern on the same row", async () => {
+    const { onClose } = open();
+    fireEvent.change(screen.getByLabelText("Pattern name"), { target: { value: "  Sat–Mon days " } });
+    save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.update).toHaveBeenCalledWith(expect.objectContaining({ name: "Sat–Mon days" }));
+    expect(h.eq).toHaveBeenCalledWith("id", "p1");
+  });
+
+  it("does not send an empty name", () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Pattern name"), { target: { value: "  " } });
+    save();
+    expect(h.update).not.toHaveBeenCalled();
+    expect(h.error).toHaveBeenCalled();
+  });
+
+  it("says so when another pattern already has the name", async () => {
+    h.select.mockResolvedValue({ data: null, error: { code: "23505", message: "duplicate key" } });
+    const { onClose } = open();
+    save();
+    await waitFor(() => expect(h.error).toHaveBeenCalledWith(expect.stringContaining("already a pattern called")));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("does not send a negative total", () => {

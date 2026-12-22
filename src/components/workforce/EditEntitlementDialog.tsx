@@ -17,9 +17,9 @@ export interface EditableEntitlement {
 }
 
 /**
- * Corrects the leave a shift pattern carries, on the row that already exists.
+ * Corrects a shift pattern's name and the leave it carries, on the row that already exists.
  *
- * Only the leave figures. The pattern's days and hours also decide the rota, overtime
+ * People are tied to the pattern by id, so a new name moves nobody. The pattern's days and hours also decide the rota, overtime
  * clashes and pay, so they are not changed from a holiday screen.
  *
  * Mount it with a `key` per pattern: the fields start from the row it is given.
@@ -29,11 +29,14 @@ export function EditEntitlementDialog({ entitlement, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => Promise<unknown> | void;
 }) {
+  const [name, setName] = useState(entitlement.name);
   const [annual, setAnnual] = useState(entitlement.total == null ? "" : String(entitlement.total));
   const [bankHols, setBankHols] = useState<boolean | null>(entitlement.bankHols);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    const newName = name.trim();
+    if (!newName) { toast.error("Give the pattern a name"); return; }
     // Blank stays "to confirm". A zero would claim they have no leave at all.
     const total = annual.trim() === "" ? null : Number(annual);
     if (total != null && (!Number.isFinite(total) || total < 0 || total > 366)) {
@@ -44,13 +47,14 @@ export function EditEntitlementDialog({ entitlement, onClose, onSaved }: {
     try {
       const { data, error } = await (supabase as any)
         .from("shift_patterns")
-        .update({ annual_leave_days: total, leave_includes_bank_holidays: bankHols })
+        .update({ name: newName, annual_leave_days: total, leave_includes_bank_holidays: bankHols })
         .eq("id", entitlement.id)
         .select("id");
+      if (error?.code === "23505") throw new Error(`There is already a pattern called "${newName}"`);
       if (error) throw error;
       // A write the database's policy refuses comes back as no rows, not as an error.
       if (!data?.length) throw new Error("Nothing was saved — your login cannot change entitlements");
-      toast.success(`Entitlement "${entitlement.name}" updated`);
+      toast.success(`Entitlement "${newName}" updated`);
       await onSaved();
       onClose();
     } catch (e: any) {
@@ -70,6 +74,11 @@ export function EditEntitlementDialog({ entitlement, onClose, onSaved }: {
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-ent-name">Pattern name</Label>
+            <Input id="edit-ent-name" value={name} onChange={(e) => setName(e.target.value)}
+              autoComplete="off" disabled={busy} />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="edit-ent-annual">Annual leave total per person (working days)</Label>
             <Input id="edit-ent-annual" type="number" min={0} max={366} step="0.5" value={annual}
