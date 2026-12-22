@@ -53,3 +53,21 @@ describe("the kiosk takes the FOB reader however it ends a number", () => {
     expect(whois()).toEqual(["3870125"]);
   });
 });
+
+// 22/12/2026: on a phone, touching the page to scroll focused the hidden box, and iOS
+// Safari jumped back to the top with the keyboard bar up. Only a tap readies it now.
+describe("the hidden FOB box is readied by a tap, not by the start of a scroll", () => {
+  beforeEach(() => { vi.useFakeTimers(); rpc.mockClear(); localStorage.clear(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("a pointer going down (a scroll starting) leaves the focus where it is; a tap moves it", () => {
+    const { getByTestId, getByText } = render(<MemoryRouter><BreakKioskPage /></MemoryRouter>);
+    const box = getByTestId("fob-catcher") as HTMLInputElement;
+    const footer = getByText(/Something wrong with a punch/);
+    box.blur();
+    fireEvent.pointerDown(footer);
+    expect(document.activeElement).not.toBe(box);
+    fireEvent.click(footer);
+    expect(document.activeElement).toBe(box);
+  });
+});
