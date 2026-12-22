@@ -1,7 +1,9 @@
 import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { useAppUpdater } from "@/hooks/useAppUpdater";
 import { useOfflineDetection } from "@/hooks/useOfflineQueue";
+import { setServerUp } from "@/lib/serverUp";
 
 /**
  * The two things the whole app has to be able to say, wherever you are in it:
@@ -20,12 +22,19 @@ import { useOfflineDetection } from "@/hooks/useOfflineQueue";
  * own height: `data-app-banner` on <html> carries how many bars are showing and
  * `--app-banner-h` in index.css turns that into space. The shell subtracts it from
  * its own height; every other screen is pushed down by the padding on #root.
+ *
+ * The break kiosk is the exception: it says both itself (`useServerUp`,
+ * `useKioskAutoUpdate`), because the people in front of it are holding a FOB, not
+ * looking after the app. It gets no bars, only the server's state.
  */
 export function AppBanners() {
   const { updateReady, reloadNow } = useAppUpdater();
   const { isOnline } = useOfflineDetection();
 
-  const count = (updateReady ? 1 : 0) + (isOnline ? 0 : 1);
+  const onKiosk = useLocation().pathname === "/kiosk/breaks";
+  useEffect(() => { setServerUp(isOnline); }, [isOnline]);
+
+  const count = onKiosk ? 0 : (updateReady ? 1 : 0) + (isOnline ? 0 : 1);
 
   useEffect(() => {
     const root = document.documentElement;
