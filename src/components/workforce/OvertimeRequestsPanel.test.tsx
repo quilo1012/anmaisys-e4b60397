@@ -367,6 +367,33 @@ describe("New overtime ask — one screen", () => {
     expect(night).toHaveTextContent("18:00–02:00");
   });
 
+  // Publishing tells the whole factory, so only the Publish button does it (22/12/2026).
+  it("never publishes from Ctrl+Enter: it only moves Details on to Confirm", async () => {
+    const dialog = await openDialog();
+    fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+    await screen.findByRole("button", { name: "Publish 1 ask" });
+    const confirm = screen.getByRole("dialog");
+    fireEvent.keyDown(confirm, { key: "Enter", ctrlKey: true, repeat: true });
+    fireEvent.keyDown(confirm, { key: "Enter", ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(createAsync).not.toHaveBeenCalled();
+  });
+
+  it("does not turn the focused Review button into Publish under a held Enter", async () => {
+    await openDialog();
+    const review = screen.getByRole("button", { name: "Review the ask" });
+    fireEvent.click(review);
+    const publish = await screen.findByRole("button", { name: "Publish 1 ask" });
+    expect(publish).not.toBe(review);
+    expect(publish).not.toHaveFocus();
+  });
+
+  it("says the shift has begun when that is why a day is skipped", async () => {
+    await openDialog();
+    fireEvent.click(day("2026-12-22")); fireEvent.click(day("2026-12-23")); // today 09:00, day shift began 06:00
+    expect(await screen.findByTestId("ot-hours-ceiling")).toHaveTextContent(/already begun/);
+  });
+
   it("asks before throwing away what was typed", async () => {
     await openDialog();
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3" } });

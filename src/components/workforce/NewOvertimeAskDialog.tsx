@@ -79,6 +79,9 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
   const [publishing, setPublishing] = useState(false);
   /** Um duplo clique em "Publish" não pode correr o ciclo duas vezes antes de o botão desligar. */
   const publishingRef = useRef(false);
+  /** Review is reading the dates; a second press must not start another read. */
+  const [reviewing, setReviewing] = useState(false);
+  const reviewingRef = useRef(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [seenDefault, setSeenDefault] = useState<string | null>(null);
   const [initial, setInitial] = useState("");
@@ -163,6 +166,9 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     existing: checked ? existing!.rows : [], now: new Date(), duplicateOf,
   });
   const toPublish = plan.filter((r) => r.action === "publish");
+  const nothingNew = plan.every((r) => r.reason === "started") ? "This shift has already begun. Pick another day, or switch shift."
+    : plan.some((r) => r.reason === "started") ? "Every picked day already has this shift, or it has already begun. Pick another day, or switch shift."
+    : "Every picked day already has this shift. Pick another day, or switch shift.";
   const planByDate = new Map(plan.map((r) => [r.date, r]));
   const holidays = toPublish.filter((r) => r.holiday);
   const hoursCeiling = plannedHoursCeiling(toPublish.length, parsedHeadcount.value, startsAt, endsAt);
@@ -212,10 +218,12 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
 
   /** Always confirm first: the wrong date or shift is the mistake this form exists to stop. */
   const toConfirm = async () => {
+    if (reviewingRef.current) return;
     setTouched({ headcount: true, dates: true });
     if (datesError) return;
     if (parsedHeadcount.error) { document.getElementById("ot-n")?.focus(); return; }
     if (startsAt === endsAt) { toast.error("Start and end cannot be the same time."); return; }
+    reviewingRef.current = true; setReviewing(true);
     try {
       // Fresh: an ask somebody else published a minute ago is skipped, not doubled.
       const rows = await asksOnDates(sortedDates);
@@ -223,6 +231,8 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
       setStep("confirm");
     } catch (e) {
       toast.error((e as Error).message || "Could not check the dates");
+    } finally {
+      reviewingRef.current = false; setReviewing(false);
     }
   };
 
@@ -234,7 +244,8 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
    * failure part-way says which dates went out and which did not.
    */
   const publishAll = async () => {
-    if (step !== "confirm" || publishingRef.current || toPublish.length === 0) return;
+    // `checked`: never write on a plan whose dates have not been read (e.g. what is left after a failure).
+    if (!open || step !== "confirm" || !checked || confirmClose || publishingRef.current || toPublish.length === 0) return;
     publishingRef.current = true;
     setPublishing(true);
     const done: string[] = []; const failed: string[] = [];
@@ -261,8 +272,6 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     else setDates(failed); // what is left to send, still on the confirm step
   };
 
-  const primary = () => { if (step === "details") void toConfirm(); else void publishAll(); };
-
   const requestClose = (next: boolean) => {
     if (next) { onOpenChange(true); return; }
     if (publishing) return;                      // never close while asks are going out
@@ -272,7 +281,12 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); primary(); }
+    // The shortcut only reaches Confirm. Publishing tells the whole factory, so it takes the
+    // Publish button: a held or repeated Ctrl+Enter used to go straight through both steps.
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      if (!e.repeat && open && step === "details" && !confirmClose) void toConfirm();
+    }
   };
 
   const reviewLabel = sortedDates.length > 1 ? `Review ${sortedDates.length} days` : "Review the ask";
@@ -470,7 +484,7 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                         className={cn("h-full rounded-none border-0 text-center tabular-nums shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
                           headcountError && "bg-destructive/5 text-destructive")} />
                       <button type="button" aria-label="One more" className="grid w-10 shrink-0 place-items-center border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
-                        disabled={(parsedHeadcount.value ?? 0) >= MAX_OVERTIME_HEADCOUNT}
+                        disabled={!!parsedHeadcount.error || (parsedHeadcount.value ?? 0) >= MAX_OVERTIME_HEADCOUNT}
                         onClick={() => { const v = parsedHeadcount.value ?? 0; setHeadcount(String(Math.min(MAX_OVERTIME_HEADCOUNT, v + 1))); setTouched((t) => ({ ...t, headcount: true })); }}>
                         <Plus className="h-4 w-4" />
                       </button>
@@ -580,7 +594,7 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                   <div>
                     <h3 className="text-base font-semibold tracking-tight">{plan.length === 0 ? "Nothing picked yet" : "Nothing new to publish"}</h3>
                     <p className="mt-0.5 text-sm text-muted-foreground" data-testid="ot-hours-ceiling">
-                      {plan.length === 0 ? "Pick one or more days on the calendar." : "Every picked day already has this shift. Pick another day, or switch shift."}
+                      {plan.length === 0 ? "Pick one or more days on the calendar." : nothingNew}
                     </p>
                   </div>
                 </div>
@@ -671,11 +685,20 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                 {step === "confirm"
                   ? <Button type="button" variant="outline" className="h-10 px-4" onClick={() => setStep("details")} disabled={publishing}>Back</Button>
                   : <Button type="button" variant="ghost" className="h-10 px-4 text-muted-foreground" onClick={() => requestClose(false)}>Cancel</Button>}
-                <Button type="button" onClick={primary} className="h-10 min-w-[10rem] px-5 font-semibold shadow-sm"
-                  disabled={publishing || createRequest.isPending || (step === "details" ? !!headcountError || (touched.dates && !!datesError) : toPublish.length === 0)}>
-                  {(publishing || createRequest.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {step === "details" ? reviewLabel : publishLabel}
-                </Button>
+                {/* Two buttons, not one that changes: a held Enter on Review must not land on Publish. */}
+                {step === "details" ? (
+                  <Button key="review" type="button" onClick={() => void toConfirm()} className="h-10 min-w-[10rem] px-5 font-semibold shadow-sm"
+                    disabled={reviewing || !!headcountError || (touched.dates && !!datesError)}>
+                    {reviewing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {reviewLabel}
+                  </Button>
+                ) : (
+                  <Button key="publish" type="button" onClick={() => void publishAll()} className="h-10 min-w-[10rem] px-5 font-semibold shadow-sm"
+                    disabled={publishing || createRequest.isPending || !checked || toPublish.length === 0}>
+                    {(publishing || createRequest.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {publishLabel}
+                  </Button>
+                )}
               </div>
             </>
           )}
