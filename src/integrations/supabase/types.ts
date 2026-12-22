@@ -1705,9 +1705,9 @@ export type Database = {
         Relationships: []
       }
       punch_settings: {
-        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean }
-        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean }
-        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean }
+        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean; auto_review_enabled: boolean; auto_review_grace_min: number }
+        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number }
+        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number }
         Relationships: []
       }
       time_punches: {
@@ -8991,6 +8991,10 @@ export type Database = {
           shift_end: string; shift_start: string; shift_used_min: number; standing: string; start_at: string; start_id: string; work_date: string
         }[]
       }
+      break_occurrence_decide_many: {
+        Args: { p_ids: string[]; p_justification: string; p_status: string }
+        Returns: Json
+      }
       break_compliance_list: {
         Args: { p_employee?: string; p_from: string; p_status?: string; p_to: string }
         Returns: {
@@ -8998,6 +9002,7 @@ export type Database = {
           effective_end: string; employee_id: string; full_name: string; id: string; justification: string | null; kind: string
           latest: Json; original: Json; overtime: boolean; recent_count: number; recurring: boolean; shift_end: string
           shift_start: string; status: string; work_date: string
+          decided_automatically: boolean; notified_at: string | null
         }[]
       }
       break_compliance_history: {

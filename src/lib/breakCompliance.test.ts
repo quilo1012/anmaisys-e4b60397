@@ -181,3 +181,19 @@ describe("the one-off reclassification reads in words", () => {
     expect(auditLine(a, (x) => x)).toBe("Reclassified: Break near the shift end → Break outside the shift");
   });
 });
+
+describe("automatic decisions and decisions in bulk (BLOCO 197)", () => {
+  it("an automatic decision says so in the audit", () => {
+    const a = { action: "decision", from_status: "open", to_status: "approved_exception", details: { automatic: true } } as unknown as AuditRow;
+    expect(auditLine(a, (x) => x)).toBe("Automatic: Open → Approved exception");
+  });
+  it("a bulk result reads in one line", async () => {
+    const { bulkResultLine } = await import("./breakCompliance");
+    expect(bulkResultLine({ decided: 4, skipped: [] }, "Approved exception")).toBe("Approved exception: 4 decided");
+    expect(bulkResultLine({ decided: 3, skipped: [{ id: "x", reason: "own break" }] }, "Rejected")).toBe("Rejected: 3 decided, 1 skipped");
+  });
+  it("the grace is 0 to 30 minutes", () => {
+    expect(settingError("auto_review_grace_min", 5)).toBeNull();
+    expect(settingError("auto_review_grace_min", 31)).toMatch(/0 to 30/);
+  });
+});

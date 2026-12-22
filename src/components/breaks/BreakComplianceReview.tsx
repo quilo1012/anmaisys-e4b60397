@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, History, Loader2, Repeat, Search, ShieldAlert, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, ClipboardCheck, History, Loader2, Repeat, Search, ShieldAlert, XCircle, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { londonTime } from "@/lib/punches";
 import { addDays, dayLabel, londonDay, londonInputToIso, londonInputValue } from "@/lib/londonDates";
 import {
   applyFilter, auditLine, FILTER_LABEL, filterCounts, justificationError, KIND_LABEL, occurrenceSummary, REVIEW_FILTERS,
-  STATUS_LABEL, STATUS_TONE, type AuditRow, type Occurrence, type OccurrenceStatus, type ReviewFilter,
+  STATUS_LABEL, STATUS_TONE, bulkResultLine, type AuditRow, type BulkResult, type Occurrence, type OccurrenceStatus, type ReviewFilter,
 } from "@/lib/breakCompliance";
 
 /**
@@ -187,13 +188,55 @@ export function OccurrenceDecisionDialog({ occurrence, onClose }: { occurrence: 
   );
 }
 
-export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: boolean; onOpenPerson: (employeeId: string) => void }) {
+/** One justification for many occurrences (BLOCO 197): each is decided and audited on its own. */
+function BulkDecisionDialog({ ids, status, onClose }: { ids: string[]; status: OccurrenceStatus | null; onClose: (decided: boolean) => void }) {
+  const qc = useQueryClient();
+  const [justification, setJustification] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  useEffect(() => { if (status) { setJustification(""); setFormError(null); } }, [status]);
+  const run = useMutation({
+    mutationFn: async () => {
+      const err = justificationError(justification);
+      if (err) throw new Error(err);
+      const { data, error } = await supabase.rpc("break_occurrence_decide_many", { p_ids: ids, p_status: status!, p_justification: justification.trim() });
+      if (error) throw error;
+      return data as unknown as BulkResult;
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["break_compliance"] });
+      toast.success(bulkResultLine(r, STATUS_LABEL[status!]));
+      if (r.skipped.length) toast.message(r.skipped.slice(0, 3).map((x) => x.reason).join(" · "));
+      onClose(true);
+    },
+    onError: (e: Error) => setFormError(e.message),
+  });
+  return (
+    <Dialog open={!!status} onOpenChange={(o) => { if (!o) onClose(false); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{status && `${STATUS_LABEL[status]}: ${ids.length} occurrence${ids.length === 1 ? "" : "s"}`}</DialogTitle>
+          <DialogDescription>One justification for all of them. Each is decided and kept in the audit trail on its own; your own breaks are skipped.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setFormError(null); run.mutate(); }}>
+          <Textarea value={justification} onChange={(e) => { setJustification(e.target.value); setFormError(null); }} rows={3} maxLength={500}
+            placeholder="Justification (required)" aria-label="Justification" autoFocus />
+          {formError && <p className="text-sm text-destructive" role="alert">{formError}</p>}
+          <Button type="submit" disabled={run.isPending}>{run.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{status && STATUS_LABEL[status]} {ids.length}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: { canReview: boolean; onOpenPerson: (employeeId: string) => void; autoReview?: { on: boolean; graceMin: number } }) {
   const today = londonDay();
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
   const [filter, setFilter] = useState<ReviewFilter>("open");
   const [q, setQ] = useState("");
   const [deciding, setDeciding] = useState<Occurrence | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<OccurrenceStatus | null>(null);
   const rangeError = from > to ? "The start is after the end" : null;
 
   const list = useQuery({
@@ -212,6 +255,12 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
     const s = q.trim().toLowerCase();
     return applyFilter(list.data ?? [], filter).filter((o) => !s || o.full_name.toLowerCase().includes(s) || (o.department ?? "").toLowerCase().includes(s));
   }, [list.data, filter, q]);
+  // Only open occurrences can be decided many at once; a filter or search drops the rest.
+  const selectable = useMemo(() => shown.filter((o) => o.status === "open").map((o) => o.id), [shown]);
+  const picked = useMemo(() => selectable.filter((id) => selected.has(id)), [selectable, selected]);
+  const allPicked = selectable.length > 0 && picked.length === selectable.length;
+  const togglePick = (id: string) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const autoCount = useMemo(() => (list.data ?? []).filter((o) => o.decided_automatically).length, [list.data]);
 
   return (
     <div className="space-y-3">
@@ -248,6 +297,25 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
         </CardContent>
       </Card>
 
+      {autoReview && (
+        <p className="flex items-start gap-2 rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+          <Bot className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {autoReview.on
+            ? <span>Automatic review is on. When a shift ends, the system approves what is minor (near the end, or up to {autoReview.graceMin} min over) unless the person is a recurring pattern, and alerts the supervisors about the rest. {autoCount > 0 && <b>{autoCount} approved automatically in this range.</b>}</span>
+            : <span>Automatic review is off: every occurrence waits for a supervisor. Turn it on under Break allowance.</span>}
+        </p>
+      )}
+
+      {canReview && picked.length > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-md" role="region" aria-label="Decide selected">
+          <span className="px-1 text-sm font-medium">{picked.length} selected</span>
+          <Button type="button" size="sm" onClick={() => setBulk("approved_exception")}>Approve</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setBulk("registration_error")}>Registration error</Button>
+          <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => setBulk("rejected")}>Reject</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      )}
+
       {!canReview && (
         <p className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
           <ShieldAlert className="h-4 w-4" /> You can see occurrences. Deciding on them needs the "Review break compliance" permission.
@@ -264,11 +332,28 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full min-w-[820px] text-sm">
                 <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                  <tr><th className="p-3">Date</th><th className="p-3">Employee</th><th className="p-3">Occurrence</th><th className="p-3">Status</th><th className="p-3">Decision</th><th className="p-3" /></tr>
+                  <tr>
+                    {canReview && (
+                      <th className="w-10 p-3">
+                        {selectable.length > 0 && (
+                          <Checkbox checked={allPicked} aria-label="Select every open occurrence shown"
+                            onCheckedChange={(v) => setSelected(v ? new Set(selectable) : new Set())} />
+                        )}
+                      </th>
+                    )}
+                    <th className="p-3">Date</th><th className="p-3">Employee</th><th className="p-3">Occurrence</th><th className="p-3">Status</th><th className="p-3">Decision</th><th className="p-3" />
+                  </tr>
                 </thead>
                 <tbody>
                   {shown.map((o) => (
-                    <tr key={o.id} className="border-b align-top last:border-0">
+                    <tr key={o.id} className={cn("border-b align-top last:border-0", selected.has(o.id) && o.status === "open" && "bg-primary/5")}>
+                      {canReview && (
+                        <td className="p-3">
+                          {o.status === "open" && (
+                            <Checkbox checked={selected.has(o.id)} onCheckedChange={() => togglePick(o.id)} aria-label={`Select ${o.full_name}, ${KIND_LABEL[o.kind]}`} />
+                          )}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap p-3">{dayLabel(o.work_date)}</td>
                       <td className="p-3">
                         <button type="button" className="font-medium hover:underline" onClick={() => onOpenPerson(o.employee_id)}>{o.full_name}</button>
@@ -283,7 +368,11 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
                       </td>
                       <td className="p-3"><Badge className={STATUS_TONE[o.status]}>{STATUS_LABEL[o.status]}</Badge></td>
                       <td className="max-w-[220px] p-3 text-xs text-muted-foreground">
-                        {o.decided_at ? <>{o.decided_by_name ?? "—"} · {stamp(o.decided_at)}</> : null}
+                        {o.decided_at ? (
+                          o.decided_automatically
+                            ? <span className="inline-flex items-center gap-1 font-medium text-sky-700"><Bot className="h-3.5 w-3.5" aria-hidden /> Automatic · {stamp(o.decided_at)}</span>
+                            : <>{o.decided_by_name ?? "—"} · {stamp(o.decided_at)}</>
+                        ) : o.notified_at ? <span>Supervisors alerted {stamp(o.notified_at)}</span> : null}
                         {o.justification && <div className="truncate" title={o.justification}>“{o.justification}”</div>}
                       </td>
                       <td className="whitespace-nowrap p-3 text-right">
@@ -299,6 +388,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson }: { canReview: 
           </Card>
         )}
 
+      {canReview && <BulkDecisionDialog ids={picked} status={bulk} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()); }} />}
       {canReview
         ? <OccurrenceDecisionDialog occurrence={deciding} onClose={() => setDeciding(null)} />
         : (

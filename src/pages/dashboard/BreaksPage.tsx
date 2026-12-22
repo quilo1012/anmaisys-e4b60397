@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Timer, Clock, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -41,7 +41,16 @@ import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch,
  */
 
 type Employee = { id: string; full_name: string; department: string | null; allowance_min: number; shift_hours: number | null; shift_start: string; has_rota: boolean };
-type Settings = { long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean };
+type Settings = {
+  long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number;
+  near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean;
+  /** BLOCO 197; absent until that block is applied, so the screen never depends on it. */
+  auto_review_enabled?: boolean; auto_review_grace_min?: number;
+};
+const SETTINGS_DEFAULTS: Settings = {
+  long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10,
+  near_shift_end_min: 10, recurring_threshold: 3, recurring_period_days: 30, clock_punches_enabled: false,
+};
 type Fob = { id: string; employee_id: string; fob_number: string; active: boolean; created_at: string };
 
 const WINDOW_HOURS = 20;
@@ -166,10 +175,11 @@ function useBreaksData() {
     enabled: hasSession,
     queryKey: ["punch_settings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("punch_settings")
-        .select("long_shift_break_min, short_shift_break_min, long_shift_from_hours, near_shift_end_min, recurring_threshold, recurring_period_days, clock_punches_enabled").eq("id", true).maybeSingle();
+      // `*`, not a column list: a column a later block adds is simply absent until that
+      // block is applied, instead of failing the whole read (and the tab with it).
+      const { data, error } = await supabase.from("punch_settings").select("*").eq("id", true).maybeSingle();
       if (error) throw error;
-      return (data ?? { long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10, near_shift_end_min: 10, recurring_threshold: 3, recurring_period_days: 30, clock_punches_enabled: false }) as Settings;
+      return { ...SETTINGS_DEFAULTS, ...(data ?? {}) } as Settings;
     },
   });
   // Break compliance (BLOCO 190): the monitor runs every 5 minutes on the server (pg_cron).
@@ -248,6 +258,9 @@ export default function BreaksPage() {
   const canManage = can(role, "breaks.manage");
   const canKiosk = can(role, "breaks.kiosk");
   const canReview = can(role, "breaks.review");
+  // The break-review alert links to ?tab=compliance (BLOCO 197).
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
   const qc = useQueryClient();
   const { punches, employees, fobs, settings, todayLines, openOccurrences } = useBreaksData();
   const [now, setNow] = useState(() => new Date());
@@ -326,11 +339,13 @@ export default function BreaksPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const [draft, setDraft] = useState({ long: "", short: "", from: "", near: "", threshold: "", period: "" });
+  const [draft, setDraft] = useState({ long: "", short: "", from: "", near: "", threshold: "", period: "", autoOn: true, grace: "5" });
+  const hasAutoReview = settings.data?.auto_review_enabled !== undefined;
   useEffect(() => {
     if (settings.data) setDraft({
       long: String(settings.data.long_shift_break_min), short: String(settings.data.short_shift_break_min), from: String(settings.data.long_shift_from_hours),
       near: String(settings.data.near_shift_end_min ?? 10), threshold: String(settings.data.recurring_threshold ?? 3), period: String(settings.data.recurring_period_days ?? 30),
+      autoOn: settings.data.auto_review_enabled ?? true, grace: String(settings.data.auto_review_grace_min ?? 5),
     });
   }, [settings.data]);
   const saveLimit = useMutation({
@@ -341,9 +356,13 @@ export default function BreaksPage() {
       const near = Number(draft.near), threshold = Number(draft.threshold), period = Number(draft.period);
       const bad = settingError("near_shift_end_min", near) ?? settingError("recurring_threshold", threshold) ?? settingError("recurring_period_days", period);
       if (bad) throw new Error(bad);
+      const grace = Number(draft.grace);
+      if (hasAutoReview) { const g = settingError("auto_review_grace_min", grace); if (g) throw new Error(g); }
       const { error } = await supabase.from("punch_settings").update({
         long_shift_break_min: long, short_shift_break_min: short, long_shift_from_hours: from,
         near_shift_end_min: near, recurring_threshold: threshold, recurring_period_days: period,
+        // Only once BLOCO 197 is applied: sending an unknown column fails the whole save.
+        ...(hasAutoReview ? { auto_review_enabled: draft.autoOn, auto_review_grace_min: grace } : {}),
         updated_at: new Date().toISOString(),
       }).eq("id", true);
       if (error) throw error;
@@ -437,7 +456,7 @@ export default function BreaksPage() {
 
         <TimeMotoBackupBanner on={!!settings.data?.clock_punches_enabled} />
 
-        <Tabs defaultValue="now">
+        <Tabs defaultValue={["compliance", "byemployee", "hours", "byline", "punches", "fobs", "settings"].includes(tabParam ?? "") ? tabParam! : "now"}>
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
               <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
@@ -522,7 +541,8 @@ export default function BreaksPage() {
           </TabsContent>
 
           <TabsContent value="compliance">
-            <BreakComplianceReview canReview={canReview} onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
+            <BreakComplianceReview canReview={canReview} onOpenPerson={(id) => setHistoryOf({ id, preset: null })}
+              autoReview={hasAutoReview ? { on: !!settings.data?.auto_review_enabled, graceMin: settings.data?.auto_review_grace_min ?? 5 } : undefined} />
           </TabsContent>
 
           <TabsContent value="byline">
@@ -708,6 +728,23 @@ export default function BreaksPage() {
                       <span className="w-44">… within</span>
                       <Input type="number" min={1} max={365} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })} className="w-24" aria-label="Recurring detection period days" /> days
                     </label>
+                    {hasAutoReview && (
+                      <>
+                        <p className="pt-2 text-sm font-medium">Automatic review</p>
+                        <label className="flex items-center gap-2 text-sm">
+                          <Switch checked={draft.autoOn} onCheckedChange={(v) => setDraft({ ...draft, autoOn: v })} aria-label="Automatic review" />
+                          <span>Approve minor occurrences automatically when the shift ends, and alert supervisors about the rest</span>
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                          <span className="w-44">Grace</span>
+                          <Input type="number" min={0} max={30} value={draft.grace} disabled={!draft.autoOn} onChange={(e) => setDraft({ ...draft, grace: e.target.value })} className="w-24" aria-label="Automatic review grace minutes" /> minutes
+                        </label>
+                        <p className="text-xs text-muted-foreground">
+                          Approved by the system: a break near the shift end; a break that overlapped or started after the end, or a shift over the allowance limit, by no more than the grace.
+                          Never for a recurring pattern. Each automatic decision is kept in the audit trail.
+                        </p>
+                      </>
+                    )}
                     <Button type="submit" disabled={saveLimit.isPending}>Save</Button>
                   </form>
                   <p className="text-xs text-muted-foreground">
