@@ -1,4 +1,5 @@
 import { windowMinutes } from "@/lib/overtimeShifts";
+import { UK_BANK_HOLIDAYS } from "@/lib/ukBankHolidays";
 
 /**
  * Regras do formulário "New overtime ask", fora do componente para poderem ser testadas.
@@ -40,4 +41,101 @@ export function headcountHint(raw: string): string {
 export function plannedHoursCeiling(asks: number, headcount: number | null, startsAt: string, endsAt: string): number | null {
   if (headcount == null) return null;
   return Math.round((asks * headcount * windowMinutes(startsAt, endsAt)) / 60 * 10) / 10;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The dialog's windows, dates and plan. Shared by the dialog and its tests.
+ * ---------------------------------------------------------------------------------------- */
+
+export const OVERTIME_LENGTHS = [8, 12] as const;
+export type OvertimeLength = (typeof OVERTIME_LENGTHS)[number];
+export type AskWindow = { starts: string; ends: string };
+
+/** 12 h: the two board shifts. 8 h: the same starts, eight hours long. */
+export const SHIFT_HOURS: Record<"Day" | "Night", AskWindow> = {
+  Day: { starts: "06:00", ends: "18:00" }, Night: { starts: "18:00", ends: "06:00" },
+};
+export const SHIFT_HOURS_8: Record<"Day" | "Night", AskWindow> = {
+  Day: { starts: "06:00", ends: "14:00" }, Night: { starts: "18:00", ends: "02:00" },
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Local calendar date, never toISOString (that is UTC and slips a day at night). */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseDay = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s: string, n: number) => { const d = parseDay(s); d.setDate(d.getDate() + n); return isoDay(d); };
+
+/** Dates a supervisor picks in one go. Each becomes its own ask. */
+export const MAX_ASK_DATES = 14;
+
+export type QuickPick = "tomorrow" | "weekend" | "workweek";
+/**
+ * The quick choices under the calendar, from `today`:
+ *   tomorrow  · the next day
+ *   weekend   · the coming Saturday and Sunday (today's Sunday counts only if it is tomorrow)
+ *   workweek  · the next five Monday–Friday days after today
+ */
+export function quickDates(pick: QuickPick, today: string): string[] {
+  if (pick === "tomorrow") return [addDays(today, 1)];
+  const out: string[] = [];
+  if (pick === "weekend") {
+    for (let i = 1; i <= 7; i++) {
+      const d = addDays(today, i), dow = parseDay(d).getDay();
+      if (dow === 6 || dow === 0) out.push(d);
+      if (dow === 0) break;
+    }
+    return out;
+  }
+  for (let i = 1; out.length < 5; i++) {
+    const d = addDays(today, i), dow = parseDay(d).getDay();
+    if (dow !== 0 && dow !== 6) out.push(d);
+  }
+  return out;
+}
+
+/** The weeks of a month, Monday first; days outside the month are null. */
+export function monthWeeks(year: number, month: number): (string | null)[][] {
+  const first = new Date(year, month, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const cells: (string | null)[] = Array.from({ length: lead }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(isoDay(new Date(year, month, d)));
+  while (cells.length % 7) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+export type PlanRow = {
+  date: string;
+  action: "publish" | "skip";
+  /** Why a date is skipped: the same ask is already out, or the window has already begun. */
+  reason: "duplicate" | "started" | null;
+  /** Bank holiday name, shown so the holiday rate is not a surprise. */
+  holiday: string | null;
+};
+
+type ExistingAsk = { id: string; on_date: string; starts_at: string; ends_at: string; department: string | null; status: string };
+
+/**
+ * What happens to each picked date, before anything is written. A duplicate is the same
+ * window and department already asked on that date (`duplicateOf`, the rule the review
+ * has always used). A window that has already begun today cannot be asked for.
+ */
+export function planAskDates(input: {
+  dates: string[]; startsAt: string; endsAt: string; department: string | null;
+  existing: ExistingAsk[]; now: Date;
+  duplicateOf: (draft: { on_date: string; starts_at: string; ends_at: string; department: string | null }, existing: ExistingAsk[]) => string | null;
+}): PlanRow[] {
+  const { startsAt, endsAt, department, existing, now } = input;
+  return Array.from(new Set(input.dates)).sort().map((date) => {
+    const holiday = UK_BANK_HOLIDAYS[date] ?? null;
+    const [h, m] = startsAt.split(":").map(Number);
+    const start = parseDay(date); start.setHours(h || 0, m || 0, 0, 0);
+    if (now >= start) return { date, action: "skip", reason: "started", holiday };
+    if (input.duplicateOf({ on_date: date, starts_at: startsAt, ends_at: endsAt, department }, existing) !== null) {
+      return { date, action: "skip", reason: "duplicate", holiday };
+    }
+    return { date, action: "publish", reason: null, holiday };
+  });
 }

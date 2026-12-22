@@ -1,12 +1,10 @@
-import { announceSummary } from "@/lib/overtimeAnnounce";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { DateField } from "@/components/ui/DateField";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { Figure } from "@/components/ui/Figure";
@@ -22,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  Plus, Check, Clock, X, UserPlus, Loader2, Pencil, AlertTriangle, Ban, Sun, Moon, RotateCcw, CalendarDays, List,
+  Plus, Check, Clock, X, UserPlus, Loader2, Pencil, AlertTriangle, Ban, RotateCcw, CalendarDays, List,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,7 +28,7 @@ import { can } from "@/lib/permissions";
 import {
   useOvertimeRequests, useOvertimeResponsesFor, useOvertimeOutcomesFor, useOvertimeReliability,
   useOvertimeMutations, useOvertimeRoster, useOvertimeBoardRows, useOvertimeScheduleClashes, type RosterName,
-  useOvertimeRequestsBetween, asksOnDates,
+  useOvertimeRequestsBetween,
 } from "@/hooks/useOvertimeRequests";
 import {
   countResponses, sortCandidates, reliabilityTone, reliabilityLabel, attendedLabel, blockedLabel,
@@ -47,8 +45,10 @@ import { shiftCard } from "@/lib/shiftLook";
 import { OvertimeRulesDialog } from "@/components/workforce/OvertimeRulesDialog";
 import { answeredForDifferentHours, countStale, windowAnswered } from "@/lib/staleOvertimeAnswer";
 import { OvertimeCalendar, TOGGLE_ON } from "@/components/workforce/OvertimeCalendar";
-import { viewRange, viewTitle, duplicateOf, type CalendarView } from "@/lib/overtimeCalendar";
-import { MAX_OVERTIME_HEADCOUNT, headcountHint, parseHeadcount, plannedHoursCeiling } from "@/lib/overtimeAskForm";
+import { viewRange, viewTitle, type CalendarView } from "@/lib/overtimeCalendar";
+import { MAX_OVERTIME_HEADCOUNT, SHIFT_HOURS, parseHeadcount } from "@/lib/overtimeAskForm";
+import { NewOvertimeAskDialog } from "@/components/workforce/NewOvertimeAskDialog";
+import { SHIFT_ICON } from "@/components/workforce/shiftIcon";
 
 const fmtDate = (d: string) => d.split("-").reverse().join("/");
 const iso = (d: Date) =>
@@ -77,18 +77,7 @@ const STATE_BADGE: Record<AskState, string> = {
   open: "warning", filled: "success", closed: "default", cancelled: "cancelled",
 };
 
-const SHIFT_ICON: Record<OvertimeShift, typeof Sun> = { Day: Sun, Night: Moon };
-const SHIFT_HOURS: Record<OvertimeShift, { starts: string; ends: string }> = {
-  Day: { starts: "06:00", ends: "18:00" }, Night: { starts: "18:00", ends: "06:00" },
-};
 
-const OVERTIME_LENGTHS = [8, 12] as const;
-type OvertimeLength = (typeof OVERTIME_LENGTHS)[number];
-
-/** The 8-hour windows, on the same two shift buttons as the 12-hour ones. */
-const SHIFT_HOURS_8: Record<OvertimeShift, { starts: string; ends: string }> = {
-  Day: { starts: "06:00", ends: "14:00" }, Night: { starts: "18:00", ends: "02:00" },
-};
 
 const RANGE_LABEL: Record<AskFilters["range"], string> = {
   upcoming: "Upcoming", today: "Today", tomorrow: "Tomorrow", next7: "Next 7 days",
@@ -349,7 +338,7 @@ export function OvertimeRequestsPanel() {
         </SheetContent>
       </Sheet>
 
-      <NewRequestDialog
+      <NewOvertimeAskDialog
         open={creating} onOpenChange={setCreating}
         defaultShift={tab === "all" ? "Day" : tab} defaultDate={createOn} roster={roster}
       />
@@ -404,336 +393,6 @@ function ShiftSection({ shift, asks, summary, rangeLabel, ctx, mayManage, onCrea
         asks.map((r) => <RequestCard key={r.id} request={r} ctx={ctx} mayManage={mayManage} />)
       )}
     </section>
-  );
-}
-
-function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roster, copyFrom }: {
-  open: boolean; onOpenChange: (v: boolean) => void; defaultShift: OvertimeShift;
-  /** The day pressed on the calendar, or null for tomorrow. */
-  defaultDate: string | null; roster: RosterName[];
-  /**
-   * Mais um turno para um pedido já publicado: a mesma data, crew, departamento,
-   * número e nota, no outro turno e com a mesma duração. Continua a ser um pedido
-   * novo, com a revisão e o aviso de sempre — um pedido é uma janela só.
-   */
-  copyFrom?: OvertimeRequest | null;
-}) {
-  const { createRequest } = useOvertimeMutations();
-  const [onDate, setOnDate] = useState(iso(new Date(Date.now() + 86_400_000)));
-  const [startsAt, setStartsAt] = useState(SHIFT_HOURS[defaultShift].starts);
-  const [endsAt, setEndsAt] = useState(SHIFT_HOURS[defaultShift].ends);
-  /** 12 keeps the two shift presets exactly as before; 8 takes any start time and ends 8 h later. */
-  const [length, setLength] = useState<OvertimeLength>(12);
-  /** Optional. Empty: every yes is booked. A number: the first that many, then reserve. */
-  const [headcount, setHeadcount] = useState("");
-  const [department, setDepartment] = useState<string>("all");
-  const [shiftGroup, setShiftGroup] = useState<string>("all");
-  const [note, setNote] = useState("");
-  const [seenDefault, setSeenDefault] = useState<string | null>(null);
-  /** More dates with the same hours and people — one ask each. */
-  const [extraDates, setExtraDates] = useState<string[]>([]);
-  /** The review before several asks go out: each date, and any duplicate found. */
-  const [review, setReview] = useState<{ date: string; duplicate: boolean }[] | null>(null);
-  const [publishing, setPublishing] = useState(false);
-  /** Um duplo clique em "Publish" não pode correr o ciclo duas vezes antes de o botão desligar. */
-  const publishingRef = useRef(false);
-  /** O erro de "People needed" fica escondido até a pessoa mexer no campo ou tentar avançar. */
-  const [headcountTouched, setHeadcountTouched] = useState(false);
-
-  // Opening from the Night tab starts on the night's hours, and from a calendar day on
-  // that day. Only on opening: once the supervisor has typed a time, switching tabs
-  // behind the dialog must not undo it.
-  const openKey = `${defaultShift}|${defaultDate ?? ""}|${copyFrom?.id ?? ""}`;
-  if (open && seenDefault !== openKey) {
-    setSeenDefault(openKey);
-    const len: OvertimeLength = copyFrom && windowMinutes(copyFrom.starts_at, copyFrom.ends_at) === 8 * 60 ? 8 : 12;
-    const win = len === 8 ? SHIFT_HOURS_8[defaultShift] : SHIFT_HOURS[defaultShift];
-    setLength(len);
-    setStartsAt(win.starts);
-    setEndsAt(win.ends);
-    if (defaultDate) setOnDate(defaultDate);
-    if (copyFrom) {
-      setHeadcount(copyFrom.headcount == null ? "" : String(copyFrom.headcount));
-      setDepartment(copyFrom.department ?? "all");
-      setShiftGroup(copyFrom.shift_group ?? "all");
-      setNote(copyFrom.note ?? "");
-    }
-    setExtraDates([]); setReview(null); setHeadcountTouched(false);
-  }
-  if (!open && seenDefault !== null) setSeenDefault(null);
-
-  const departments = useMemo(
-    () => Array.from(new Set(roster.map((e) => e.department).filter(Boolean) as string[])).sort(),
-    [roster],
-  );
-  const shiftGroups = useMemo(
-    () => Array.from(new Set(roster.map((e) => e.shift_group).filter(Boolean) as string[])).sort(),
-    [roster],
-  );
-  const target = /^\d{2}:\d{2}/.test(startsAt) ? askShift({ starts_at: startsAt }) : null;
-  const today = iso(new Date());
-  const allDates = Array.from(new Set([onDate, ...extraDates].filter(Boolean))).sort();
-
-  const parsedHeadcount = parseHeadcount(headcount);
-  const headcountError = headcountTouched ? parsedHeadcount.error : null;
-
-  const payload = (date: string) => ({
-    // No number: the ask books everybody who says yes (BLOCO 102).
-    on_date: date, starts_at: startsAt, ends_at: endsAt, headcount: parsedHeadcount.value,
-    department: department === "all" ? null : department,
-    shift_group: shiftGroup === "all" ? null : shiftGroup,
-    note: note.trim() || null,
-  });
-
-  const validate = (): boolean => {
-    if (!onDate) { toast.error("Pick a date."); return false; }
-    if (allDates.some((d) => d < today)) { toast.error("Overtime cannot be asked for a day that has passed."); return false; }
-    // O erro aparece por baixo do campo, não num toast que desaparece.
-    if (parsedHeadcount.error) { setHeadcountTouched(true); document.getElementById("ot-n")?.focus(); return false; }
-    if (startsAt === endsAt) { toast.error("Start and end cannot be the same time."); return false; }
-    return true;
-  };
-
-  /** Always show the summary first: the wrong date or shift is the mistake this form exists to stop. */
-  const submit = () => {
-    if (!validate()) return;
-    void prepareReview();
-  };
-
-  /** Read what is already on those dates, fresh, and show the list before anything is written. */
-  const prepareReview = async () => {
-    try {
-      const existing = await asksOnDates(allDates);
-      setReview(allDates.map((date) => ({
-        date,
-        duplicate: duplicateOf({ on_date: date, starts_at: startsAt, ends_at: endsAt,
-          department: department === "all" ? null : department }, existing) !== null,
-      })));
-    } catch (e) {
-      toast.error((e as Error).message || "Could not check the dates");
-    }
-  };
-
-  /**
-   * One ask per date, one after another, skipping the duplicates. Each is its own
-   * write with its own announcement — the same path a single ask takes — so a
-   * failure part-way says which dates went out and which did not.
-   */
-  const publishAll = async () => {
-    if (!review || publishingRef.current) return;
-    publishingRef.current = true;
-    setPublishing(true);
-    const done: string[] = []; const failed: string[] = [];
-    let lastPush: Awaited<ReturnType<typeof createRequest.mutateAsync>>["push"] | undefined;
-    for (const row of review) {
-      if (row.duplicate) continue;
-      try { lastPush = (await createRequest.mutateAsync(payload(row.date))).push; done.push(row.date); }
-      catch { failed.push(row.date); }
-    }
-    publishingRef.current = false;
-    setPublishing(false);
-    const skipped = review.filter((r) => r.duplicate).length;
-    if (done.length === 1 && !failed.length && !skipped) {
-      // One ask: say only what is known about the phone alert, as a single ask always has.
-      const { tone, text } = announceSummary(`Published for ${fmtDate(done[0])}`, lastPush);
-      (tone === "warning" ? toast.warning : toast.success)(text, { duration: 8000 });
-      onOpenChange(false); setNote(""); setExtraDates([]); setReview(null);
-      return;
-    }
-    const parts = [`Published ${done.length} ${done.length === 1 ? "ask" : "asks"}`];
-    if (skipped) parts.push(`${skipped} skipped as duplicates`);
-    if (failed.length) parts.push(`failed: ${failed.map(fmtDate).join(", ")}`);
-    (failed.length ? toast.error : toast.success)(parts.join(" · "), { duration: 10000 });
-    if (!failed.length) { onOpenChange(false); setNote(""); setExtraDates([]); setReview(null); }
-    else setReview(review.filter((r) => failed.includes(r.date)).map((r) => ({ ...r, duplicate: false })));
-  };
-
-  const toPublish = review?.filter((r) => !r.duplicate).length ?? 0;
-  const hoursCeiling = plannedHoursCeiling(toPublish, parsedHeadcount.value, startsAt, endsAt);
-  const crewLabel = shiftGroup === "all" ? "Every crew" : `${shiftGroup} crew`;
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{review ? "Review before publishing" : "New overtime ask"}</DialogTitle>
-          <DialogDescription>
-            {review
-              ? "Each date becomes its own ask, and everyone it applies to is told. Nothing is published until you confirm."
-              : "Say when. Everyone it applies to will see it. Whoever says yes is booked, and you get an alert."}
-          </DialogDescription>
-        </DialogHeader>
-        {review ? (
-          <div className="grid gap-3">
-            <ul className="divide-y rounded-lg border text-sm" aria-label="Asks to publish">
-              {review.map((r) => (
-                <li key={r.date} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                  <span className="tabular-nums">
-                    <strong>{fmtDate(r.date)}</strong> · {windowLabel(startsAt, endsAt)} · <ShiftTag shift={target} />
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {r.duplicate
-                      ? <span className="font-medium text-warning-strong">Already asked — skipped</span>
-                      : <>{headcount.trim() ? `${headcount} needed · ` : ""}{department === "all" ? "Everyone" : department}</>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {/* Tudo o que vai sair, e não só a data: a nota, a crew e as horas também chegam ao telemóvel. */}
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm" aria-label="What goes out">
-              <dt className="text-muted-foreground">Hours</dt>
-              <dd className="tabular-nums">{windowLabel(startsAt, endsAt)} · {hoursBetween(startsAt, endsAt)}</dd>
-              <dt className="text-muted-foreground">People</dt>
-              <dd>{parsedHeadcount.value != null ? `${parsedHeadcount.value} per ask (the rest go to reserve)` : "No limit — everyone who says yes"}</dd>
-              <dt className="text-muted-foreground">Who is asked</dt>
-              <dd>{department === "all" ? "Everyone" : department} · {crewLabel}</dd>
-              <dt className="text-muted-foreground">Note</dt>
-              <dd className="break-words">{note.trim() ? `“${note.trim()}”` : <span className="text-muted-foreground">—</span>}</dd>
-              {toPublish > 0 && (
-                <>
-                  <dt className="text-muted-foreground">Up to</dt>
-                  <dd className="tabular-nums" data-testid="ot-hours-ceiling">
-                    {hoursCeiling != null ? `${hoursCeiling} h of overtime` : "no ceiling on hours (no number of people)"}
-                  </dd>
-                </>
-              )}
-            </dl>
-            {toPublish === 0 && (
-              <p role="alert" className="text-sm font-medium text-warning-strong">
-                Nothing new to publish: every date already has this ask. Go back and change the date or the shift.
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setReview(null)} disabled={publishing}>Back</Button>
-              <Button onClick={() => void publishAll()} disabled={publishing || toPublish === 0}>
-                {publishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {toPublish === 0 ? "Nothing to publish" : `Publish ${toPublish} ${toPublish === 1 ? "ask" : "asks"}`}
-              </Button>
-            </div>
-          </div>
-        ) : (
-        <div className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label>Date</Label>
-            <DateField value={onDate} onChange={setOnDate} min={today} aria-label="Date" />
-          </div>
-          {/* The same ask on other days: one ask per date, reviewed before anything goes out. */}
-          <div className="grid gap-1.5">
-            <Label>Also on (optional)</Label>
-            {/* Um passo só: escolher o dia já o junta. Antes era um campo vazio ("−") e um botão
-                "Add date" que não fazia nada até se escolher o dia no outro. */}
-            <div className="flex flex-wrap items-center gap-2">
-              <DateField value="" min={today} aria-label="Add another date"
-                onChange={(d) => { if (d && !allDates.includes(d)) setExtraDates((xs) => [...xs, d]); }} />
-              <span className="text-xs text-muted-foreground">Pick a day to add it. Each date becomes its own ask.</span>
-            </div>
-            {extraDates.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5" aria-label="Other dates">
-                {[...extraDates].sort().map((d) => (
-                  <li key={d}>
-                    <Badge variant="outline" className="gap-1 font-normal tabular-nums">
-                      {fmtDate(d)}
-                      <button type="button" aria-label={`Remove ${fmtDate(d)}`}
-                        onClick={() => setExtraDates((xs) => xs.filter((x) => x !== d))}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="grid gap-1.5">
-            <Label>Overtime length</Label>
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Overtime length">
-              {OVERTIME_LENGTHS.map((h) => (
-                <Button key={h} type="button" variant="outline" aria-pressed={length === h}
-                  className={cn("h-auto py-2 font-semibold", length === h ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "")}
-                  onClick={() => {
-                    setLength(h);
-                    const win = h === 8 ? SHIFT_HOURS_8.Day : SHIFT_HOURS.Day;
-                    setStartsAt(win.starts); setEndsAt(win.ends);
-                  }}>
-                  {h} hours
-                </Button>
-              ))}
-            </div>
-          </div>
-          {/* Same two shift buttons for 8 and 12 hours; only the window changes. */}
-          <div className="grid gap-1.5">
-            <Label>Shift ({length} hours)</Label>
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Shift">
-              {OVERTIME_SHIFTS.map((sh) => {
-                const Icon = SHIFT_ICON[sh];
-                const win = length === 8 ? SHIFT_HOURS_8[sh] : SHIFT_HOURS[sh];
-                const on = startsAt === win.starts && endsAt === win.ends;
-                const look = sh === "Day"
-                  ? (on ? "border-shift-day bg-shift-day text-white hover:bg-shift-day/90" : "border-shift-day/40 text-shift-day-strong hover:bg-shift-day/10")
-                  : (on ? "border-shift-night bg-shift-night text-white hover:bg-shift-night/90" : "border-shift-night/40 text-shift-night-strong hover:bg-shift-night/10");
-                return (
-                  <Button key={sh} type="button" variant="outline" aria-pressed={on}
-                    className={cn("h-auto flex-col gap-0.5 py-2 font-semibold", look)}
-                    onClick={() => { setStartsAt(win.starts); setEndsAt(win.ends); }}>
-                    <span className="flex items-center gap-1.5"><Icon className="h-4 w-4" aria-hidden /> {sh.toUpperCase()} SHIFT</span>
-                    <span className="text-xs font-normal tabular-nums">{win.starts}–{win.ends}</span>
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-          {/* The board this lands on is decided by the start time — the same rule the
-              database uses. Said out loud so a 17:00 start is not a surprise. */}
-          {target && (
-            <p className="text-xs text-muted-foreground" data-testid="ot-target-board">
-              Goes on the <strong className="text-foreground">{target}</strong> board of {fmtDate(onDate)} · {hoursBetween(startsAt, endsAt)}.
-              The crew only decides who is asked; you can still add anybody from any crew.
-            </p>
-          )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="ot-n">People needed <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Input id="ot-n" type="number" min={1} max={MAX_OVERTIME_HEADCOUNT} step={1} inputMode="numeric" placeholder="Everyone who says yes"
-              value={headcount} onChange={(e) => { setHeadcount(e.target.value); setHeadcountTouched(true); }}
-              aria-invalid={headcountError ? true : undefined} aria-describedby="ot-n-hint ot-n-error"
-              className={cn(headcountError && "border-destructive focus-visible:ring-destructive")} />
-            <p id="ot-n-hint" className="text-xs text-muted-foreground">{headcountHint(headcount)}</p>
-            {headcountError && <p id="ot-n-error" role="alert" className="text-xs font-medium text-destructive">{headcountError}</p>}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label>Department</Label>
-              <Select value={department} onValueChange={setDepartment}>
-                <SelectTrigger aria-label="Department"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Everyone</SelectItem>
-                  {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              {/* Who is asked on their phone, by their own crew. Not the shift the
-                  overtime is on — that is the time above. */}
-              <Label>Crew asked</Label>
-              <Select value={shiftGroup} onValueChange={setShiftGroup}>
-                <SelectTrigger aria-label="Crew asked"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Every crew</SelectItem>
-                  {shiftGroups.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ot-note">Note (optional)</Label>
-            <Textarea id="ot-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Line 3, packing. Bring safety boots." />
-          </div>
-          <Button onClick={submit} disabled={createRequest.isPending || !!headcountError}>
-            {createRequest.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {allDates.length > 1 ? `Review ${allDates.length} asks` : "Review the ask"}
-          </Button>
-        </div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -1171,7 +830,7 @@ function RequestCard({ request, ctx, mayManage }: { request: OvertimeRequest; ct
         </AlertDialogContent>
       </AlertDialog>
 
-      <NewRequestDialog
+      <NewOvertimeAskDialog
         open={addingShift} onOpenChange={setAddingShift}
         defaultShift={otherShift} defaultDate={request.on_date} roster={roster} copyFrom={request}
       />
