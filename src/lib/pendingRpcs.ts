@@ -95,6 +95,13 @@ const PENDING: readonly PendingRpc[] = [
       "Ask your supervisor to link your account.' — the one sentence that is true and " +
       "actionable while the function is missing.",
   },
+  {
+    name: "kiosk_shift_check",
+    block: "BLOCO 202 — 20261222190000_kiosk_shift_check.sql",
+    fallback:
+      "BreakKioskPage.shiftEnded answers null on any error, so a pass starts the break " +
+      "straight away, exactly as the kiosk did before it knew when a shift ends.",
+  },
 ];
 
 /**

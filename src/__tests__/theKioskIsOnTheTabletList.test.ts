@@ -26,9 +26,10 @@ describe("BLOCO 201 in the package", () => {
     expect(paste).toContain(block.trimEnd());
     expect(code(paste.replace(block.trimEnd(), ""))).toBe("notify pgrst, 'reload schema';");
   });
-  it("comes after BLOCO 200 and ends the package", () => {
+  // It ended the package until BLOCO 202 (the kiosk and the shift end, 22/12/2026).
+  it("comes after BLOCO 200, ahead of BLOCO 202", () => {
     expect(all.indexOf("\n-- BLOCO 201\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 200\n"));
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+    expect(all.indexOf("\n-- BLOCO 201\n")).toBeLessThan(all.indexOf("\n-- BLOCO 202\n"));
   });
 });
 

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
 import { createFobReader } from "@/lib/fobReader";
 import { breakStanding, toleranceMin } from "@/lib/breakRule";
-import { boardNoteOf, isRepeatPass, kioskBeep, kioskErrorText, type BoardCheck, type BoardNote } from "@/lib/kioskFeedback";
+import { boardNoteOf, endedShiftOf, isRepeatPass, kioskBeep, kioskErrorText, type BoardCheck, type BoardNote, type ShiftCheck } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
@@ -45,6 +45,7 @@ type Screen =
   | { kind: "camera" }
   | { kind: "busy"; fob: string }
   | { kind: "who"; fob: string; who: Who }
+  | { kind: "ended"; fob: string; who: Who; endedAt: string }
   | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number; breaks: number }
   | { kind: "error"; message: string }
   | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
@@ -63,6 +64,7 @@ const WRONG_PIN_PAUSE_MS = 60_000;
 const PERSON_TIMEOUT_MS = 15_000;
 // Long enough to read. Nobody waits for them: the next FOB is taken while they show.
 const DONE_TIMEOUT_MS = 8_000;
+const SHIFT_CHECK_MS = 3_000; // nobody waits longer than this to start a break
 const READ_TIMEOUT_MS = 12_000; // a refusal, or "tell your supervisor"
 
 const ICON: Record<PunchKind, React.ComponentType<{ className?: string }>> = {
@@ -264,7 +266,7 @@ export default function BreakKioskPage() {
       const t = window.setTimeout(() => setScreen({ kind: "idle" }), 60_000);
       return () => window.clearTimeout(t);
     }
-    const t = window.setTimeout(() => setScreen({ kind: "idle" }), screen.kind === "who" ? PERSON_TIMEOUT_MS
+    const t = window.setTimeout(() => setScreen({ kind: "idle" }), screen.kind === "who" || screen.kind === "ended" ? PERSON_TIMEOUT_MS
       : screen.kind === "error" || boardNote ? READ_TIMEOUT_MS : DONE_TIMEOUT_MS);
     return () => window.clearTimeout(t);
   }, [screen, boardNote]);
@@ -337,6 +339,25 @@ export default function BreakKioskPage() {
     });
   }, [station, fail]);
 
+  // BLOCO 202: somebody leaving after their shift passes the FOB out of habit, and with
+  // the clock off a pass can only mean a break (Ivan, 22/12/2026, 18:36). So a pass after
+  // the shift asks first. It never blocks: no answer, or a slow one, starts the break.
+  const shiftEnded = useCallback(async (fob: string): Promise<string | null> => {
+    try {
+      const asked = Promise.resolve(supabase.rpc("kiosk_shift_check" as never, { p_fob: fob } as never))
+        .then(({ data, error }) => (error ? null : endedShiftOf(data as unknown as ShiftCheck | null)));
+      const late = new Promise<null>((done) => { window.setTimeout(() => done(null), SHIFT_CHECK_MS); });
+      return await Promise.race([asked, late]);
+    } catch {
+      return null;
+    }
+  }, []);
+  const startBreak = useCallback(async (fob: string, who: Who) => {
+    const endedAt = await shiftEnded(fob);
+    if (endedAt) { kioskBeep("error"); setScreen({ kind: "ended", fob, who, endedAt }); return; }
+    await punch(fob, who, "break_start");
+  }, [shiftEnded, punch]);
+
   const lookUp = useCallback(async (raw: string) => {
     if (!tabletLogin) { fail(`${WRONG_LOGIN}. Ask your supervisor.`); return; }
     const fob = codeFromScan(raw);
@@ -352,7 +373,7 @@ export default function BreakKioskPage() {
         fail(`${who.full_name}: already on a break since ${londonTime(who.since)}. End it on the production floor.`);
         return;
       }
-      await punch(fob, who, "break_start");
+      await startBreak(fob, who);
       return;
     }
     if (station === "breaks") {
@@ -366,7 +387,8 @@ export default function BreakKioskPage() {
         fail(`${who.full_name}: your break started at ${londonTime(who.since)}. Pass again after ${MIN_BREAK_BEFORE_END_MIN} minutes to end it.`);
         return;
       }
-      await punch(fob, who, does);
+      if (does === "break_start") await startBreak(fob, who);
+      else await punch(fob, who, does);
       return;
     }
     if (station === "break_end") {
@@ -378,7 +400,7 @@ export default function BreakKioskPage() {
       return;
     }
     setScreen({ kind: "who", fob, who });
-  }, [tabletLogin, station, punch, fail, readClockEnabled]);
+  }, [tabletLogin, station, punch, startBreak, fail, readClockEnabled]);
 
   // The reader is a keyboard (`fobReader`): digits fast, then Enter, Tab or
   // nothing at all — the same FOB, tablet and reader work on the evacuation system, so
@@ -622,6 +644,27 @@ export default function BreakKioskPage() {
             </div>
           );
         })()}
+
+        {screen.kind === "ended" && (
+          <div className="flex w-full flex-col gap-6" role="alert" data-testid="kiosk-shift-ended">
+            <div>
+              <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">
+                Hi, {screen.who.full_name.trim().split(/\s+/)[0]}. Your shift ended at {londonTime(screen.endedAt)}
+              </h1>
+              <p className="mt-3 text-xl text-muted-foreground sm:text-2xl">Going home? Clock out on TimeMoto. Nothing has been recorded here.</p>
+            </div>
+            <div className="flex flex-col gap-4 sm:flex-row">
+              <Button type="button" className="h-16 coarse:h-16 flex-1 rounded-xl bg-an-navy text-xl font-bold text-white hover:bg-an-navy-hover"
+                onClick={() => setScreen({ kind: "idle" })}>
+                I'm going home
+              </Button>
+              <Button type="button" className={cn("h-16 coarse:h-16 flex-1 rounded-xl text-xl font-bold [&_svg]:!size-6", TONE.break_start)}
+                onClick={() => punch(screen.fob, screen.who, "break_start")}>
+                <Coffee className="mr-2" aria-hidden="true" /> Still working: start break
+              </Button>
+            </div>
+          </div>
+        )}
 
         {screen.kind === "done" && (() => {
           const isBreak = screen.punch === "break_start" || screen.punch === "break_end";
