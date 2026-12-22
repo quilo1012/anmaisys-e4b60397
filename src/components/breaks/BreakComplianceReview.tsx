@@ -15,7 +15,7 @@ import { londonTime } from "@/lib/punches";
 import { addDays, dayLabel, londonDay, londonInputToIso, londonInputValue } from "@/lib/londonDates";
 import {
   applyFilter, auditLine, FILTER_LABEL, filterCounts, justificationError, KIND_LABEL, occurrenceSummary, REVIEW_FILTERS,
-  STATUS_LABEL, STATUS_TONE, bulkResultLine, type AuditRow, type BulkResult, type Occurrence, type OccurrenceStatus, type ReviewFilter,
+  STATUS_LABEL, STATUS_TONE, bulkResultLine, runHealthOf, type AuditRow, type BulkResult, type Occurrence, type OccurrenceStatus, type ReviewFilter, type RunRow,
 } from "@/lib/breakCompliance";
 
 /**
@@ -261,6 +261,26 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
   const allPicked = selectable.length > 0 && picked.length === selectable.length;
   const togglePick = (id: string) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const autoCount = useMemo(() => (list.data ?? []).filter((o) => o.decided_automatically).length, [list.data]);
+  // Deciding many at once needs BLOCO 197's function; `autoReview` is only passed once
+  // that block is applied, so the bar never offers a button the database cannot answer.
+  const canBulk = canReview && !!autoReview;
+
+  // BLOCO 198: when the server's 5-minute check last ran, and whether it went wrong. Absent
+  // (the table not there yet, or no run) it says nothing rather than guess.
+  const lastRun = useQuery({
+    queryKey: ["break_compliance", "last-run"],
+    enabled: !!autoReview,
+    refetchInterval: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("break_compliance_runs")
+        .select("started_at, finished_at, found, auto_approved, alerts, errors")
+        .eq("skipped", false).order("started_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) return null;
+      return data as RunRow | null;
+    },
+  });
+  const runHealth = lastRun.data ? runHealthOf(lastRun.data, new Date()) : null;
 
   return (
     <div className="space-y-3">
@@ -306,7 +326,14 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
         </p>
       )}
 
-      {canReview && picked.length > 0 && (
+      {runHealth && (
+        <p className={cn("flex items-center gap-2 text-xs", runHealth.ok ? "text-muted-foreground" : "font-medium text-destructive")} role={runHealth.ok ? undefined : "alert"}>
+          <span className={cn("inline-block h-2 w-2 rounded-full", runHealth.ok ? "bg-emerald-600" : "bg-destructive")} aria-hidden />
+          {runHealth.text}
+        </p>
+      )}
+
+      {canBulk && picked.length > 0 && (
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-md" role="region" aria-label="Decide selected">
           <span className="px-1 text-sm font-medium">{picked.length} selected</span>
           <Button type="button" size="sm" onClick={() => setBulk("approved_exception")}>Approve</Button>
@@ -333,7 +360,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
               <table className="w-full min-w-[820px] text-sm">
                 <thead className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                   <tr>
-                    {canReview && (
+                    {canBulk && (
                       <th className="w-10 p-3">
                         {selectable.length > 0 && (
                           <Checkbox checked={allPicked} aria-label="Select every open occurrence shown"
@@ -347,7 +374,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
                 <tbody>
                   {shown.map((o) => (
                     <tr key={o.id} className={cn("border-b align-top last:border-0", selected.has(o.id) && o.status === "open" && "bg-primary/5")}>
-                      {canReview && (
+                      {canBulk && (
                         <td className="p-3">
                           {o.status === "open" && (
                             <Checkbox checked={selected.has(o.id)} onCheckedChange={() => togglePick(o.id)} aria-label={`Select ${o.full_name}, ${KIND_LABEL[o.kind]}`} />
@@ -388,7 +415,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
           </Card>
         )}
 
-      {canReview && <BulkDecisionDialog ids={picked} status={bulk} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()); }} />}
+      {canBulk && <BulkDecisionDialog ids={picked} status={bulk} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()); }} />}
       {canReview
         ? <OccurrenceDecisionDialog occurrence={deciding} onClose={() => setDeciding(null)} />
         : (

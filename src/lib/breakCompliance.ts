@@ -438,3 +438,39 @@ export function settingError(key: keyof typeof SETTING_BOUNDS, value: number): s
   }
   return null;
 }
+
+/* ------------------------------------------------ the server's 5-minute check (BLOCO 198) ---- */
+
+/** One row of `break_compliance_runs`. */
+export interface RunRow {
+  started_at: string;
+  finished_at: string | null;
+  found: number | null;
+  auto_approved: number | null;
+  alerts: number | null;
+  errors: { step: string; error: string }[] | null;
+}
+
+/** Older than this, the 5-minute check has stopped: three runs missed. */
+export const RUN_STALE_MIN = 15;
+
+/**
+ * Whether the server's check is healthy, in one line. Not ok when the last run is older
+ * than RUN_STALE_MIN minutes, never finished, or had a step fail.
+ */
+export function runHealthOf(r: RunRow, now: Date): { ok: boolean; text: string } {
+  const ageMin = Math.floor((now.getTime() - new Date(r.started_at).getTime()) / 60_000);
+  const ago = ageMin < 1 ? "just now" : ageMin < 60 ? `${ageMin} min ago` : `${Math.floor(ageMin / 60)} h ${ageMin % 60} min ago`;
+  const errors = r.errors ?? [];
+  if (errors.length > 0) {
+    return { ok: false, text: `The last automatic check (${ago}) had a problem in ${errors.map((e) => e.step.replace("_", " ")).join(", ")}: ${errors[0].error}` };
+  }
+  if (ageMin > RUN_STALE_MIN) return { ok: false, text: `The automatic check has not run for ${ago.replace(" ago", "")}. Tell the office: occurrences are not being found or announced.` };
+  if (!r.finished_at) return { ok: false, text: `The automatic check started ${ago} and has not finished.` };
+  const did = [
+    r.found ? `${r.found} new` : null,
+    r.auto_approved ? `${r.auto_approved} approved automatically` : null,
+    r.alerts ? `${r.alerts} alert${r.alerts === 1 ? "" : "s"} sent` : null,
+  ].filter(Boolean).join(", ");
+  return { ok: true, text: `Automatic check ran ${ago}${did ? `: ${did}` : ", nothing new"}. It runs every 5 minutes.` };
+}

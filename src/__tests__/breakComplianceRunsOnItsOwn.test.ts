@@ -25,9 +25,11 @@ describe("BLOCO 197 in the package", () => {
     expect(paste).toContain(block.trimEnd());
     expect(code(paste.replace(block.trimEnd(), ""))).toBe("notify pgrst, 'reload schema';");
   });
-  it("comes after BLOCO 196 and ends the package", () => {
+  // It ended the package until BLOCO 198 (the run log, 22/12/2026).
+  it("comes after BLOCO 196, ahead of BLOCO 198", () => {
     expect(all.indexOf("\n-- BLOCO 197\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 196\n"));
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+    expect(all).toContain(migration.trimEnd());
+    expect(all.indexOf("\n-- BLOCO 197\n")).toBeLessThan(all.indexOf("\n-- BLOCO 198\n"));
   });
   it("VERIFY-196 only reads", () => {
     expect(code(verify)).not.toMatch(/\b(insert|update|delete|create|alter|drop|grant|revoke)\b/i);
