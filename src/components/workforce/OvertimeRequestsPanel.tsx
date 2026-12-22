@@ -1,5 +1,5 @@
 import { announceSummary } from "@/lib/overtimeAnnounce";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,7 @@ import { OvertimeRulesDialog } from "@/components/workforce/OvertimeRulesDialog"
 import { answeredForDifferentHours, countStale, windowAnswered } from "@/lib/staleOvertimeAnswer";
 import { OvertimeCalendar, TOGGLE_ON } from "@/components/workforce/OvertimeCalendar";
 import { viewRange, viewTitle, duplicateOf, type CalendarView } from "@/lib/overtimeCalendar";
+import { MAX_OVERTIME_HEADCOUNT, headcountHint, parseHeadcount, plannedHoursCeiling } from "@/lib/overtimeAskForm";
 
 const fmtDate = (d: string) => d.split("-").reverse().join("/");
 const iso = (d: Date) =>
@@ -431,10 +432,13 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
   const [seenDefault, setSeenDefault] = useState<string | null>(null);
   /** More dates with the same hours and people — one ask each. */
   const [extraDates, setExtraDates] = useState<string[]>([]);
-  const [pickDate, setPickDate] = useState("");
   /** The review before several asks go out: each date, and any duplicate found. */
   const [review, setReview] = useState<{ date: string; duplicate: boolean }[] | null>(null);
   const [publishing, setPublishing] = useState(false);
+  /** Um duplo clique em "Publish" não pode correr o ciclo duas vezes antes de o botão desligar. */
+  const publishingRef = useRef(false);
+  /** O erro de "People needed" fica escondido até a pessoa mexer no campo ou tentar avançar. */
+  const [headcountTouched, setHeadcountTouched] = useState(false);
 
   // Opening from the Night tab starts on the night's hours, and from a calendar day on
   // that day. Only on opening: once the supervisor has typed a time, switching tabs
@@ -454,7 +458,7 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
       setShiftGroup(copyFrom.shift_group ?? "all");
       setNote(copyFrom.note ?? "");
     }
-    setExtraDates([]); setReview(null);
+    setExtraDates([]); setReview(null); setHeadcountTouched(false);
   }
   if (!open && seenDefault !== null) setSeenDefault(null);
 
@@ -470,9 +474,12 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
   const today = iso(new Date());
   const allDates = Array.from(new Set([onDate, ...extraDates].filter(Boolean))).sort();
 
+  const parsedHeadcount = parseHeadcount(headcount);
+  const headcountError = headcountTouched ? parsedHeadcount.error : null;
+
   const payload = (date: string) => ({
     // No number: the ask books everybody who says yes (BLOCO 102).
-    on_date: date, starts_at: startsAt, ends_at: endsAt, headcount: headcount.trim() ? Number(headcount) : null,
+    on_date: date, starts_at: startsAt, ends_at: endsAt, headcount: parsedHeadcount.value,
     department: department === "all" ? null : department,
     shift_group: shiftGroup === "all" ? null : shiftGroup,
     note: note.trim() || null,
@@ -481,9 +488,8 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
   const validate = (): boolean => {
     if (!onDate) { toast.error("Pick a date."); return false; }
     if (allDates.some((d) => d < today)) { toast.error("Overtime cannot be asked for a day that has passed."); return false; }
-    if (headcount.trim() && (!Number.isInteger(Number(headcount)) || Number(headcount) <= 0)) {
-      toast.error("People needed: leave it empty, or a whole number above zero."); return false;
-    }
+    // O erro aparece por baixo do campo, não num toast que desaparece.
+    if (parsedHeadcount.error) { setHeadcountTouched(true); document.getElementById("ot-n")?.focus(); return false; }
     if (startsAt === endsAt) { toast.error("Start and end cannot be the same time."); return false; }
     return true;
   };
@@ -514,7 +520,8 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
    * failure part-way says which dates went out and which did not.
    */
   const publishAll = async () => {
-    if (!review) return;
+    if (!review || publishingRef.current) return;
+    publishingRef.current = true;
     setPublishing(true);
     const done: string[] = []; const failed: string[] = [];
     let lastPush: Awaited<ReturnType<typeof createRequest.mutateAsync>>["push"] | undefined;
@@ -523,6 +530,7 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
       try { lastPush = (await createRequest.mutateAsync(payload(row.date))).push; done.push(row.date); }
       catch { failed.push(row.date); }
     }
+    publishingRef.current = false;
     setPublishing(false);
     const skipped = review.filter((r) => r.duplicate).length;
     if (done.length === 1 && !failed.length && !skipped) {
@@ -541,6 +549,8 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
   };
 
   const toPublish = review?.filter((r) => !r.duplicate).length ?? 0;
+  const hoursCeiling = plannedHoursCeiling(toPublish, parsedHeadcount.value, startsAt, endsAt);
+  const crewLabel = shiftGroup === "all" ? "Every crew" : `${shiftGroup} crew`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -569,11 +579,35 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
                 </li>
               ))}
             </ul>
+            {/* Tudo o que vai sair, e não só a data: a nota, a crew e as horas também chegam ao telemóvel. */}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm" aria-label="What goes out">
+              <dt className="text-muted-foreground">Hours</dt>
+              <dd className="tabular-nums">{windowLabel(startsAt, endsAt)} · {hoursBetween(startsAt, endsAt)}</dd>
+              <dt className="text-muted-foreground">People</dt>
+              <dd>{parsedHeadcount.value != null ? `${parsedHeadcount.value} per ask (the rest go to reserve)` : "No limit — everyone who says yes"}</dd>
+              <dt className="text-muted-foreground">Who is asked</dt>
+              <dd>{department === "all" ? "Everyone" : department} · {crewLabel}</dd>
+              <dt className="text-muted-foreground">Note</dt>
+              <dd className="break-words">{note.trim() ? `“${note.trim()}”` : <span className="text-muted-foreground">—</span>}</dd>
+              {toPublish > 0 && (
+                <>
+                  <dt className="text-muted-foreground">Up to</dt>
+                  <dd className="tabular-nums" data-testid="ot-hours-ceiling">
+                    {hoursCeiling != null ? `${hoursCeiling} h of overtime` : "no ceiling on hours (no number of people)"}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {toPublish === 0 && (
+              <p role="alert" className="text-sm font-medium text-warning-strong">
+                Nothing new to publish: every date already has this ask. Go back and change the date or the shift.
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setReview(null)} disabled={publishing}>Back</Button>
               <Button onClick={() => void publishAll()} disabled={publishing || toPublish === 0}>
                 {publishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Publish {toPublish} {toPublish === 1 ? "ask" : "asks"}
+                {toPublish === 0 ? "Nothing to publish" : `Publish ${toPublish} ${toPublish === 1 ? "ask" : "asks"}`}
               </Button>
             </div>
           </div>
@@ -586,12 +620,12 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
           {/* The same ask on other days: one ask per date, reviewed before anything goes out. */}
           <div className="grid gap-1.5">
             <Label>Also on (optional)</Label>
+            {/* Um passo só: escolher o dia já o junta. Antes era um campo vazio ("−") e um botão
+                "Add date" que não fazia nada até se escolher o dia no outro. */}
             <div className="flex flex-wrap items-center gap-2">
-              <DateField value={pickDate} onChange={setPickDate} min={today} aria-label="Another date" />
-              <Button type="button" size="sm" variant="outline" disabled={!pickDate || allDates.includes(pickDate)}
-                onClick={() => { setExtraDates((d) => [...d, pickDate]); setPickDate(""); }}>
-                <Plus className="mr-1 h-4 w-4" /> Add date
-              </Button>
+              <DateField value="" min={today} aria-label="Add another date"
+                onChange={(d) => { if (d && !allDates.includes(d)) setExtraDates((xs) => [...xs, d]); }} />
+              <span className="text-xs text-muted-foreground">Pick a day to add it. Each date becomes its own ask.</span>
             </div>
             {extraDates.length > 0 && (
               <ul className="flex flex-wrap gap-1.5" aria-label="Other dates">
@@ -657,13 +691,12 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
           )}
           <div className="grid gap-1.5">
             <Label htmlFor="ot-n">People needed <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Input id="ot-n" type="number" min={1} inputMode="numeric" placeholder="Everyone who says yes"
-              value={headcount} onChange={(e) => setHeadcount(e.target.value)} aria-describedby="ot-n-hint" />
-            <p id="ot-n-hint" className="text-xs text-muted-foreground">
-              {headcount.trim()
-                ? `The first ${headcount} to say yes are booked; anyone after goes on the reserve list.`
-                : "Empty: everyone who says yes is booked, and you get an alert for each."}
-            </p>
+            <Input id="ot-n" type="number" min={1} max={MAX_OVERTIME_HEADCOUNT} step={1} inputMode="numeric" placeholder="Everyone who says yes"
+              value={headcount} onChange={(e) => { setHeadcount(e.target.value); setHeadcountTouched(true); }}
+              aria-invalid={headcountError ? true : undefined} aria-describedby="ot-n-hint ot-n-error"
+              className={cn(headcountError && "border-destructive focus-visible:ring-destructive")} />
+            <p id="ot-n-hint" className="text-xs text-muted-foreground">{headcountHint(headcount)}</p>
+            {headcountError && <p id="ot-n-error" role="alert" className="text-xs font-medium text-destructive">{headcountError}</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
@@ -693,7 +726,7 @@ function NewRequestDialog({ open, onOpenChange, defaultShift, defaultDate, roste
             <Label htmlFor="ot-note">Note (optional)</Label>
             <Textarea id="ot-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Line 3, packing. Bring safety boots." />
           </div>
-          <Button onClick={submit} disabled={createRequest.isPending}>
+          <Button onClick={submit} disabled={createRequest.isPending || !!headcountError}>
             {createRequest.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {allDates.length > 1 ? `Review ${allDates.length} asks` : "Review the ask"}
           </Button>
@@ -799,7 +832,8 @@ function RequestCard({ request, ctx, mayManage }: { request: OvertimeRequest; ct
   const taken = placesTaken(responses, (id) => outcomeByResponse.get(id));
   // Only an ask that kept a number (from before BLOCO 102) can be full.
   const full = request.headcount != null && taken >= request.headcount;
-  const edBadCount = !!edCount.trim() && (!Number.isInteger(Number(edCount)) || Number(edCount) <= 0);
+  const edCountError = parseHeadcount(edCount).error;
+  const edBadCount = edCountError !== null;
   const edBelowTaken = !!edCount.trim() && Number(edCount) < taken;
   const state = askState(request, responses);
   const shift = askShift(request);
@@ -1189,8 +1223,10 @@ function RequestCard({ request, ctx, mayManage }: { request: OvertimeRequest; ct
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ed-count">People needed <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Input id="ed-count" type="number" min={1} value={edCount} placeholder="Everyone who says yes"
-                onChange={(e) => setEdCount(e.target.value)} />
+              <Input id="ed-count" type="number" min={1} max={MAX_OVERTIME_HEADCOUNT} step={1} value={edCount} placeholder="Everyone who says yes"
+                onChange={(e) => setEdCount(e.target.value)}
+                aria-invalid={edBadCount ? true : undefined} aria-describedby={edBadCount ? "ed-count-error" : undefined} />
+              {edBadCount && <p id="ed-count-error" role="alert" className="text-xs font-medium text-destructive">{edCountError}</p>}
             </div>
             <div className="space-y-1.5">
               {/* Quem pode responder, pela sua crew. Não é o turno da overtime — esse é a hora acima. */}

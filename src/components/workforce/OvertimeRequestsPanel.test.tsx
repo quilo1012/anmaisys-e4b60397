@@ -239,4 +239,57 @@ describe("publishing an ask", () => {
     await vi.waitFor(() => expect(createAsync).toHaveBeenCalledTimes(1));
     expect("excluded_shift_groups" in createAsync.mock.calls[0][0]).toBe(false);
   });
+
+  // "People needed" aceitava 99999, e o texto de ajuda repetia "-5" enquanto o erro era só um toast.
+  it("diz o erro de People needed por baixo do campo e não deixa avançar", async () => {
+    render(<OvertimeRequestsPanel />);
+    fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
+    const field = await screen.findByLabelText(/People needed/);
+    for (const bad of ["99999", "-5"]) {
+      fireEvent.change(field, { target: { value: bad } });
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByRole("alert")).toHaveTextContent(bad === "99999" ? /At most 50/ : /at least 1|whole number/);
+      expect(screen.getByText(/to say yes|everyone who says yes/i).textContent).not.toContain(bad);
+      expect(screen.getByRole("button", { name: /Review/ })).toBeDisabled();
+    }
+    fireEvent.change(field, { target: { value: "4" } });
+    expect(field).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByText(/The first 4 to say yes are booked/)).toBeInTheDocument();
+  });
+
+  it("mostra na revisão tudo o que vai sair: horas, pessoas, crew, nota e o teto de horas", async () => {
+    render(<OvertimeRequestsPanel />);
+    fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
+    fireEvent.change(await screen.findByLabelText(/People needed/), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3, packing" } });
+    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+    const what = await screen.findByLabelText("What goes out");
+    expect(what).toHaveTextContent("3 per ask");
+    expect(what).toHaveTextContent("Every crew");
+    expect(what).toHaveTextContent("“Line 3, packing”");
+    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("36 h of overtime");
+  });
+
+  it("um duplo clique em Publish publica uma vez só", async () => {
+    render(<OvertimeRequestsPanel />);
+    fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
+    await screen.findByLabelText("Crew asked");
+    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+    const publish = await screen.findByRole("button", { name: /Publish 1 ask/i });
+    fireEvent.click(publish); fireEvent.click(publish);
+    await vi.waitFor(() => expect(createAsync).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(createAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("quando todas as datas já têm o pedido, diz que não há nada a publicar", async () => {
+    const hooks = await import("@/hooks/useOvertimeRequests");
+    vi.mocked(hooks.asksOnDates).mockResolvedValueOnce(requests as never);
+    render(<OvertimeRequestsPanel />);
+    fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
+    await screen.findByLabelText("Crew asked");
+    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+    expect(await screen.findByText(/Nothing new to publish/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
+  });
 });
