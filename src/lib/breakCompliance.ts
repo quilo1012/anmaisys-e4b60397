@@ -474,3 +474,15 @@ export function runHealthOf(r: RunRow, now: Date): { ok: boolean; text: string }
   ].filter(Boolean).join(", ");
   return { ok: true, text: `Automatic check ran ${ago}${did ? `: ${did}` : ", nothing new"}. It runs every 5 minutes.` };
 }
+
+/* ----------------------------------------------------------- who reviews breaks (BLOCO 199) ---- */
+
+/** One login `break_reviewer_candidates` offers. */
+export interface ReviewerCandidate { user_id: string; name: string; roles: string; has_push: boolean; chosen: boolean }
+
+/** The toast after saving the list: who reviews now. */
+export function reviewersChangeLine(candidates: readonly ReviewerCandidate[], picked: ReadonlySet<string>): string {
+  if (picked.size === 0) return "Saved: every admin and manager reviews breaks";
+  const names = candidates.filter((c) => picked.has(c.user_id)).map((c) => c.name);
+  return `Saved: ${names.join(", ")} review breaks`;
+}

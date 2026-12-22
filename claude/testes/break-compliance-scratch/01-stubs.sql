@@ -27,3 +27,6 @@ create function cron.schedule(n text, s text, c text) returns bigint language sq
 -- What BLOCO 196's kiosk check reads (not exercised here).
 create function public.can_punch_kiosk(uid uuid) returns boolean language sql stable as $$ select true $$;
 create function public.kiosk_person(code text) returns table (id uuid, full_name text) language sql stable as $$ select null::uuid, null::text where false $$;
+-- What BLOCO 199 reads.
+create table if not exists public.push_subscriptions (id uuid primary key default gen_random_uuid(), user_id uuid);
+create or replace function public.can_manage_breaks(uid uuid) returns boolean language sql stable as $$ select public.has_action(uid, 'breaks.manage', array['admin','manager','production_office_admin']::app_role[]) $$;

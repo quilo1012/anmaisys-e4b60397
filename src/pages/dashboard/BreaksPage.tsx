@@ -7,6 +7,7 @@ import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHis
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
 import { BreakComplianceByEmployee } from "@/components/breaks/BreakComplianceByEmployee";
 import { BreakComplianceReview } from "@/components/breaks/BreakComplianceReview";
+import { BreakReviewersCard } from "@/components/breaks/BreakReviewersCard";
 import { settingError } from "@/lib/breakCompliance";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { toast } from "sonner";
@@ -46,6 +47,8 @@ type Settings = {
   near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean;
   /** BLOCO 197; absent until that block is applied, so the screen never depends on it. */
   auto_review_enabled?: boolean; auto_review_grace_min?: number;
+  /** BLOCO 199: who reviews breaks; absent until applied. */
+  break_reviewers?: string[];
 };
 const SETTINGS_DEFAULTS: Settings = {
   long_shift_break_min: 75, short_shift_break_min: 60, long_shift_from_hours: 10,
@@ -254,10 +257,23 @@ function EmployeePicker({ employees, value, onChange, exclude }: {
 }
 
 export default function BreaksPage() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const canManage = can(role, "breaks.manage");
   const canKiosk = can(role, "breaks.kiosk");
-  const canReview = can(role, "breaks.review");
+  // BLOCO 199: with a named list of reviewers, the server decides who may review
+  // (`can_review_breaks`), not the role. The role's answer stands until the server's
+  // arrives, and if it cannot be asked.
+  const reviewerCheck = useQuery({
+    queryKey: ["can_review_breaks", user?.id],
+    enabled: !!user?.id,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("can_review_breaks", { uid: user!.id });
+      if (error) throw error;
+      return !!data;
+    },
+  });
+  const canReview = reviewerCheck.data ?? can(role, "breaks.review");
   // The break-review alert links to ?tab=compliance (BLOCO 197).
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -747,6 +763,7 @@ export default function BreaksPage() {
                     )}
                     <Button type="submit" disabled={saveLimit.isPending}>Save</Button>
                   </form>
+                  {settings.data?.break_reviewers !== undefined && <BreakReviewersCard />}
                   <p className="text-xs text-muted-foreground">
                     The shift length comes from each employee's rota. The allowance is the total of all breaks in the shift. Each break taken adds {TOLERANCE_PER_BREAK_MIN} min
                     of tolerance, up to {TOLERATED_BREAKS} breaks ({TOLERANCE_PER_BREAK_MIN * TOLERATED_BREAKS} min): past the allowance but inside the tolerance shows amber, past both turns red on the Now list.
