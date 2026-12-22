@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { currentShift } from "@/lib/operationalShift";
 import { ReadFailed } from "@/components/workforce/ReadFailed";
+import { EditEntitlementDialog } from "@/components/workforce/EditEntitlementDialog";
 import { ClockCoverageNote } from "@/components/workforce/ClockCoverageNote";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { BackButton } from "@/components/BackButton";
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CalendarDays, Check, X, Plus, Loader2 } from "lucide-react";
+import { CalendarDays, Check, X, Plus, Loader2, Pencil } from "lucide-react";
 import { useRole } from "@/hooks/useRole";
 import { useAuth } from "@/contexts/AuthContext";
 import { leaveDays, describeLeaveDays, describeLeaveWrite, leaveBalance, leaveYearOf, countSpells, leaveRangeProblem, leaveSpellsInWindow, type LeaveWriteResult } from "@/lib/leaveDays";
@@ -58,6 +59,7 @@ export default function LeavePage() {
   const isAdmin = is("admin");
 
   const [showNewEnt, setShowNewEnt] = useState(false);
+  const [editEntId, setEditEntId] = useState<string | null>(null);
   const [entName, setEntName] = useState("");
   const [entDays, setEntDays] = useState<number[]>([1, 2, 3, 4]);
   const [entStart, setEntStart] = useState("06:00");
@@ -321,6 +323,7 @@ export default function LeavePage() {
       .filter((p) => p.people > 0)
       .sort((a, b) => b.people - a.people);
   }, [patterns, roster, holidayDays, today]);
+  const editing = byPattern.find((p) => p.id === editEntId);
 
   /** Approved leave running now or starting within a fortnight. */
   /**
@@ -684,6 +687,7 @@ export default function LeavePage() {
                       <TableHead className="text-right">Remaining</TableHead>
                       <TableHead className="text-right">Annual total</TableHead>
                       <TableHead className="text-right">Bank hols</TableHead>
+                      {isAdmin && <TableHead className="w-12"><span className="sr-only">Edit</span></TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -710,6 +714,14 @@ export default function LeavePage() {
                           {p.bankHols == null ? <span className="text-muted-foreground">—</span>
                             : p.bankHols ? "included" : <span className="text-warning-strong">on top</span>}
                         </TableCell>
+                        {isAdmin && (
+                          <TableCell className="text-right">
+                            <Button size="icon" variant="ghost" className="h-8 w-8"
+                              aria-label={`Edit entitlement for ${p.name}`} onClick={() => setEditEntId(p.id)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -717,6 +729,15 @@ export default function LeavePage() {
               </CardContent>
             </Card>
           </div>
+        )}
+
+        {isAdmin && editing && (
+          <EditEntitlementDialog
+            key={editing.id}
+            entitlement={editing}
+            onClose={() => setEditEntId(null)}
+            onSaved={() => qc.invalidateQueries({ queryKey: ["leave-patterns"] })}
+          />
         )}
 
         <Dialog open={showNewEnt} onOpenChange={(o) => { if (!entBusy) setShowNewEnt(o); }}>
