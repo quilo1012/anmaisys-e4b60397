@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readFileSync, mkdtempSync, chownSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, mkdtempSync, chownSync, rmSync, realpathSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,9 +10,22 @@ const sql = readFileSync(resolve(root, "drizzle/migrations/0011_foreign_body_nev
 let dir: string;
 let started = false;
 const owner = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
+/**
+ * Where the PostgreSQL programs are. Debian and Ubuntu (GitHub Actions) keep them in
+ * /usr/lib/postgresql/<version>/bin: initdb and pg_ctl are not in /usr/bin at all, and psql
+ * there is a wrapper. Elsewhere (Nix) /usr/bin links to the installation; resolve the link,
+ * so PostgreSQL finds its own extension libraries.
+ */
+function pgProgram(command: string): string {
+  const debian = "/usr/lib/postgresql";
+  const versions = existsSync(debian) ? readdirSync(debian).sort((a, b) => Number(b) - Number(a)) : [];
+  const found = versions.map((v) => `${debian}/${v}/bin/${command}`).find((f) => existsSync(f));
+  if (found) return found;
+  if (existsSync(`/usr/bin/${command}`)) return realpathSync(`/usr/bin/${command}`);
+  throw new Error(`PostgreSQL's ${command} was not found: this test needs the PostgreSQL server installed.`);
+}
 function run(command: string, args: string[], input?: string): string {
-  // Resolve the Nix installation, so PostgreSQL finds its own extension libraries.
-  const r = spawnSync(realpathSync(`/usr/bin/${command}`), args, {
+  const r = spawnSync(pgProgram(command), args, {
     ...owner, input, encoding: "utf8",
     env: { ...process.env, PGHOST: dir, PGPORT: "55439", PGUSER: "postgres", PGDATABASE: "postgres", PGPASSWORD: "" },
   });
