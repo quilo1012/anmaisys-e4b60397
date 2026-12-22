@@ -49,7 +49,7 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     answer({ state: "off" });
     open();
     await act(async () => {});
-    expect(screen.getByText("Going on break or coming back?")).toBeTruthy();
+    expect(screen.getByText("Once when you go on break. Again when you are back.")).toBeTruthy();
     expect(screen.queryByTestId("kiosk-timemoto-backup")).toBeNull();
     await pass("3870125");
     expect(kinds()).toEqual(["break_start"]);

@@ -80,7 +80,10 @@ export default {
   				'amber-hover': '#E5A41F',
   				'amber-ink': '#6B4A00',
   				paper: '#F4F6F8',
-  				line: '#D9E0E7'
+  				line: '#D9E0E7',
+  				/* Refused / no connection, and the "online" mark on navy. */
+  				red: '#A3161F',
+  				online: '#6EE7B7'
   			},
   			/* Fixo nos dois temas — o cartão de autenticação é sempre claro. Ver index.css. */
   			auth: {
