@@ -70,3 +70,10 @@ export function boardNoteOf(b: BoardCheck | null): BoardNote | null {
   const why: Record<string, string> = { holiday: "marked on holiday", sick: "marked off sick", unpaid: "marked on unpaid leave" };
   return { title: b.status && why[b.status] ? `You are ${why[b.status]} on today's board` : "You are not on today's board" };
 }
+
+// BLOCO 202: whether the person's shift is over, asked before a pass starts a break.
+export type ShiftCheck = { shift_end: string | null; after_end: boolean };
+/** The end of the shift when it has passed; null when it has not, or is not known. */
+export function endedShiftOf(c: ShiftCheck | null): string | null {
+  return c?.after_end && c.shift_end ? c.shift_end : null;
+}
