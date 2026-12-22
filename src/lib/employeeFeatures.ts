@@ -22,6 +22,15 @@ export const EMPLOYEE_FEATURES = {
    * no menu row, no card or tile on the home screen, and the page sends them home.
    */
   myBreaks: false,
+  /**
+   * Ask for leave (BLOCO 194): the "My leave" card on the employee home screen, where the
+   * employee asks for holiday or unpaid leave and withdraws a pending request. Off on the
+   * employee login (owner, 22/12/2026): built and kept, not shown yet. The card is not
+   * rendered, so nothing is read or sent; the database functions (`request_my_leave`,
+   * `cancel_my_leave`, `my_leave_requests`) stay in production, and Annual Leave keeps
+   * working for the people who decide leave.
+   */
+  askForLeave: false,
 } as const;
 
 export type EmployeeFeature = keyof typeof EMPLOYEE_FEATURES;

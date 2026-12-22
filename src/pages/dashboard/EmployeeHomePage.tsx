@@ -84,7 +84,7 @@ export default function EmployeeHomePage() {
             <HolidayCard />
           </div>
         )}
-        {linked && <MyLeaveSection />}
+        {linked && employeeFeatureOn("askForLeave") && <MyLeaveSection />}
         {linked && employeeFeatureOn("myBreaks") && <MyBreaksCard />}
 
         <nav aria-label="Your screens" className="grid gap-3 sm:grid-cols-2">
