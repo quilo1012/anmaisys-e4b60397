@@ -11,7 +11,8 @@
  */
 import { breakLimitMin } from "./breakRule";
 
-export type OccurrenceKind = "over_allowance" | "near_shift_end" | "beyond_shift_end" | "outside_shift";
+// not_on_board (BLOCO 196): a break on a day the board has no working row for the person.
+export type OccurrenceKind = "over_allowance" | "near_shift_end" | "beyond_shift_end" | "outside_shift" | "not_on_board";
 export type OccurrenceStatus = "open" | "approved_exception" | "registration_error" | "rejected";
 /** The supervisor dashboard's filters: the four statuses, and the recurring patterns. */
 export type ReviewFilter = OccurrenceStatus | "recurring";
@@ -22,6 +23,7 @@ export const KIND_LABEL: Record<OccurrenceKind, string> = {
   near_shift_end: "Break near the shift end",
   beyond_shift_end: "Break overlaps the shift end",
   outside_shift: "Break outside the shift",
+  not_on_board: "Break while not on the board",
 };
 
 export const STATUS_LABEL: Record<OccurrenceStatus, string> = {
@@ -330,7 +332,11 @@ export interface OccurrenceFacts {
   minutes_past_end?: number | null;
   minutes_after_end?: number | null;
   still_applies?: boolean;
+  /** not_on_board: the board row's status that day, or "none". */
+  board_status?: string | null;
 }
+
+const BOARD_STATUS_WORDS: Record<string, string> = { holiday: "on holiday", sick: "off sick", unpaid: "on unpaid leave" };
 
 /** A short line saying what happened, from the facts. */
 export function occurrenceSummary(kind: OccurrenceKind, f: OccurrenceFacts, fmt: (iso: string) => string): string {
@@ -341,6 +347,10 @@ export function occurrenceSummary(kind: OccurrenceKind, f: OccurrenceFacts, fmt:
   }
   if (kind === "near_shift_end") {
     return `Break started ${at(f.break_start)}; shift ends ${at(f.effective_end)} (window ${f.window_min ?? 0} min)`;
+  }
+  if (kind === "not_on_board") {
+    const st = f.board_status && f.board_status !== "none" ? BOARD_STATUS_WORDS[f.board_status] ?? f.board_status : null;
+    return `Break started ${at(f.break_start)}` + (st ? `; marked ${st} on the board that day` : "; not on the board that day");
   }
   if (kind === "outside_shift") {
     const after = f.minutes_after_end ?? null;
