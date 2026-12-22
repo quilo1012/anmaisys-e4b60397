@@ -139,3 +139,21 @@ export function planAskDates(input: {
     return { date, action: "publish", reason: null, holiday };
   });
 }
+
+/**
+ * The phone alert each person gets for a new ask, word for word as the database writes it
+ * (`overtime_request_notify`, supabase/migrations/20261018160000_a_yes_is_a_booking.sql):
+ *   title  New overtime available
+ *   body   Dy DD/MM · Day|Night · HH:MM–HH:MM [· department] [· need N]
+ * Day is a start from 06:00 to 17:59, as the trigger decides it. The note is not in the
+ * alert: people read it on the ask in My Overtime.
+ */
+export const ALERT_TITLE = "New overtime available";
+export function alertBody(a: { date: string; startsAt: string; endsAt: string; department: string | null; headcount: number | null }): string {
+  const d = parseDay(a.date);
+  const dy = d.toLocaleDateString("en-GB", { weekday: "short" }).slice(0, 3);
+  const h = Number(a.startsAt.slice(0, 2));
+  return `${dy} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${h >= 6 && h < 18 ? "Day" : "Night"} · ${a.startsAt.slice(0, 5)}–${a.endsAt.slice(0, 5)}`
+    + (a.department ? ` · ${a.department}` : "")
+    + (a.headcount != null ? ` · need ${a.headcount}` : "");
+}

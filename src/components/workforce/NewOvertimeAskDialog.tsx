@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import {
-  AlertTriangle, Check, ChevronLeft, ChevronRight, Loader2, Minus, Plus, X,
+  AlertTriangle, Bell, Check, ChevronLeft, ChevronRight, Loader2, Minus, Plus, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import { askShift, windowMinutes, OVERTIME_SHIFTS, type OvertimeShift } from "@/
 import { duplicateOf } from "@/lib/overtimeCalendar";
 import {
   MAX_ASK_DATES, MAX_OVERTIME_HEADCOUNT, OVERTIME_LENGTHS, SHIFT_HOURS, SHIFT_HOURS_8,
-  addDays, headcountHint, isoDay, monthWeeks, parseDay, parseHeadcount, planAskDates, plannedHoursCeiling, quickDates,
+  ALERT_TITLE, addDays, alertBody, headcountHint, isoDay, monthWeeks, parseDay, parseHeadcount, planAskDates, plannedHoursCeiling, quickDates,
   type OvertimeLength, type PlanRow, type QuickPick,
 } from "@/lib/overtimeAskForm";
 import { bankHoliday } from "@/lib/ukBankHolidays";
@@ -278,211 +278,225 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
   const reviewLabel = sortedDates.length > 1 ? `Review ${sortedDates.length} days` : "Review the ask";
   const publishLabel = toPublish.length === 0 ? "Nothing to publish" : `Publish ${toPublish.length} ${toPublish.length === 1 ? "ask" : "asks"}`;
 
+  const firstOut = toPublish[0]?.date ?? sortedDates[0] ?? null;
+  const alertText = firstOut
+    ? alertBody({ date: firstOut, startsAt, endsAt, department: department === "all" ? null : department, headcount: parsedHeadcount.value })
+    : null;
+
   return (
     <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent
         onKeyDown={onKeyDown}
         // Start on the picked day, not on the first button of the header.
         onOpenAutoFocus={(e) => { e.preventDefault(); document.querySelector<HTMLButtonElement>('[data-day][tabindex="0"]')?.focus(); }}
-        className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="space-y-1 border-b px-6 pb-4 pt-5 text-left">
-          <DialogTitle>{step === "confirm" ? "Review before publishing" : "New overtime ask"}</DialogTitle>
-          <DialogDescription>
-            {step === "confirm"
-              ? "Each date becomes its own ask, and everyone it applies to is told. Nothing is published until you confirm."
-              : "Say when. Everyone it applies to will see it. Whoever says yes is booked, and you get an alert."}
-          </DialogDescription>
-          <ol className="flex items-center gap-2 pt-2 text-xs text-muted-foreground" aria-label="Steps">
+        className="flex max-h-[94vh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
+        {/* One line of header: what this is, and where the supervisor is in it. */}
+        <DialogHeader className="flex-row flex-wrap items-center justify-between gap-x-6 gap-y-1 space-y-0 border-b px-6 py-3.5 pr-12 text-left">
+          <div className="min-w-0">
+            <DialogTitle className="text-lg">{step === "confirm" ? "Review before publishing" : "New overtime ask"}</DialogTitle>
+            <DialogDescription className="text-xs">
+              {step === "confirm"
+                ? "Nothing is published until you press Publish."
+                : "Whoever says yes is booked, and you get an alert."}
+            </DialogDescription>
+          </div>
+          <ol className="flex items-center gap-2 text-xs text-muted-foreground" aria-label="Steps">
             <StepDot n={1} label="Details" state={step === "details" ? "current" : "done"} />
             <ChevronRight className="h-3 w-3" aria-hidden />
             <StepDot n={2} label="Confirm" state={step === "confirm" ? "current" : "todo"} />
           </ol>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_300px] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
           {/* ---------------- left: the ask ---------------- */}
           {step === "details" ? (
-            <div className="grid content-start gap-6 p-6 md:overflow-y-auto">
-              <section aria-labelledby="ot-dates-label" className="grid gap-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 id="ot-dates-label" className="text-sm font-semibold">Dates</h3>
-                  <span className="text-xs text-muted-foreground" aria-live="polite">
-                    {sortedDates.length === 0 ? "Pick one or more days." : `${sortedDates.length} ${sortedDates.length === 1 ? "day" : "days"} picked. Each becomes its own ask.`}
-                  </span>
-                </div>
-                <div className="rounded-xl border p-3">
-                  <div className="mb-2 flex items-center justify-between">
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Previous month"
-                      disabled={monthFirst <= isoDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}
-                      onClick={() => moveMonth(-1)}><ChevronLeft className="h-4 w-4" /></Button>
-                    <span className="text-sm font-semibold" aria-live="polite">
-                      {new Date(month.y, month.m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+            <div className="grid content-start gap-4 p-5 md:overflow-y-auto lg:p-6">
+              <div className="grid gap-6 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)]">
+                {/* -------- when: the days -------- */}
+                <section aria-labelledby="ot-dates-label" className="grid content-start gap-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 id="ot-dates-label" className="text-sm font-semibold">Days</h3>
+                    <span className="text-xs text-muted-foreground" aria-live="polite">
+                      {sortedDates.length === 0 ? "Pick one or more" : `${sortedDates.length} picked`}
                     </span>
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Next month"
-                      onClick={() => moveMonth(1)}><ChevronRight className="h-4 w-4" /></Button>
                   </div>
-                  <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground" aria-hidden>
-                    {WEEKDAYS.map((w) => <span key={w}>{w}</span>)}
+                  <div className="rounded-lg border bg-background p-2.5">
+                    <div className="mb-1 flex items-center justify-between">
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Previous month"
+                        disabled={monthFirst <= isoDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}
+                        onClick={() => moveMonth(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+                      <span className="text-sm font-semibold" aria-live="polite">
+                        {new Date(month.y, month.m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+                      </span>
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Next month"
+                        onClick={() => moveMonth(1)}><ChevronRight className="h-4 w-4" /></Button>
+                    </div>
+                    <div className="grid grid-cols-7 text-center text-[11px] font-medium text-muted-foreground" aria-hidden>
+                      {WEEKDAYS.map((w) => <span key={w} className="py-1">{w.slice(0, 2)}</span>)}
+                    </div>
+                    <div role="group" aria-label="Calendar dates" className="grid gap-0.5" onKeyDown={onGridKey}>
+                      {weeks.map((week, i) => (
+                        <div key={i} className="grid grid-cols-7 gap-0.5">
+                          {week.map((d, j) => {
+                            if (!d) return <span key={j} />;
+                            const past = d < today, on = sortedDates.includes(d), hol = bankHoliday(d), n = asksPerDay.get(d) ?? 0;
+                            // The calendar shows the outcome where the click was: a picked day that will be
+                            // skipped (already published, or its window has begun) is amber, not solid blue.
+                            const skip = on && checked && planByDate.get(d)?.action === "skip";
+                            const tabbable = d === tabbableDay;
+                            return (
+                              <button key={d} type="button" data-day={d} disabled={past} aria-pressed={on}
+                                tabIndex={tabbable ? 0 : -1} onClick={() => toggleDate(d)}
+                                title={[hol, n ? `${n} overtime ${n === 1 ? "ask" : "asks"} already on this day` : ""].filter(Boolean).join(" · ") || undefined}
+                                aria-label={`${fmtDay(d)}${hol ? `, ${hol}` : ""}${n ? `, ${n} overtime ${n === 1 ? "ask" : "asks"} on this day` : ""}${skip ? ", will be skipped" : ""}`}
+                                className={cn(
+                                  "relative h-8 rounded-md text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                  past ? "cursor-not-allowed text-muted-foreground/35" : "hover:bg-accent",
+                                  d === today && !on && "font-semibold underline decoration-2 underline-offset-4",
+                                  hol && !on && "font-semibold text-destructive",
+                                  on && !skip && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                                  skip && "bg-warning/15 font-semibold text-warning-strong ring-2 ring-inset ring-warning hover:bg-warning/25",
+                                )}>
+                                {Number(d.slice(8))}
+                                {n > 0 && <span aria-hidden className={cn("absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full", on && !skip ? "bg-primary-foreground" : "bg-warning")} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div role="group" aria-label="Calendar dates" className="mt-1 grid gap-1" onKeyDown={onGridKey}>
-                    {weeks.map((week, i) => (
-                      <div key={i} className="grid grid-cols-7 gap-1">
-                        {week.map((d, j) => {
-                          if (!d) return <span key={j} />;
-                          const past = d < today, on = sortedDates.includes(d), hol = bankHoliday(d), n = asksPerDay.get(d) ?? 0;
-                          // The calendar shows the outcome where the click was: a picked day that will be
-                          // skipped (already published, or its window has begun) is amber, not solid blue.
-                          const skip = on && checked && planByDate.get(d)?.action === "skip";
-                          const tabbable = d === tabbableDay;
-                          return (
-                            <button key={d} type="button" data-day={d} disabled={past} aria-pressed={on}
-                              tabIndex={tabbable ? 0 : -1} onClick={() => toggleDate(d)}
-                              title={[hol, n ? `${n} ask${n === 1 ? "" : "s"} already published` : ""].filter(Boolean).join(" · ") || undefined}
-                              aria-label={`${fmtDay(d)}${hol ? `, ${hol}` : ""}${n ? `, ${n} overtime ${n === 1 ? "ask" : "asks"} on this day` : ""}${skip ? ", will be skipped" : ""}`}
-                              className={cn(
-                                "relative h-10 rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                past ? "cursor-not-allowed text-muted-foreground/40" : "hover:bg-accent",
-                                d === today && !on && "ring-1 ring-inset ring-border",
-                                hol && !on && "font-semibold text-destructive",
-                                on && !skip && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
-                                skip && "bg-warning/15 font-semibold text-warning-strong ring-2 ring-inset ring-warning hover:bg-warning/25",
-                              )}>
-                              {Number(d.slice(8))}
-                              {n > 0 && <span aria-hidden className={cn("absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full", on && !skip ? "bg-primary-foreground" : "bg-warning")} />}
-                            </button>
-                          );
-                        })}
-                      </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK.map((q) => (
+                      <Button key={q.pick} type="button" size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={() => addQuick(q.pick)}>
+                        {q.label}
+                      </Button>
                     ))}
+                    {sortedDates.length > 0 && (
+                      <Button type="button" size="sm" variant="ghost" className="h-7 rounded-full px-2.5 text-xs" onClick={() => { setDates([]); setTouched((t) => ({ ...t, dates: true })); }}>
+                        Clear
+                      </Button>
+                    )}
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-warning" />Overtime already published</span>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-warning" />Already has overtime</span>
                     <span className="inline-flex items-center gap-1.5"><span className="font-semibold text-destructive">25</span>Bank holiday</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-warning/15 ring-2 ring-inset ring-warning" />Picked, will be skipped</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-warning/15 ring-2 ring-inset ring-warning" />Will be skipped</span>
                   </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {QUICK.map((q) => (
-                    <Button key={q.pick} type="button" size="sm" variant="outline" className="h-8 rounded-full" onClick={() => addQuick(q.pick)}>
-                      {q.label}
-                    </Button>
-                  ))}
-                  {sortedDates.length > 0 && (
-                    <Button type="button" size="sm" variant="ghost" className="h-8 rounded-full" onClick={() => { setDates([]); setTouched((t) => ({ ...t, dates: true })); }}>
-                      Clear
-                    </Button>
-                  )}
-                </div>
-                {touched.dates && datesError && <p role="alert" className="text-xs font-medium text-destructive">{datesError}</p>}
-              </section>
+                  {touched.dates && datesError && <p role="alert" className="text-xs font-medium text-destructive">{datesError}</p>}
+                </section>
 
-              <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
-                <div className="grid gap-1.5">
-                  <Label>Overtime length</Label>
-                  <div className="inline-grid grid-cols-2 rounded-lg border bg-muted/50 p-1" role="group" aria-label="Overtime length">
-                    {OVERTIME_LENGTHS.map((h) => (
-                      <button key={h} type="button" aria-pressed={length === h} onClick={() => chooseLength(h)}
-                        className={cn("rounded-md px-4 py-1.5 text-sm font-semibold transition-colors",
-                          length === h ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                        {h} hours
-                      </button>
-                    ))}
+                {/* -------- the shift, and who -------- */}
+                <section aria-label="Shift and people" className="grid content-start gap-4">
+                  <div className="grid gap-1.5">
+                    <div className="flex items-end justify-between gap-3">
+                      <Label>Shift ({length} hours)</Label>
+                      <div className="inline-grid grid-cols-2 rounded-md border bg-muted/50 p-0.5" role="group" aria-label="Overtime length">
+                        {OVERTIME_LENGTHS.map((h) => (
+                          <button key={h} type="button" aria-pressed={length === h} onClick={() => chooseLength(h)}
+                            className={cn("rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                              length === h ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                            {h} hours
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {/* Same two shift buttons for 8 and 12 hours; only the window changes. */}
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Shift">
+                      {OVERTIME_SHIFTS.map((sh) => {
+                        const Icon = SHIFT_ICON[sh];
+                        const win = length === 8 ? SHIFT_HOURS_8[sh] : SHIFT_HOURS[sh];
+                        const on = shiftOn(sh);
+                        const overnight = win.ends <= win.starts;
+                        const look = sh === "Day"
+                          ? (on ? "border-shift-day bg-shift-day/10 ring-1 ring-shift-day" : "hover:border-shift-day/60")
+                          : (on ? "border-shift-night bg-shift-night/10 ring-1 ring-shift-night" : "hover:border-shift-night/60");
+                        return (
+                          <button key={sh} type="button" aria-pressed={on}
+                            className={cn("flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left transition-colors", look)}
+                            onClick={() => { setStartsAt(win.starts); setEndsAt(win.ends); }}>
+                            <Icon className={cn("h-5 w-5 shrink-0", sh === "Day" ? "text-shift-day-strong" : "text-shift-night-strong")} aria-hidden />
+                            <span className="grid">
+                              <span className={cn("text-sm font-semibold", on && (sh === "Day" ? "text-shift-day-strong" : "text-shift-night-strong"))}>{sh.toUpperCase()} SHIFT</span>
+                              <span className="text-xs tabular-nums text-muted-foreground">{win.starts}–{win.ends}{overnight && <sup className="ml-0.5">+1</sup>}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {/* The board this lands on is decided by the start time — the same rule the
+                        database uses. Said out loud so a 17:00 start is not a surprise. */}
+                    {target && (
+                      <p className="text-xs text-muted-foreground" data-testid="ot-target-board">
+                        Lands on the <strong className="text-foreground">{target}</strong> board{sortedDates[0] ? ` of ${fmtDate(sortedDates[0])}` : ""}
+                        {sortedDates.length > 1 ? ` and ${sortedDates.length - 1} more` : ""}, {hoursBetween(startsAt, endsAt)} each.
+                      </p>
+                    )}
                   </div>
-                </div>
-                {/* Same two shift buttons for 8 and 12 hours; only the window changes. */}
-                <div className="grid gap-1.5">
-                  <Label>Shift ({length} hours)</Label>
-                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Shift">
-                    {OVERTIME_SHIFTS.map((sh) => {
-                      const Icon = SHIFT_ICON[sh];
-                      const win = length === 8 ? SHIFT_HOURS_8[sh] : SHIFT_HOURS[sh];
-                      const on = shiftOn(sh);
-                      const overnight = win.ends <= win.starts;
-                      const look = sh === "Day"
-                        ? (on ? "border-shift-day bg-shift-day/10 ring-1 ring-shift-day text-shift-day-strong" : "hover:border-shift-day/60")
-                        : (on ? "border-shift-night bg-shift-night/10 ring-1 ring-shift-night text-shift-night-strong" : "hover:border-shift-night/60");
-                      return (
-                        <button key={sh} type="button" aria-pressed={on}
-                          className={cn("flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors", look)}
-                          onClick={() => { setStartsAt(win.starts); setEndsAt(win.ends); }}>
-                          <span className="flex items-center gap-1.5 text-sm font-semibold"><Icon className="h-4 w-4" aria-hidden /> {sh.toUpperCase()} SHIFT</span>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {win.starts}–{win.ends}{overnight && <sup className="ml-0.5">+1</sup>}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-              {/* The board this lands on is decided by the start time — the same rule the
-                  database uses. Said out loud so a 17:00 start is not a surprise. */}
-              {target && (
-                <p className="-mt-3 text-xs text-muted-foreground" data-testid="ot-target-board">
-                  Goes on the <strong className="text-foreground">{target}</strong> board{sortedDates[0] ? ` of ${fmtDate(sortedDates[0])}` : ""}
-                  {sortedDates.length > 1 ? ` and ${sortedDates.length - 1} more` : ""}, {hoursBetween(startsAt, endsAt)} each.
-                  The crew only decides who is asked; you can still add anybody from any crew.
-                </p>
-              )}
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="grid content-start gap-1.5">
-                  <Label htmlFor="ot-n">People needed <span className="font-normal text-muted-foreground">(optional)</span></Label>
-                  <div className="flex">
-                    <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0 rounded-r-none" aria-label="One fewer"
-                      onClick={() => { const v = parsedHeadcount.value; setHeadcount(v && v > 1 ? String(v - 1) : ""); setTouched((t) => ({ ...t, headcount: true })); }}>
-                      <Minus className="h-4 w-4" />
-                    </Button>
-                    <Input id="ot-n" type="number" min={1} max={MAX_OVERTIME_HEADCOUNT} step={1} inputMode="numeric" placeholder="No limit"
-                      value={headcount} onChange={(e) => { setHeadcount(e.target.value); setTouched((t) => ({ ...t, headcount: true })); }}
-                      aria-invalid={headcountError ? true : undefined} aria-describedby="ot-n-hint ot-n-error"
-                      className={cn("rounded-none border-x-0 text-center tabular-nums", headcountError && "border-destructive focus-visible:ring-destructive")} />
-                    <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0 rounded-l-none" aria-label="One more"
-                      onClick={() => { const v = parsedHeadcount.value ?? 0; setHeadcount(String(Math.min(MAX_OVERTIME_HEADCOUNT, v + 1))); setTouched((t) => ({ ...t, headcount: true })); }}>
-                      <Plus className="h-4 w-4" />
-                    </Button>
+                  <div className="grid content-start gap-1.5">
+                    <Label htmlFor="ot-n">People needed <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                    <div className="flex max-w-[220px]">
+                      <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-r-none" aria-label="One fewer"
+                        onClick={() => { const v = parsedHeadcount.value; setHeadcount(v && v > 1 ? String(v - 1) : ""); setTouched((t) => ({ ...t, headcount: true })); }}>
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                      <Input id="ot-n" type="number" min={1} max={MAX_OVERTIME_HEADCOUNT} step={1} inputMode="numeric" placeholder="No limit"
+                        value={headcount} onChange={(e) => { setHeadcount(e.target.value); setTouched((t) => ({ ...t, headcount: true })); }}
+                        aria-invalid={headcountError ? true : undefined} aria-describedby="ot-n-hint ot-n-error"
+                        className={cn("h-9 rounded-none border-x-0 text-center tabular-nums", headcountError && "border-destructive focus-visible:ring-destructive")} />
+                      <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-l-none" aria-label="One more"
+                        onClick={() => { const v = parsedHeadcount.value ?? 0; setHeadcount(String(Math.min(MAX_OVERTIME_HEADCOUNT, v + 1))); setTouched((t) => ({ ...t, headcount: true })); }}>
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <p id="ot-n-hint" className="text-xs text-muted-foreground">{headcountHint(headcount)}</p>
+                    {headcountError && <p id="ot-n-error" role="alert" className="text-xs font-medium text-destructive">{headcountError}</p>}
                   </div>
-                  <p id="ot-n-hint" className="text-xs text-muted-foreground">{headcountHint(headcount)}</p>
-                  {headcountError && <p id="ot-n-error" role="alert" className="text-xs font-medium text-destructive">{headcountError}</p>}
-                </div>
-                <div className="grid content-start gap-1.5">
-                  <Label>Department</Label>
-                  <Select value={department} onValueChange={setDepartment}>
-                    <SelectTrigger aria-label="Department"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Everyone</SelectItem>
-                      {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid content-start gap-1.5">
-                  {/* Who is asked on their phone, by their own crew. Not the shift the
-                      overtime is on — that is the time above. */}
-                  <Label>Crew asked</Label>
-                  <Select value={shiftGroup} onValueChange={setShiftGroup}>
-                    <SelectTrigger aria-label="Crew asked"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Every crew</SelectItem>
-                      {shiftGroups.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="grid content-start gap-1.5">
+                      <Label>Department</Label>
+                      <Select value={department} onValueChange={setDepartment}>
+                        <SelectTrigger aria-label="Department" className="h-9"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Everyone</SelectItem>
+                          {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid content-start gap-1.5">
+                      {/* Who is asked on their phone, by their own crew. Not the shift the
+                          overtime is on — that is the time above. */}
+                      <Label>Crew asked</Label>
+                      <Select value={shiftGroup} onValueChange={setShiftGroup}>
+                        <SelectTrigger aria-label="Crew asked" className="h-9"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Every crew</SelectItem>
+                          {shiftGroups.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <p className="-mt-2 text-xs text-muted-foreground">The crew only decides who is told; you can still book anybody from any crew.</p>
+                </section>
               </div>
 
               <div className="grid gap-1.5">
-                <Label htmlFor="ot-note">Note <span className="font-normal text-muted-foreground">(optional)</span></Label>
-                <Textarea id="ot-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Line 3, packing. Bring safety boots." />
-                <p className="text-xs text-muted-foreground">Sent with the ask to everyone's phone.</p>
+                <Label htmlFor="ot-note">Note <span className="font-normal text-muted-foreground">(optional, shown on the ask in My Overtime, not in the phone alert)</span></Label>
+                <Textarea id="ot-note" rows={2} className="min-h-[56px] resize-y" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Line 3, packing. Bring safety boots." />
               </div>
             </div>
           ) : (
-            <div className="grid content-start gap-4 p-6 md:overflow-y-auto">
-              <ul className="divide-y rounded-xl border text-sm" aria-label="Asks to publish">
+            <div className="grid content-start gap-5 p-5 md:overflow-y-auto lg:p-6">
+              <ul className="divide-y rounded-lg border bg-background text-sm" aria-label="Asks to publish">
                 {plan.map((r) => (
-                  <li key={r.date} className={cn("flex flex-wrap items-center justify-between gap-2 px-4 py-3", r.action === "skip" && "bg-warning/5")}>
-                    <span className="tabular-nums">
-                      <strong>{fmtDay(r.date)}</strong> <span className="ml-1 text-muted-foreground">{windowLabel(startsAt, endsAt)}</span> <ShiftTag shift={target} />
-                      {r.holiday && <span className="ml-2 text-xs font-semibold text-destructive">{r.holiday}</span>}
+                  <li key={r.date} className={cn("flex flex-wrap items-center justify-between gap-2 px-4 py-2.5", r.action === "skip" && "bg-warning/5 text-muted-foreground")}>
+                    <span className="flex flex-wrap items-center gap-2 tabular-nums">
+                      <strong className={cn(r.action === "skip" ? "font-medium line-through decoration-warning" : "text-foreground")}>{fmtDay(r.date)}</strong>
+                      <span className="text-muted-foreground">{windowLabel(startsAt, endsAt)}</span>
+                      <ShiftTag shift={target} />
+                      {r.holiday && <span className="text-xs font-semibold text-destructive">{r.holiday}</span>}
                     </span>
                     <span className="text-xs">
                       {r.action === "publish"
@@ -497,14 +511,29 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                   Every picked day already has this ask, or its window has begun. Go back and change the days or the shift.
                 </p>
               )}
-              <p className="text-xs text-muted-foreground">
-                The people it applies to are told as soon as you publish. Whoever says yes first is booked; you get an alert for each.
-              </p>
+              {toPublish.length > 0 && (
+                <section aria-labelledby="ot-after" className="grid gap-3">
+                  <h3 id="ot-after" className="text-sm font-semibold">When you press Publish</h3>
+                  <ol className="grid gap-3 sm:grid-cols-3">
+                    {[
+                      { t: "They are told", d: `${department === "all" ? "Every department" : department}, ${shiftGroup === "all" ? "every crew" : `${shiftGroup} crew`}, get the alert on their phone and bell.` },
+                      { t: "Yes books them", d: parsedHeadcount.value != null ? `The first ${parsedHeadcount.value} to say yes on each day are booked. Anyone after waits in reserve.` : "Everyone who says yes is booked. There is no limit." },
+                      { t: "You hear back", d: "You get an alert for each yes, and the ask shows who is in on the Overtime screen." },
+                    ].map((x, i) => (
+                      <li key={x.t} className="rounded-lg border bg-background p-3">
+                        <span className="mb-1 grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{i + 1}</span>
+                        <p className="text-sm font-semibold">{x.t}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{x.d}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
             </div>
           )}
 
           {/* ---------------- right: what goes out ---------------- */}
-          <aside aria-label="What goes out" className="grid content-start gap-5 border-t bg-muted/40 p-5 md:overflow-y-auto md:border-l md:border-t-0">
+          <aside aria-label="What goes out" className="grid min-w-0 content-start gap-4 border-t [&>*]:min-w-0 bg-muted/40 p-5 md:overflow-y-auto md:border-l md:border-t-0">
             {/* The headline says the outcome in one sentence; the figures sit inside it. */}
             <div aria-live="polite">
               <h3 className="text-base font-semibold leading-snug">
@@ -512,7 +541,7 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                   ? (plan.length === 0 ? "Nothing picked yet" : "Nothing new to publish")
                   : <>Publishing <span data-testid="ot-asks-count" className="tabular-nums">{toPublish.length}</span> {toPublish.length === 1 ? "ask" : "asks"}</>}
               </h3>
-              <p className="mt-1 text-sm text-muted-foreground" data-testid="ot-hours-ceiling">
+              <p className="mt-0.5 text-sm text-muted-foreground" data-testid="ot-hours-ceiling">
                 {toPublish.length === 0
                   ? (plan.length === 0 ? "Pick days on the calendar." : "Every picked day is already published or has begun.")
                   : hoursCeiling != null
@@ -530,10 +559,10 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
 
             {/* On Confirm the dates are the main list on the left; not repeated here. */}
             {step === "details" && plan.length > 0 && (
-              <ul className="-mx-1 grid" aria-label="What happens to each date">
+              <ul className="grid grid-cols-[minmax(0,1fr)]" aria-label="What happens to each date">
                 {plan.map((r) => (
-                  <li key={r.date} className="group flex items-center gap-2 rounded-md px-1 py-1.5 text-sm">
-                    <span className="w-24 shrink-0 font-medium tabular-nums">{fmtDay(r.date)}</span>
+                  <li key={r.date} className="flex items-center gap-2 py-1 text-sm">
+                    <span className="w-[5.5rem] shrink-0 font-medium tabular-nums">{fmtDay(r.date)}</span>
                     <span className="min-w-0 flex-1 truncate text-xs">
                       {checkError && r.action === "publish"
                         ? <span className="text-muted-foreground">Not checked yet</span>
@@ -541,24 +570,40 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                           ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" aria-hidden />Checking</span>
                           : r.action === "publish"
                             ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check className="h-3 w-3" aria-hidden />Will publish</span>
-                            : <span className="font-medium text-warning-strong">{r.reason === "duplicate" ? "Already published, skipped" : "Already begun, skipped"}</span>}
+                            : <span className="font-medium text-warning-strong" title="Skipped">{r.reason === "duplicate" ? "Already published" : "Already begun"}</span>}
                     </span>
-                    {step === "details" && (
-                      <button type="button" onClick={() => toggleDate(r.date)} aria-label={`Remove ${fmtDate(r.date)}`}
-                        className="rounded p-1 text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100">
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    <button type="button" onClick={() => toggleDate(r.date)} aria-label={`Remove ${fmtDate(r.date)}`}
+                      className="rounded p-1 text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
             {checkError && <p className="text-xs text-destructive">Could not check these days ({checkError}). Review checks them again.</p>}
 
-            {/* Tudo o que vai sair, e não só a data: a nota, a crew e as horas também chegam ao telemóvel. */}
-            <dl className="grid gap-3 border-t pt-4 text-sm">
-              <div><dt className="text-xs text-muted-foreground">When</dt>
-                <dd>{askShift({ starts_at: startsAt }) ?? ""} shift, {windowLabel(startsAt, endsAt)} ({hoursBetween(startsAt, endsAt)})</dd></div>
+            {/* The alert itself, as the database writes it — not a description of it. */}
+            {alertText && (
+              <figure className="grid gap-1.5" aria-label="Phone alert preview">
+                <figcaption className="text-xs text-muted-foreground">
+                  On their phone{toPublish.length > 1 ? `, one alert per day (${toPublish.length})` : ""}
+                </figcaption>
+                <div className="rounded-2xl bg-foreground/[0.06] p-1.5">
+                  <div className="flex gap-2.5 rounded-xl bg-background p-3 shadow-sm">
+                    <span aria-hidden className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground"><Bell className="h-3.5 w-3.5" /></span>
+                    <div className="min-w-0">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[13px] font-semibold leading-tight">{ALERT_TITLE}</p>
+                        <span className="text-[11px] text-muted-foreground">now</span>
+                      </div>
+                      <p className="mt-0.5 text-[13px] leading-snug text-foreground/80" data-testid="ot-alert-body">{alertText}</p>
+                    </div>
+                  </div>
+                </div>
+              </figure>
+            )}
+
+            <dl className="grid gap-2.5 border-t pt-3 text-sm">
               <div><dt className="text-xs text-muted-foreground">People</dt>
                 <dd>{parsedHeadcount.value != null ? `The first ${parsedHeadcount.value} who say yes; the rest wait in reserve` : "Everyone who says yes"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Who is told</dt>
@@ -581,13 +626,13 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
           ) : (
             <>
               <span className="hidden text-xs text-muted-foreground sm:inline">
-                {step === "confirm" ? "Nothing is published until you confirm." : <><kbd className="rounded border px-1 font-mono">Ctrl</kbd> + <kbd className="rounded border px-1 font-mono">Enter</kbd> to continue</>}
+                {step === "confirm" ? "Each day is published as its own ask." : <><kbd className="rounded border px-1 font-mono">Ctrl</kbd> + <kbd className="rounded border px-1 font-mono">Enter</kbd> to continue</>}
               </span>
               <div className="ml-auto flex gap-2">
                 {step === "confirm"
                   ? <Button type="button" variant="outline" onClick={() => setStep("details")} disabled={publishing}>Back</Button>
                   : <Button type="button" variant="ghost" onClick={() => requestClose(false)}>Cancel</Button>}
-                <Button type="button" onClick={primary}
+                <Button type="button" onClick={primary} className="min-w-[9.5rem]"
                   disabled={publishing || createRequest.isPending || (step === "details" ? !!headcountError || (touched.dates && !!datesError) : toPublish.length === 0)}>
                   {(publishing || createRequest.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {step === "details" ? reviewLabel : publishLabel}
