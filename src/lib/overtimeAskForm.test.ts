@@ -37,3 +37,53 @@ describe("plannedHoursCeiling", () => {
     expect(plannedHoursCeiling(3, null, "06:00", "18:00")).toBeNull();
   });
 });
+
+import { addDays, monthWeeks, planAskDates, quickDates } from "@/lib/overtimeAskForm";
+import { duplicateOf } from "@/lib/overtimeCalendar";
+import { bankHoliday } from "@/lib/ukBankHolidays";
+
+describe("quickDates", () => {
+  // Sunday 20/12/2026
+  it("tomorrow", () => expect(quickDates("tomorrow", "2026-12-20")).toEqual(["2026-12-21"]));
+  it("the coming weekend", () => {
+    expect(quickDates("weekend", "2026-12-21")).toEqual(["2026-12-26", "2026-12-27"]); // from a Monday
+    expect(quickDates("weekend", "2026-12-26")).toEqual(["2026-12-27"]);              // from a Saturday: Sunday only
+  });
+  it("the next five working days, skipping the weekend", () => {
+    expect(quickDates("workweek", "2026-12-24")).toEqual(["2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]);
+  });
+});
+
+describe("monthWeeks", () => {
+  it("starts on Monday and pads the edges", () => {
+    const w = monthWeeks(2026, 11); // December 2026 starts on a Tuesday
+    expect(w[0]).toEqual([null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(w.flat().filter(Boolean)).toHaveLength(31);
+    expect(w.every((r) => r.length === 7)).toBe(true);
+  });
+});
+
+describe("planAskDates", () => {
+  const now = new Date(2026, 11, 22, 9, 5); // Tue 22/12 09:05
+  const existing = [
+    { id: "a", on_date: "2026-12-23", starts_at: "06:00:00", ends_at: "18:00:00", department: null, status: "open" },
+    { id: "b", on_date: "2026-12-24", starts_at: "06:00:00", ends_at: "18:00:00", department: null, status: "cancelled" },
+  ];
+  const base = { startsAt: "06:00", endsAt: "18:00", department: null, existing, now, duplicateOf };
+
+  it("publishes new dates, skips duplicates, and a cancelled ask does not block", () => {
+    const rows = planAskDates({ ...base, dates: ["2026-12-24", "2026-12-23", "2026-12-23"] });
+    expect(rows.map((r) => [r.date, r.action, r.reason])).toEqual([
+      ["2026-12-23", "skip", "duplicate"], ["2026-12-24", "publish", null],
+    ]);
+  });
+  it("skips a window that has already begun today, but not tonight's", () => {
+    expect(planAskDates({ ...base, dates: ["2026-12-22"] })[0].reason).toBe("started");
+    expect(planAskDates({ ...base, startsAt: "18:00", endsAt: "06:00", dates: ["2026-12-22"] })[0].action).toBe("publish");
+  });
+  it("names bank holidays", () => {
+    expect(planAskDates({ ...base, dates: ["2026-12-25"] })[0].holiday).toBe("Christmas Day");
+    expect(bankHoliday("2026-12-28")).toMatch(/Boxing Day/);
+    expect(bankHoliday(addDays("2026-12-28", 1))).toBeNull();
+  });
+});

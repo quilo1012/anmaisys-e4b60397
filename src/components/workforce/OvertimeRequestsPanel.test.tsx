@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 
 /**
@@ -249,7 +249,7 @@ describe("publishing an ask", () => {
       fireEvent.change(field, { target: { value: bad } });
       expect(field).toHaveAttribute("aria-invalid", "true");
       expect(screen.getByRole("alert")).toHaveTextContent(bad === "99999" ? /At most 50/ : /at least 1|whole number/);
-      expect(screen.getByText(/to say yes|everyone who says yes/i).textContent).not.toContain(bad);
+      expect(document.getElementById("ot-n-hint")!.textContent).not.toContain(bad);
       expect(screen.getByRole("button", { name: /Review/ })).toBeDisabled();
     }
     fireEvent.change(field, { target: { value: "4" } });
@@ -267,7 +267,7 @@ describe("publishing an ask", () => {
     expect(what).toHaveTextContent("3 per ask");
     expect(what).toHaveTextContent("Every crew");
     expect(what).toHaveTextContent("“Line 3, packing”");
-    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("36 h of overtime");
+    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("36h");
   });
 
   it("um duplo clique em Publish publica uma vez só", async () => {
@@ -283,13 +283,85 @@ describe("publishing an ask", () => {
   });
 
   it("quando todas as datas já têm o pedido, diz que não há nada a publicar", async () => {
+    // The dialog reads the dates twice: live for the summary, and fresh on Review.
     const hooks = await import("@/hooks/useOvertimeRequests");
-    vi.mocked(hooks.asksOnDates).mockResolvedValueOnce(requests as never);
+    vi.mocked(hooks.asksOnDates).mockResolvedValue(requests as never);
+    try {
+      render(<OvertimeRequestsPanel />);
+      fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
+      await screen.findByLabelText("Crew asked");
+      // The summary already says so before Review.
+      expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already asked")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+      expect(await screen.findByText(/Nothing new to publish/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
+    } finally {
+      vi.mocked(hooks.asksOnDates).mockResolvedValue([]);
+    }
+  });
+});
+
+// O diálogo novo (22/12/2026): calendário com várias datas, resumo ao vivo, feriados.
+describe("New overtime ask — one screen", () => {
+  beforeEach(() => {
+    createAsync.mockClear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 22, 9, 0)); // Tue 22/12/2026 09:00
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const openDialog = async () => {
     render(<OvertimeRequestsPanel />);
     fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
-    await screen.findByLabelText("Crew asked");
-    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
-    expect(await screen.findByText(/Nothing new to publish/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
+    return screen.findByRole("dialog", { name: "New overtime ask" });
+  };
+  const day = (d: string) => document.querySelector<HTMLButtonElement>(`[data-day="${d}"]`)!;
+
+  it("publishes one ask per picked date, says the bank holiday and adds up the hours", async () => {
+    await openDialog();
+    expect(day("2026-12-23")).toHaveAttribute("aria-pressed", "true");          // tomorrow, picked
+    expect(day("2026-12-21")).toBeDisabled();                                    // the past
+    fireEvent.click(day("2026-12-24")); fireEvent.click(day("2026-12-25"));
+    fireEvent.change(screen.getByLabelText(/People needed/), { target: { value: "2" } });
+
+    expect(await screen.findByTestId("ot-asks-count")).toHaveTextContent("3");
+    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("72h");
+    expect(screen.getByText(/Christmas Day\. Check the holiday rate/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review 3 asks" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Publish 3 asks" }));
+    await vi.waitFor(() => expect(createAsync).toHaveBeenCalledTimes(3));
+    expect(createAsync.mock.calls.map((c) => (c[0] as { on_date: string }).on_date)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25"]);
+    expect(createAsync.mock.calls.every((c) => (c[0] as { headcount: number }).headcount === 2)).toBe(true);
+  });
+
+  it("adds the next five working days in one click", async () => {
+    await openDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Next 5 working days" }));
+    const picked = within(screen.getByRole("list", { name: "Picked dates" })).getAllByRole("listitem");
+    expect(picked).toHaveLength(5); // 23, 24, 25, 28, 29 — tomorrow was already one of them
+    expect(screen.getByRole("button", { name: "Review 5 asks" })).toBeEnabled();
+  });
+
+  it("keeps the night shift when the length changes", async () => {
+    await openDialog();
+    const shift = screen.getByRole("group", { name: "Shift" });
+    fireEvent.click(within(shift).getByRole("button", { name: /NIGHT SHIFT/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Overtime length" })).getByRole("button", { name: "8 hours" }));
+    const night = within(shift).getByRole("button", { name: /NIGHT SHIFT/ });
+    expect(night).toHaveAttribute("aria-pressed", "true");
+    expect(night).toHaveTextContent("18:00–02:00");
+  });
+
+  it("asks before throwing away what was typed", async () => {
+    await openDialog();
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alertdialog", { name: "Discard this ask?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText(/Note/)).toHaveValue("Line 3");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "New overtime ask" })).not.toBeInTheDocument());
   });
 });
