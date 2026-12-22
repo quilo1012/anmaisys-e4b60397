@@ -176,7 +176,7 @@ describe("OvertimeRequestsPanel — add the other shift", () => {
 
       const dialog = await screen.findByRole("dialog", { name: "New overtime ask" });
       const shift = within(dialog).getByRole("group", { name: "Shift" });
-      expect(within(shift).getByRole("button", { name: /NIGHT SHIFT/ })).toHaveAttribute("aria-pressed", "true");
+      expect(within(shift).getByRole("button", { name: /Night shift/ })).toHaveAttribute("aria-pressed", "true");
       expect(within(dialog).getByLabelText(/People needed/)).toHaveValue(2);
       expect(within(dialog).getByLabelText(/Note/)).toHaveValue("Blender, bring boots");
 
@@ -264,7 +264,7 @@ describe("publishing an ask", () => {
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3, packing" } });
     fireEvent.click(screen.getByRole("button", { name: /Review/ }));
     const what = await screen.findByLabelText("What goes out");
-    expect(what).toHaveTextContent("The first 3 who say yes");
+    expect(what).toHaveTextContent("First 3 who say yes");
     expect(what).toHaveTextContent("every crew");
     expect(what).toHaveTextContent("“Line 3, packing”");
     expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("36h");
@@ -292,6 +292,8 @@ describe("publishing an ask", () => {
       await screen.findByLabelText("Crew asked");
       // The summary already says so before Review.
       expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already published")).toBeInTheDocument();
+      // Nothing will be sent, so no phone alert is previewed.
+      expect(screen.queryByRole("figure", { name: "Phone alert preview" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: /Review/ }));
       expect(await screen.findByRole("alert")).toHaveTextContent(/already has this ask/);
       expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
@@ -358,9 +360,9 @@ describe("New overtime ask — one screen", () => {
   it("keeps the night shift when the length changes", async () => {
     await openDialog();
     const shift = screen.getByRole("group", { name: "Shift" });
-    fireEvent.click(within(shift).getByRole("button", { name: /NIGHT SHIFT/ }));
+    fireEvent.click(within(shift).getByRole("button", { name: /Night shift/ }));
     fireEvent.click(within(screen.getByRole("group", { name: "Overtime length" })).getByRole("button", { name: "8 hours" }));
-    const night = within(shift).getByRole("button", { name: /NIGHT SHIFT/ });
+    const night = within(shift).getByRole("button", { name: /Night shift/ });
     expect(night).toHaveAttribute("aria-pressed", "true");
     expect(night).toHaveTextContent("18:00–02:00");
   });
