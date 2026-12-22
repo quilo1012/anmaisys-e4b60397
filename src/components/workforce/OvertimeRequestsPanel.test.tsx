@@ -291,7 +291,7 @@ describe("publishing an ask", () => {
       fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
       await screen.findByLabelText("Crew asked");
       // The summary already says so before Review.
-      expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already published, skipped")).toBeInTheDocument();
+      expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already published")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: /Review/ }));
       expect(await screen.findByRole("alert")).toHaveTextContent(/already has this ask/);
       expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
@@ -335,6 +335,16 @@ describe("New overtime ask — one screen", () => {
     await vi.waitFor(() => expect(createAsync).toHaveBeenCalledTimes(3));
     expect(createAsync.mock.calls.map((c) => (c[0] as { on_date: string }).on_date)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25"]);
     expect(createAsync.mock.calls.every((c) => (c[0] as { headcount: number }).headcount === 2)).toBe(true);
+  });
+
+  it("previews the phone alert word for word, without the note", async () => {
+    await openDialog();
+    fireEvent.change(screen.getByLabelText(/People needed/), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Bring boots" } });
+    const preview = await screen.findByRole("figure", { name: "Phone alert preview" });
+    expect(preview).toHaveTextContent("New overtime available");
+    expect(screen.getByTestId("ot-alert-body")).toHaveTextContent("Wed 23/12 · Day · 06:00–18:00 · need 3");
+    expect(preview).not.toHaveTextContent("Bring boots");
   });
 
   it("adds the next five working days in one click", async () => {
