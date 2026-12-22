@@ -4,6 +4,13 @@ import { TimeMotionMatrixCard } from "./TimeMotionMatrixCard";
 import { FILL_SPEED_OVERRIDES_KEY } from "@/lib/fillSpeedMatrixEditor";
 import { OTHER_MACHINES } from "@/lib/timeMotionMatrix";
 
+// The card reads two server-backed hooks (React Query). These tests are about the local
+// matrix editor, so the hooks answer "nothing on the server" instead of needing a
+// QueryClient and a network (they failed with "No QueryClient set" since the card began
+// reading them).
+vi.mock("@/hooks/useSkuFillTimes", () => ({ useSkuFillTimes: () => ({ data: [] }) }));
+vi.mock("@/hooks/useBatchFillStandards", () => ({ useBatchFillStandards: () => ({ data: undefined }) }));
+
 describe("Fill speed matrix editing", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });

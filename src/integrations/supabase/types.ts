@@ -1695,6 +1695,15 @@ export type Database = {
         Update: { [k: string]: never }
         Relationships: []
       }
+      break_compliance_runs: {
+        Row: {
+          alerts: number | null; auto_approved: number | null; errors: Json; finished_at: string | null; found: number | null
+          id: number; skipped: boolean; started_at: string
+        }
+        Insert: { [k: string]: never }
+        Update: { [k: string]: never }
+        Relationships: []
+      }
       break_compliance_audit: {
         Row: {
           action: string; actor: string | null; at: string; details: Json; employee_id: string | null; from_status: string | null

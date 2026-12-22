@@ -113,7 +113,7 @@ describe("settings", () => {
 });
 
 /* --------------------------------------------- the tracker's rules (BLOCO 191) ---- */
-import { breakFlag, breakIndicator, flagReason, fromShiftEndLabel, shiftChecks, shiftIndicator } from "./breakCompliance";
+import { breakFlag, breakIndicator, flagReason, fromShiftEndLabel, runHealthOf, shiftChecks, shiftIndicator, type RunRow } from "./breakCompliance";
 
 describe("each break against the shift end", () => {
   it("shift ends 18:00, break 18:27: outside the shift, +27 min", () => {
@@ -195,5 +195,22 @@ describe("automatic decisions and decisions in bulk (BLOCO 197)", () => {
   it("the grace is 0 to 30 minutes", () => {
     expect(settingError("auto_review_grace_min", 5)).toBeNull();
     expect(settingError("auto_review_grace_min", 31)).toMatch(/0 to 30/);
+  });
+});
+
+describe("the server's 5-minute check, on screen (BLOCO 198)", () => {
+  const now = new Date("2026-12-22T10:00:00Z");
+  const run = (p: Partial<RunRow>): RunRow => ({ started_at: "2026-12-22T09:58:00Z", finished_at: "2026-12-22T09:58:01Z", found: 0, auto_approved: 0, alerts: 0, errors: [], ...p });
+  it("healthy: when it ran and what it did", () => {
+    expect(runHealthOf(run({ found: 2, auto_approved: 1, alerts: 2 }), now)).toEqual({ ok: true, text: "Automatic check ran 2 min ago: 2 new, 1 approved automatically, 2 alerts sent. It runs every 5 minutes." });
+    expect(runHealthOf(run({}), now).text).toBe("Automatic check ran 2 min ago, nothing new. It runs every 5 minutes.");
+  });
+  it("a failed step is a red line naming the step and the error", () => {
+    const h = runHealthOf(run({ errors: [{ step: "auto_review", error: "boom" }] }), now);
+    expect(h).toEqual({ ok: false, text: "The last automatic check (2 min ago) had a problem in auto review: boom" });
+  });
+  it("more than 15 minutes without a run is a red line: the check has stopped", () => {
+    expect(runHealthOf(run({ started_at: "2026-12-22T09:30:00Z" }), now)).toMatchObject({ ok: false });
+    expect(runHealthOf(run({ started_at: "2026-12-22T07:50:00Z" }), now).text).toContain("has not run for 2 h 10 min");
   });
 });
