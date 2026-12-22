@@ -39,7 +39,9 @@ export function KioskKeypad({
     if (masked) setCode("");
   };
   const shown = error ?? outerError ?? null;
-  const key = "h-[4.5rem] rounded-xl border-an-line bg-white text-3xl font-bold text-an-navy shadow-none hover:bg-an-paper active:bg-an-line [&_svg]:!size-8";
+  // `coarse:` repeats each height: the Button base sets `coarse:h-12` for touch screens,
+  // which otherwise wins over a plain height and squashed these keys on the tablets.
+  const key = "h-16 coarse:h-16 sm:h-[4.5rem] sm:coarse:h-[4.5rem] rounded-xl border-an-line bg-white text-3xl font-bold text-an-navy shadow-none hover:bg-an-paper active:bg-an-line [&_svg]:!size-8";
   return (
     // Two columns on a landscape tablet so the whole pad, Cancel included, fits an 800 px
     // tall screen; one column on a standing one.
@@ -53,7 +55,7 @@ export function KioskKeypad({
             : <span className="font-sans text-xl font-normal tracking-normal text-muted-foreground">{placeholder}</span>}
         </div>
         {shown && <p className="text-lg text-destructive" role="alert">{shown}</p>}
-        <Button type="button" variant="outline" size="lg" className="hidden h-14 w-full border-an-line text-lg lg:flex" onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="outline" size="lg" className="hidden h-14 coarse:h-14 w-full border-an-line text-lg lg:flex" onClick={onCancel}>Cancel</Button>
       </div>
       <div className="flex flex-col gap-3">
         <div className="grid w-full grid-cols-3 gap-3">
@@ -66,7 +68,7 @@ export function KioskKeypad({
           <Button type="button" variant="outline" className={key} onClick={() => press("0")}>0</Button>
           <Button type="button" className={`${key} border-an-green bg-an-green text-white hover:bg-an-green-hover active:bg-an-green-hover`} onClick={submit}>{submitLabel}</Button>
         </div>
-        <Button type="button" variant="outline" size="lg" className="h-14 w-full border-an-line text-lg lg:hidden" onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="outline" size="lg" className="h-14 coarse:h-14 w-full border-an-line text-lg lg:hidden" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   );

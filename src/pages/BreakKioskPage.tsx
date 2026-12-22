@@ -389,9 +389,12 @@ export default function BreakKioskPage() {
   const accent = station === "break_start" ? "bg-an-amber" : station === "break_end" || station === "breaks" ? "bg-an-blue" : "bg-an-green";
   return (
     <div className="flex min-h-svh flex-col bg-muted/40 text-foreground"
-      // On an iPad, Safari lets a page take the focus only from a touch. One touch
+      // On an iPad, Safari lets a page take the focus only from a touch. One tap
       // anywhere off the buttons readies the catcher for a keyboard-mode reader.
-      onPointerDown={(e) => {
+      // A tap (click), not pointerdown: pointerdown also starts every scroll, and
+      // focusing the catcher mid-drag made iOS Safari jump the page back to the top
+      // and raise the keyboard bar (22/12/2026, on a phone).
+      onClick={(e) => {
         if (!listening(screenRef.current.kind)) return;
         if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
         catcher.current?.focus({ preventScroll: true });
@@ -412,11 +415,13 @@ export default function BreakKioskPage() {
           box.value = "";
         }}
       />
-      <header className="grid grid-cols-3 items-center bg-an-navy px-6 py-4 text-white sm:px-10">
-        <img src={brandLogo} alt="Applied Nutrition" className="h-11 w-auto sm:h-14" />
+      {/* A phone gets two rows (logo + clock, then station + controls); a tablet keeps
+          the three columns. */}
+      <header className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 bg-an-navy px-4 py-3 text-white sm:grid-cols-3 sm:px-10 sm:py-4">
+        <img src={brandLogo} alt="Applied Nutrition" className="h-9 w-auto sm:h-14" />
         <button
           type="button"
-          className="mx-auto select-none text-center focus:outline-none"
+          className="ml-auto select-none text-right focus:outline-none sm:mx-auto sm:text-center"
           onPointerDown={startHold}
           onPointerUp={endHold}
           onPointerLeave={endHold}
@@ -424,11 +429,11 @@ export default function BreakKioskPage() {
           onContextMenu={(e) => e.preventDefault()}
           aria-label={lock ? "Clock. Hold for three seconds to unlock this tablet" : "Clock"}
         >
-          <div className="font-figure text-4xl font-bold tabular-nums sm:text-5xl">{londonTime(now.toISOString())}</div>
-          <div className="text-sm text-white/70">{londonDate(now)}</div>
+          <div className="font-figure text-3xl font-bold leading-none tabular-nums sm:text-5xl">{londonTime(now.toISOString())}</div>
+          <div className="mt-1 whitespace-nowrap text-xs text-white/70 sm:text-sm">{londonDate(now)}</div>
         </button>
-        <div className="flex flex-col items-end gap-1">
-          <span className={cn("rounded-full px-4 py-1.5 text-sm font-semibold", accent, station === "break_start" ? "text-an-navy" : "text-white")}>
+        <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap sm:items-end sm:gap-1">
+          <span className={cn("whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold sm:px-4 sm:py-1.5 sm:text-sm", accent, station === "break_start" ? "text-an-navy" : "text-white")}>
             {STATION_LABEL[station]}
           </span>
           {clockEnabled && (station === "breaks" || station === "full") && (
@@ -437,11 +442,11 @@ export default function BreakKioskPage() {
             </span>
           )}
           {lock ? (
-            <span className="flex items-center gap-1 text-xs text-white/60" title="This tablet is locked to its station">
+            <span className="flex items-center gap-1 whitespace-nowrap text-xs text-white/60" title="This tablet is locked to its station">
               <Lock className="h-3 w-3" /> Locked to this station
             </span>
           ) : (
-            <div className="flex items-center gap-3 text-xs">
+            <div className="flex items-center gap-4 whitespace-nowrap text-xs">
               <button type="button" className="flex items-center gap-1 text-white/70 hover:text-white"
                 onClick={() => { void checkCentralPin(); setScreen({ kind: "lock", step: "station", station: station === "full" ? "breaks" : station }); }}>
                 <LockOpen className="h-3 w-3" /> Lock tablet
@@ -462,8 +467,8 @@ export default function BreakKioskPage() {
       </header>
       <div className={cn("h-1.5", accent)} />
 
-      <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
-        <div className="relative flex w-full max-w-4xl flex-col items-center overflow-hidden rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border sm:p-12">
+      <main className="flex flex-1 items-start justify-center p-3 sm:items-center sm:p-8">
+        <div className="relative flex w-full max-w-4xl flex-col items-center overflow-hidden rounded-3xl bg-card p-4 shadow-sm ring-1 ring-border sm:p-12">
         {screen.kind === "done" && <div className={cn("absolute inset-x-0 top-0 h-3", BAND[screen.punch])} aria-hidden="true" />}
         {screen.kind === "idle" && (() => {
           const backup = clockEnabled && (station === "breaks" || station === "full");
@@ -489,29 +494,35 @@ export default function BreakKioskPage() {
                 ]
               : [];
           return (
-            <div className="grid w-full items-stretch gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
-              <div className="flex flex-col justify-center text-left">
-                <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">{title}</h1>
-                <p className="mt-3 max-w-md text-lg text-muted-foreground sm:text-xl">{lead}</p>
+            <div className="grid w-full items-stretch gap-5 sm:gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
+              {/* Below lg the left column dissolves (`contents`): the question stays on
+                  top, the reader follows straight after, and the legend drops below it, so
+                  "Hold your FOB here" is in view on a phone without scrolling. From lg up
+                  the two columns sit side by side as before. */}
+              <div className="contents lg:flex lg:flex-col lg:justify-center lg:text-left">
+                <div className="text-center sm:text-left">
+                <h1 className="font-display text-3xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">{title}</h1>
+                <p className="mx-auto mt-2 max-w-md text-base text-muted-foreground sm:mx-0 sm:mt-3 sm:text-xl">{lead}</p>
+                </div>
                 {steps.length > 0 && (
-                  <ul className="mt-8 divide-y divide-an-line border-y border-an-line" aria-label="What a pass does here" data-testid="kiosk-actions-legend">
+                  <ul className="order-last divide-y divide-an-line border-y border-an-line lg:order-none lg:mt-8" aria-label="What a pass does here" data-testid="kiosk-actions-legend">
                     {steps.map((st) => (
                       <li key={st.label} className="flex items-center gap-4 py-4">
                         <span className={cn("h-10 w-1.5 shrink-0 rounded-full", st.tone)} aria-hidden="true" />
                         <span className="flex flex-col">
-                          <span className="font-display text-xl font-bold text-an-navy">{st.label}</span>
-                          <span className="text-base text-muted-foreground">{st.means}</span>
+                          <span className="font-display text-lg font-bold text-an-navy sm:text-xl">{st.label}</span>
+                          <span className="text-sm text-muted-foreground sm:text-base">{st.means}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-              <div className="flex flex-col items-center justify-center gap-6 rounded-2xl bg-an-navy px-6 py-10 text-center text-white">
-                <div className="relative flex h-36 w-36 items-center justify-center">
+              <div className="flex flex-col items-center justify-center gap-4 rounded-2xl bg-an-navy px-4 py-6 text-center text-white sm:gap-6 sm:px-6 sm:py-10">
+                <div className="relative flex h-24 w-24 items-center justify-center sm:h-36 sm:w-36">
                   {online && <span className="absolute inset-0 rounded-full bg-white/10 motion-safe:animate-ping" aria-hidden="true" />}
-                  <span className="relative flex h-36 w-36 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20">
-                    <Nfc className="h-16 w-16" aria-hidden="true" />
+                  <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 sm:h-36 sm:w-36">
+                    <Nfc className="h-11 w-11 sm:h-16 sm:w-16" aria-hidden="true" />
                   </span>
                 </div>
                 <div>
@@ -527,13 +538,13 @@ export default function BreakKioskPage() {
                     </div>
                   )}
                 </div>
-                <div className="w-full max-w-sm border-t border-white/15 pt-5">
+                <div className="w-full max-w-sm border-t border-white/15 pt-4 sm:pt-5">
                   <p className="text-sm text-white/70">No FOB with you?</p>
                   <div className="mt-3 grid grid-cols-2 gap-3">
-                    <Button type="button" variant="outline" className="h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "keypad" })}>
+                    <Button type="button" variant="outline" className="h-14 coarse:h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "keypad" })}>
                       <Keyboard className="mr-2" aria-hidden="true" /> Type code
                     </Button>
-                    <Button type="button" variant="outline" className="h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "camera" })}>
+                    <Button type="button" variant="outline" className="h-14 coarse:h-14 rounded-xl border-white/25 bg-transparent text-base font-semibold text-white hover:bg-white/10 hover:text-white [&_svg]:!size-5" onClick={() => setScreen({ kind: "camera" })}>
                       <QrCode className="mr-2" aria-hidden="true" /> Scan QR
                     </Button>
                   </div>
@@ -555,8 +566,8 @@ export default function BreakKioskPage() {
           return (
             <div className="grid w-full items-center gap-8 lg:grid-cols-[1fr_1.25fr] lg:gap-x-10 lg:gap-y-6">
               <div className="text-center lg:col-start-1 lg:row-start-1 lg:self-end lg:text-left">
-                <h1 className="font-display text-5xl font-extrabold leading-[1.05] tracking-tight text-an-navy">Hi, {screen.who.full_name.trim().split(/\s+/)[0]}</h1>
-                <p className="mt-2 text-xl text-muted-foreground">{screen.who.full_name}</p>
+                <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">Hi, {screen.who.full_name.trim().split(/\s+/)[0]}</h1>
+                <p className="mt-2 text-lg text-muted-foreground sm:text-xl">{screen.who.full_name}</p>
                 <p className={cn("mt-6 inline-flex rounded-full px-4 py-1.5 text-lg font-semibold ring-1", st.tone)} data-testid="kiosk-state">{st.tag}</p>
                 {st.detail && <p className="mt-2 text-lg text-muted-foreground">{st.detail}</p>}
               </div>
@@ -564,19 +575,21 @@ export default function BreakKioskPage() {
                 {actions.map((k) => {
                   const Icon = ICON[k];
                   return (
+                    // `coarse:h-auto`: the Button base sets `coarse:h-12` on touch screens, which
+                    // squashed these two-line buttons on the kiosk tablets (22/12/2026).
                     <Button key={k} type="button" onClick={() => punch(screen.fob, screen.who, k)}
-                      className={cn("h-auto min-h-28 justify-start gap-5 whitespace-normal rounded-xl px-6 py-5 text-left [&_svg]:!size-10", TONE[k])}>
-                      <span className={cn("flex h-16 w-16 shrink-0 items-center justify-center rounded-lg", TILE[k])}><Icon aria-hidden="true" /></span>
+                      className={cn("h-auto coarse:h-auto min-h-24 justify-start gap-4 whitespace-normal rounded-xl px-4 py-4 text-left sm:min-h-28 sm:gap-5 sm:px-6 sm:py-5 [&_svg]:!size-8 sm:[&_svg]:!size-10", TONE[k])}>
+                      <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-lg sm:h-16 sm:w-16", TILE[k])}><Icon aria-hidden="true" /></span>
                       <span className="flex flex-col">
-                        <span className="font-display text-3xl font-extrabold tracking-tight">{PUNCH_LABEL[k]}</span>
-                        <span className="text-lg font-medium opacity-90">{MEANS[k]}</span>
+                        <span className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">{PUNCH_LABEL[k]}</span>
+                        <span className="text-base font-medium opacity-90 sm:text-lg">{MEANS[k]}</span>
                       </span>
                     </Button>
                   );
                 })}
               </div>
               <div className="border-t border-an-line pt-6 text-center lg:col-start-1 lg:row-start-2 lg:self-start lg:text-left">
-                <Button type="button" variant="outline" size="lg" className="h-14 border-an-line px-10 text-lg" onClick={() => setScreen({ kind: "idle" })}>
+                <Button type="button" variant="outline" size="lg" className="h-14 coarse:h-14 border-an-line px-10 text-lg" onClick={() => setScreen({ kind: "idle" })}>
                   Not me
                 </Button>
               </div>
@@ -589,7 +602,7 @@ export default function BreakKioskPage() {
             <span className={cn("flex h-24 w-24 items-center justify-center rounded-full", TONE[screen.punch])}>
               <Check className="h-14 w-14" strokeWidth={3} aria-hidden="true" />
             </span>
-            <h1 className="font-display text-5xl font-extrabold tracking-tight text-an-navy">{DONE_TEXT[screen.punch]}</h1>
+            <h1 className="font-display text-4xl font-extrabold tracking-tight text-an-navy sm:text-5xl">{DONE_TEXT[screen.punch]}</h1>
             <p className="font-figure text-4xl font-bold text-an-navy tabular-nums">{londonTime(screen.at)}</p>
             <p className="text-2xl text-an-navy">{screen.name}</p>
             {DONE_NOTE[screen.punch] && <p className="text-xl text-muted-foreground">{DONE_NOTE[screen.punch]}</p>}
@@ -621,7 +634,7 @@ export default function BreakKioskPage() {
             </span>
             <h1 className="font-display text-4xl font-extrabold tracking-tight text-an-navy">Not recorded</h1>
             <p className="max-w-xl text-2xl text-an-navy">{screen.message}</p>
-            <Button type="button" size="lg" className="mt-2 h-14 bg-an-navy px-10 text-lg text-white hover:bg-an-navy-hover" onClick={() => setScreen({ kind: "idle" })}>
+            <Button type="button" size="lg" className="mt-2 h-14 coarse:h-14 bg-an-navy px-10 text-lg text-white hover:bg-an-navy-hover" onClick={() => setScreen({ kind: "idle" })}>
               Try again
             </Button>
           </div>
