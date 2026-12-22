@@ -24,9 +24,11 @@ describe("BLOCO 196 in the package", () => {
     expect(paste).toContain(block.trimEnd());
     expect(code(paste.replace(block.trimEnd(), ""))).toBe("");
   });
-  it("comes after BLOCO 195 and ends the package", () => {
+  // It ended the package until BLOCO 197 (automatic break compliance, 22/12/2026).
+  it("comes after BLOCO 195, ahead of BLOCO 197", () => {
     expect(all.indexOf("\n-- BLOCO 196\n")).toBeGreaterThan(all.indexOf("\n-- BLOCO 195\n"));
-    expect(all.trimEnd().endsWith(migration.trimEnd())).toBe(true);
+    expect(all).toContain(migration.trimEnd());
+    expect(all.indexOf("\n-- BLOCO 196\n")).toBeLessThan(all.indexOf("\n-- BLOCO 197\n"));
   });
 });
 

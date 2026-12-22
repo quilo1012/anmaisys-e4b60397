@@ -308,6 +308,18 @@ export interface Occurrence {
   corrections: number;
   recent_count: number;
   recurring: boolean;
+  /** BLOCO 197: decided by the automatic review (no decider). */
+  decided_automatically?: boolean;
+  /** BLOCO 197: when the supervisors were alerted about it. */
+  notified_at?: string | null;
+}
+
+/** What `break_occurrence_decide_many` answers. */
+export interface BulkResult { decided: number; skipped: { id: string; reason: string }[] }
+
+/** "Approved exception: 4 decided, 1 skipped". */
+export function bulkResultLine(r: BulkResult, label: string): string {
+  return `${label}: ${r.decided} decided` + (r.skipped.length ? `, ${r.skipped.length} skipped` : "");
 }
 
 /** The facts the monitor wrote (`original` once, `latest` at each scan while open). */
@@ -398,7 +410,7 @@ export function auditLine(a: AuditRow, fmt: (iso: string) => string): string {
   const at = (v: unknown) => (typeof v === "string" ? fmt(v) : "none");
   switch (a.action) {
     case "detected": return `Detected: ${KIND_LABEL[d.kind as OccurrenceKind] ?? String(d.kind ?? "")}`;
-    case "decision": return `${label(a.from_status)} → ${label(a.to_status)}`;
+    case "decision": return `${d.automatic ? "Automatic: " : ""}${label(a.from_status)} → ${label(a.to_status)}`;
     case "correction": return `Corrected ${d.field === "break_end" ? "break end" : "break start"}: original ${at(d.original_value)}, corrected ${at(d.corrected_value)}`;
     case "settings_changed": return "Break settings changed";
     case "reclassified": return `Reclassified: ${KIND_LABEL[d.from_kind as OccurrenceKind] ?? String(d.from_kind ?? "")} → ${KIND_LABEL[d.to_kind as OccurrenceKind] ?? String(d.to_kind ?? "")}`;
@@ -415,12 +427,13 @@ export const SETTING_BOUNDS = {
   near_shift_end_min: { min: 0, max: 120 },
   recurring_threshold: { min: 1, max: 50 },
   recurring_period_days: { min: 1, max: 365 },
+  auto_review_grace_min: { min: 0, max: 30 },
 } as const;
 
 export function settingError(key: keyof typeof SETTING_BOUNDS, value: number): string | null {
   const b = SETTING_BOUNDS[key];
   if (!Number.isInteger(value) || value < b.min || value > b.max) {
-    const name = { near_shift_end_min: "The Near Shift End window", recurring_threshold: "The recurring threshold", recurring_period_days: "The recurring period" }[key];
+    const name = { near_shift_end_min: "The Near Shift End window", recurring_threshold: "The recurring threshold", recurring_period_days: "The recurring period", auto_review_grace_min: "The automatic review grace" }[key];
     return `${name} must be a whole number from ${b.min} to ${b.max}`;
   }
   return null;
