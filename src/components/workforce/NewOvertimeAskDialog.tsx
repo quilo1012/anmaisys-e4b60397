@@ -106,6 +106,8 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     setLength(len); setDates(next.dates); setStartsAt(next.startsAt); setEndsAt(next.endsAt);
     setHeadcount(next.headcount); setDepartment(next.department); setShiftGroup(next.shiftGroup); setNote(next.note);
     setStep("details"); setTouched({ headcount: false, dates: false }); setConfirmClose(false); setFocusDay(null);
+    // A check from the last time the dialog was open is not current: read again.
+    setExisting(null); setCheckError(null);
     const d = parseDay(first); setMonth({ y: d.getFullYear(), m: d.getMonth() });
     setInitial(JSON.stringify({ ...next, dates: [...next.dates].sort() }));
   }
@@ -139,6 +141,12 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     return m;
   }, [monthAsks.data]);
 
+  // One day in the visible month takes Tab, so the calendar is always reachable by keyboard.
+  const weeks = useMemo(() => monthWeeks(month.y, month.m), [month.y, month.m]);
+  const visibleDays = weeks.flat().filter((d): d is string => !!d && d >= today);
+  const wanted = focusDay ?? sortedDates[0] ?? tomorrow;
+  const tabbableDay = visibleDays.includes(wanted) ? wanted : visibleDays[0];
+
   const target = /^\d{2}:\d{2}/.test(startsAt) ? askShift({ starts_at: startsAt }) : null;
   const shiftOn = (sh: OvertimeShift) => {
     const win = length === 8 ? SHIFT_HOURS_8[sh] : SHIFT_HOURS[sh];
@@ -155,9 +163,9 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     existing: checked ? existing!.rows : [], now: new Date(), duplicateOf,
   });
   const toPublish = plan.filter((r) => r.action === "publish");
+  const planByDate = new Map(plan.map((r) => [r.date, r]));
   const holidays = toPublish.filter((r) => r.holiday);
   const hoursCeiling = plannedHoursCeiling(toPublish.length, parsedHeadcount.value, startsAt, endsAt);
-  const crewLabel = shiftGroup === "all" ? "Every crew" : `${shiftGroup} crew`;
   const dirty = open && initial !== "" && snapshot() !== initial;
 
   const payload = (date: string) => ({
@@ -258,15 +266,16 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
   const requestClose = (next: boolean) => {
     if (next) { onOpenChange(true); return; }
     if (publishing) return;                      // never close while asks are going out
-    if (dirty && !confirmClose) { setConfirmClose(true); return; }
-    setConfirmClose(false); onOpenChange(false);
+    if (confirmClose) return;                    // the question is on screen: its buttons decide
+    if (dirty) { setConfirmClose(true); return; }
+    onOpenChange(false);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); primary(); }
   };
 
-  const reviewLabel = sortedDates.length > 1 ? `Review ${sortedDates.length} asks` : "Review the ask";
+  const reviewLabel = sortedDates.length > 1 ? `Review ${sortedDates.length} days` : "Review the ask";
   const publishLabel = toPublish.length === 0 ? "Nothing to publish" : `Publish ${toPublish.length} ${toPublish.length === 1 ? "ask" : "asks"}`;
 
   return (
@@ -290,14 +299,16 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
           </ol>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
           {/* ---------------- left: the ask ---------------- */}
           {step === "details" ? (
-            <div className="grid content-start gap-6 p-6">
+            <div className="grid content-start gap-6 p-6 md:overflow-y-auto">
               <section aria-labelledby="ot-dates-label" className="grid gap-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 id="ot-dates-label" className="text-sm font-semibold">Dates</h3>
-                  <span className="text-xs text-muted-foreground">Pick one or more. Each date becomes its own ask.</span>
+                  <span className="text-xs text-muted-foreground" aria-live="polite">
+                    {sortedDates.length === 0 ? "Pick one or more days." : `${sortedDates.length} ${sortedDates.length === 1 ? "day" : "days"} picked. Each becomes its own ask.`}
+                  </span>
                 </div>
                 <div className="rounded-xl border p-3">
                   <div className="mb-2 flex items-center justify-between">
@@ -314,26 +325,30 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                     {WEEKDAYS.map((w) => <span key={w}>{w}</span>)}
                   </div>
                   <div role="group" aria-label="Calendar dates" className="mt-1 grid gap-1" onKeyDown={onGridKey}>
-                    {monthWeeks(month.y, month.m).map((week, i) => (
+                    {weeks.map((week, i) => (
                       <div key={i} className="grid grid-cols-7 gap-1">
                         {week.map((d, j) => {
                           if (!d) return <span key={j} />;
                           const past = d < today, on = sortedDates.includes(d), hol = bankHoliday(d), n = asksPerDay.get(d) ?? 0;
-                          const tabbable = d === (focusDay ?? sortedDates[0] ?? tomorrow);
+                          // The calendar shows the outcome where the click was: a picked day that will be
+                          // skipped (already published, or its window has begun) is amber, not solid blue.
+                          const skip = on && checked && planByDate.get(d)?.action === "skip";
+                          const tabbable = d === tabbableDay;
                           return (
                             <button key={d} type="button" data-day={d} disabled={past} aria-pressed={on}
                               tabIndex={tabbable ? 0 : -1} onClick={() => toggleDate(d)}
                               title={[hol, n ? `${n} ask${n === 1 ? "" : "s"} already published` : ""].filter(Boolean).join(" · ") || undefined}
-                              aria-label={`${fmtDay(d)}${hol ? `, ${hol}` : ""}${n ? `, ${n} already asked` : ""}`}
+                              aria-label={`${fmtDay(d)}${hol ? `, ${hol}` : ""}${n ? `, ${n} overtime ${n === 1 ? "ask" : "asks"} on this day` : ""}${skip ? ", will be skipped" : ""}`}
                               className={cn(
                                 "relative h-10 rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 past ? "cursor-not-allowed text-muted-foreground/40" : "hover:bg-accent",
                                 d === today && !on && "ring-1 ring-inset ring-border",
                                 hol && !on && "font-semibold text-destructive",
-                                on && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                                on && !skip && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                                skip && "bg-warning/15 font-semibold text-warning-strong ring-2 ring-inset ring-warning hover:bg-warning/25",
                               )}>
                               {Number(d.slice(8))}
-                              {n > 0 && <span aria-hidden className={cn("absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full", on ? "bg-primary-foreground" : "bg-warning")} />}
+                              {n > 0 && <span aria-hidden className={cn("absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full", on && !skip ? "bg-primary-foreground" : "bg-warning")} />}
                             </button>
                           );
                         })}
@@ -341,8 +356,9 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                     ))}
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-warning" />Already has an ask</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-warning" />Overtime already published</span>
                     <span className="inline-flex items-center gap-1.5"><span className="font-semibold text-destructive">25</span>Bank holiday</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-warning/15 ring-2 ring-inset ring-warning" />Picked, will be skipped</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -357,17 +373,6 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                     </Button>
                   )}
                 </div>
-                {sortedDates.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label="Picked dates">
-                    {sortedDates.map((d) => (
-                      <li key={d} className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-primary tabular-nums">
-                        {fmtDay(d)}
-                        <button type="button" aria-label={`Remove ${fmtDate(d)}`} onClick={() => toggleDate(d)}
-                          className="rounded-full p-0.5 hover:bg-primary/15"><X className="h-3 w-3" /></button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 {touched.dates && datesError && <p role="alert" className="text-xs font-medium text-destructive">{datesError}</p>}
               </section>
 
@@ -415,7 +420,7 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
               {target && (
                 <p className="-mt-3 text-xs text-muted-foreground" data-testid="ot-target-board">
                   Goes on the <strong className="text-foreground">{target}</strong> board{sortedDates[0] ? ` of ${fmtDate(sortedDates[0])}` : ""}
-                  {sortedDates.length > 1 ? ` and ${sortedDates.length - 1} more` : ""} · {hoursBetween(startsAt, endsAt)}.
+                  {sortedDates.length > 1 ? ` and ${sortedDates.length - 1} more` : ""}, {hoursBetween(startsAt, endsAt)} each.
                   The crew only decides who is asked; you can still add anybody from any crew.
                 </p>
               )}
@@ -471,25 +476,25 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
               </div>
             </div>
           ) : (
-            <div className="grid content-start gap-4 p-6">
+            <div className="grid content-start gap-4 p-6 md:overflow-y-auto">
               <ul className="divide-y rounded-xl border text-sm" aria-label="Asks to publish">
                 {plan.map((r) => (
                   <li key={r.date} className={cn("flex flex-wrap items-center justify-between gap-2 px-4 py-3", r.action === "skip" && "bg-warning/5")}>
                     <span className="tabular-nums">
-                      <strong>{fmtDay(r.date)}</strong> · {windowLabel(startsAt, endsAt)} · <ShiftTag shift={target} />
+                      <strong>{fmtDay(r.date)}</strong> <span className="ml-1 text-muted-foreground">{windowLabel(startsAt, endsAt)}</span> <ShiftTag shift={target} />
                       {r.holiday && <span className="ml-2 text-xs font-semibold text-destructive">{r.holiday}</span>}
                     </span>
                     <span className="text-xs">
                       {r.action === "publish"
                         ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check className="h-3.5 w-3.5" aria-hidden />Will publish</span>
-                        : <span className="font-medium text-warning-strong">{r.reason === "duplicate" ? "Already asked — skipped" : "Already started — skipped"}</span>}
+                        : <span className="font-medium text-warning-strong">{r.reason === "duplicate" ? "Already published, skipped" : "Already begun, skipped"}</span>}
                     </span>
                   </li>
                 ))}
               </ul>
               {toPublish.length === 0 && (
                 <p role="alert" className="text-sm font-medium text-warning-strong">
-                  Nothing new to publish: every date already has this ask. Go back and change the date or the shift.
+                  Every picked day already has this ask, or its window has begun. Go back and change the days or the shift.
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
@@ -499,61 +504,67 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
           )}
 
           {/* ---------------- right: what goes out ---------------- */}
-          <aside aria-label="Summary" className="grid content-start gap-4 border-t bg-muted/40 p-5 md:border-l md:border-t-0">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Summary</h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border bg-background p-3">
-                <div className="text-2xl font-bold tabular-nums" data-testid="ot-asks-count">{toPublish.length}</div>
-                <div className="text-xs text-muted-foreground">{toPublish.length === 1 ? "ask to publish" : "asks to publish"}</div>
-              </div>
-              <div className="rounded-lg border bg-background p-3" data-testid="ot-hours-ceiling"
-                title={hoursCeiling == null && toPublish.length ? "No number of people, so no ceiling on the hours" : undefined}>
-                <div className="text-2xl font-bold tabular-nums">{hoursCeiling != null ? `${hoursCeiling}h` : toPublish.length ? "No limit" : "—"}</div>
-                <div className="text-xs text-muted-foreground">
-                  {hoursCeiling == null && toPublish.length ? "hours: people not set" : "max. overtime hours"}
-                </div>
-              </div>
+          <aside aria-label="What goes out" className="grid content-start gap-5 border-t bg-muted/40 p-5 md:overflow-y-auto md:border-l md:border-t-0">
+            {/* The headline says the outcome in one sentence; the figures sit inside it. */}
+            <div aria-live="polite">
+              <h3 className="text-base font-semibold leading-snug">
+                {toPublish.length === 0
+                  ? (plan.length === 0 ? "Nothing picked yet" : "Nothing new to publish")
+                  : <>Publishing <span data-testid="ot-asks-count" className="tabular-nums">{toPublish.length}</span> {toPublish.length === 1 ? "ask" : "asks"}</>}
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground" data-testid="ot-hours-ceiling">
+                {toPublish.length === 0
+                  ? (plan.length === 0 ? "Pick days on the calendar." : "Every picked day is already published or has begun.")
+                  : hoursCeiling != null
+                    ? <>Up to <strong className="font-semibold text-foreground tabular-nums">{hoursCeiling}h</strong> of overtime if every place is filled.</>
+                    : "No limit on people, so no limit on hours."}
+              </p>
             </div>
 
             {holidays.length > 0 && (
-              <p className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-                <span>{holidays.length === 1 ? `${fmtDay(holidays[0].date)} is ${holidays[0].holiday}` : `${holidays.length} dates are bank holidays`}. Check the holiday rate before publishing.</span>
+              <p className="flex gap-2 rounded-md border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{holidays.length === 1 ? `${fmtDay(holidays[0].date)} is ${holidays[0].holiday}.` : `${holidays.length} of these days are bank holidays.`} Check the holiday pay rate before publishing.</span>
               </p>
             )}
 
-            <div className="grid gap-1.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Per date</h4>
-              {plan.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">Pick dates on the calendar.</p>
-              ) : (
-                <ul className="grid gap-1.5" aria-label="What happens to each date">
-                  {plan.map((r) => (
-                    <li key={r.date} className={cn("flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs",
-                      r.action === "skip" && "border-warning/40 bg-warning/5")}>
-                      <span className="font-medium tabular-nums">{fmtDay(r.date)}</span>
-                      {!checked && r.action === "publish"
-                        ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" aria-hidden />Checking</span>
-                        : r.action === "publish"
-                          ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check className="h-3 w-3" aria-hidden />Will publish</span>
-                          : <span className="font-medium text-warning-strong">{r.reason === "duplicate" ? "Already asked" : "Already started"}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {checkError && <p className="text-xs text-destructive">{checkError} — the review checks again.</p>}
-            </div>
+            {/* On Confirm the dates are the main list on the left; not repeated here. */}
+            {step === "details" && plan.length > 0 && (
+              <ul className="-mx-1 grid" aria-label="What happens to each date">
+                {plan.map((r) => (
+                  <li key={r.date} className="group flex items-center gap-2 rounded-md px-1 py-1.5 text-sm">
+                    <span className="w-24 shrink-0 font-medium tabular-nums">{fmtDay(r.date)}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs">
+                      {checkError && r.action === "publish"
+                        ? <span className="text-muted-foreground">Not checked yet</span>
+                        : !checked && r.action === "publish"
+                          ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" aria-hidden />Checking</span>
+                          : r.action === "publish"
+                            ? <span className="inline-flex items-center gap-1 font-medium text-success"><Check className="h-3 w-3" aria-hidden />Will publish</span>
+                            : <span className="font-medium text-warning-strong">{r.reason === "duplicate" ? "Already published, skipped" : "Already begun, skipped"}</span>}
+                    </span>
+                    {step === "details" && (
+                      <button type="button" onClick={() => toggleDate(r.date)} aria-label={`Remove ${fmtDate(r.date)}`}
+                        className="rounded p-1 text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {checkError && <p className="text-xs text-destructive">Could not check these days ({checkError}). Review checks them again.</p>}
 
             {/* Tudo o que vai sair, e não só a data: a nota, a crew e as horas também chegam ao telemóvel. */}
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-lg border bg-background p-3 text-xs" aria-label="What goes out">
-              <dt className="text-muted-foreground">Hours</dt>
-              <dd className="tabular-nums">{windowLabel(startsAt, endsAt)} · {hoursBetween(startsAt, endsAt)}</dd>
-              <dt className="text-muted-foreground">People</dt>
-              <dd>{parsedHeadcount.value != null ? `${parsedHeadcount.value} per ask (the rest go to reserve)` : "No limit — everyone who says yes"}</dd>
-              <dt className="text-muted-foreground">Who is asked</dt>
-              <dd>{department === "all" ? "Everyone" : department} · {crewLabel}</dd>
-              <dt className="text-muted-foreground">Note</dt>
-              <dd className="break-words">{note.trim() ? `“${note.trim()}”` : <span className="text-muted-foreground">—</span>}</dd>
+            <dl className="grid gap-3 border-t pt-4 text-sm">
+              <div><dt className="text-xs text-muted-foreground">When</dt>
+                <dd>{askShift({ starts_at: startsAt }) ?? ""} shift, {windowLabel(startsAt, endsAt)} ({hoursBetween(startsAt, endsAt)})</dd></div>
+              <div><dt className="text-xs text-muted-foreground">People</dt>
+                <dd>{parsedHeadcount.value != null ? `The first ${parsedHeadcount.value} who say yes; the rest wait in reserve` : "Everyone who says yes"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Who is told</dt>
+                <dd>{department === "all" ? "Every department" : department}, {shiftGroup === "all" ? "every crew" : `${shiftGroup} crew`}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Note</dt>
+                <dd className="break-words">{note.trim() ? `“${note.trim()}”` : <span className="text-muted-foreground">None</span>}</dd></div>
             </dl>
           </aside>
         </div>

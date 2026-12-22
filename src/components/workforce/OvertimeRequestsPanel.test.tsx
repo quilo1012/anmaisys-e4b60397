@@ -264,8 +264,8 @@ describe("publishing an ask", () => {
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3, packing" } });
     fireEvent.click(screen.getByRole("button", { name: /Review/ }));
     const what = await screen.findByLabelText("What goes out");
-    expect(what).toHaveTextContent("3 per ask");
-    expect(what).toHaveTextContent("Every crew");
+    expect(what).toHaveTextContent("The first 3 who say yes");
+    expect(what).toHaveTextContent("every crew");
     expect(what).toHaveTextContent("“Line 3, packing”");
     expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("36h");
   });
@@ -291,9 +291,9 @@ describe("publishing an ask", () => {
       fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
       await screen.findByLabelText("Crew asked");
       // The summary already says so before Review.
-      expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already asked")).toBeInTheDocument();
+      expect(await within(screen.getByRole("list", { name: "What happens to each date" })).findByText("Already published, skipped")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: /Review/ }));
-      expect(await screen.findByText(/Nothing new to publish/)).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/already has this ask/);
       expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
     } finally {
       vi.mocked(hooks.asksOnDates).mockResolvedValue([]);
@@ -325,10 +325,12 @@ describe("New overtime ask — one screen", () => {
     fireEvent.change(screen.getByLabelText(/People needed/), { target: { value: "2" } });
 
     expect(await screen.findByTestId("ot-asks-count")).toHaveTextContent("3");
-    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("72h");
-    expect(screen.getByText(/Christmas Day\. Check the holiday rate/)).toBeInTheDocument();
+    expect(screen.getByTestId("ot-hours-ceiling")).toHaveTextContent("Up to 72h of overtime");
+    expect(screen.getByText(/Christmas Day\. Check the holiday pay rate/)).toBeInTheDocument();
+    // A picked day that is already published is amber on the calendar, not blue.
+    expect(day("2026-12-24")).toHaveAccessibleName(/Thu 24 Dec/);
 
-    fireEvent.click(screen.getByRole("button", { name: "Review 3 asks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 3 days" }));
     fireEvent.click(await screen.findByRole("button", { name: "Publish 3 asks" }));
     await vi.waitFor(() => expect(createAsync).toHaveBeenCalledTimes(3));
     expect(createAsync.mock.calls.map((c) => (c[0] as { on_date: string }).on_date)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25"]);
@@ -338,9 +340,9 @@ describe("New overtime ask — one screen", () => {
   it("adds the next five working days in one click", async () => {
     await openDialog();
     fireEvent.click(screen.getByRole("button", { name: "Next 5 working days" }));
-    const picked = within(screen.getByRole("list", { name: "Picked dates" })).getAllByRole("listitem");
+    const picked = within(screen.getByRole("list", { name: "What happens to each date" })).getAllByRole("listitem");
     expect(picked).toHaveLength(5); // 23, 24, 25, 28, 29 — tomorrow was already one of them
-    expect(screen.getByRole("button", { name: "Review 5 asks" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Review 5 days" })).toBeEnabled();
   });
 
   it("keeps the night shift when the length changes", async () => {
@@ -358,6 +360,10 @@ describe("New overtime ask — one screen", () => {
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("alertdialog", { name: "Discard this ask?" })).toBeInTheDocument();
+    // A second Escape does not discard behind the supervisor's back: the buttons decide.
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog", { name: "Discard this ask?" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Note/)).toHaveValue("Line 3");
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.getByLabelText(/Note/)).toHaveValue("Line 3");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
