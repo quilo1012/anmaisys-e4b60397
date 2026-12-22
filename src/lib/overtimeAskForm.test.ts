@@ -87,3 +87,21 @@ describe("planAskDates", () => {
     expect(bankHoliday(addDays("2026-12-28", 1))).toBeNull();
   });
 });
+
+import { ALERT_TITLE, alertBody } from "@/lib/overtimeAskForm";
+
+describe("alertBody — what the phone shows", () => {
+  it("matches the database's own text (production row: 'Sun 10/01 · Day · 06:00–18:00')", () => {
+    expect(ALERT_TITLE).toBe("New overtime available");
+    expect(alertBody({ date: "2027-01-10", startsAt: "06:00", endsAt: "18:00", department: null, headcount: null }))
+      .toBe("Sun 10/01 · Day · 06:00–18:00");
+  });
+  it("adds the department and the number, never the note", () => {
+    expect(alertBody({ date: "2026-12-29", startsAt: "18:00", endsAt: "06:00", department: "Packing", headcount: 4 }))
+      .toBe("Tue 29/12 · Night · 18:00–06:00 · Packing · need 4");
+  });
+  it("calls a 05:00 start Night and a 17:00 start Day, as the trigger does", () => {
+    expect(alertBody({ date: "2026-12-29", startsAt: "05:00", endsAt: "13:00", department: null, headcount: null })).toContain("· Night ·");
+    expect(alertBody({ date: "2026-12-29", startsAt: "17:00", endsAt: "01:00", department: null, headcount: null })).toContain("· Day ·");
+  });
+});
