@@ -56,3 +56,13 @@ export function kioskBeep(kind: "ok" | "error"): void {
     });
   } catch { /* no sound on this device */ }
 }
+
+// BLOCO 196: the board check the kiosk makes after a punch (`kiosk_board_check`).
+export type BoardCheck = { day: string; status: string | null; on_board: boolean };
+export type BoardNote = { title: string };
+/** What the done screen says when the board has no working row for the person today. */
+export function boardNoteOf(b: BoardCheck | null): BoardNote | null {
+  if (!b || b.on_board) return null;
+  const why: Record<string, string> = { holiday: "marked on holiday", sick: "marked off sick", unpaid: "marked on unpaid leave" };
+  return { title: b.status && why[b.status] ? `You are ${why[b.status]} on today's board` : "You are not on today's board" };
+}

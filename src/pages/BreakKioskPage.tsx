@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
 import { createFobReader } from "@/lib/fobReader";
 import { breakStanding, toleranceMin } from "@/lib/breakRule";
-import { isRepeatPass, kioskBeep, kioskErrorText } from "@/lib/kioskFeedback";
+import { boardNoteOf, isRepeatPass, kioskBeep, kioskErrorText, type BoardCheck, type BoardNote } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
@@ -286,8 +286,14 @@ export default function BreakKioskPage() {
   // The last code that went through, so the same FOB passed again straight away is ignored.
   const lastDone = useRef<{ code: string; at: number } | null>(null);
   const fail = useCallback((message: string) => { kioskBeep("error"); setScreen({ kind: "error", message }); }, []);
+  // BLOCO 196: what the board holds for the person today, asked after the punch. The
+  // punch is never held back for it (a break is never blocked); the done screen only
+  // tells them to see their supervisor. Before BLOCO 196 is applied the call fails and
+  // nothing is shown.
+  const [boardNote, setBoardNote] = useState<BoardNote | null>(null);
   const punch = useCallback(async (fob: string, who: Who, kind: PunchKind) => {
     setScreen({ kind: "busy", fob });
+    setBoardNote(null);
     const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` });
     if (error) { fail(kioskErrorText(error.message)); return; }
     // `breaks` arrives from BLOCO 186; before it, no tolerance is counted.
@@ -295,6 +301,10 @@ export default function BreakKioskPage() {
     lastDone.current = { code: passKey(fob), at: Date.now() };
     kioskBeep("ok");
     setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min, breaks: r.breaks ?? 0 });
+    void supabase.rpc("kiosk_board_check" as never, { p_fob: fob } as never).then(({ data: b, error: e }) => {
+      const note = e ? null : boardNoteOf(b as unknown as BoardCheck | null);
+      if (note) setBoardNote(note);
+    });
   }, [station, fail]);
 
   const lookUp = useCallback(async (raw: string) => {
@@ -606,6 +616,12 @@ export default function BreakKioskPage() {
             <p className="font-figure text-4xl font-bold text-an-navy tabular-nums">{londonTime(screen.at)}</p>
             <p className="text-2xl text-an-navy">{screen.name}</p>
             {DONE_NOTE[screen.punch] && <p className="text-xl text-muted-foreground">{DONE_NOTE[screen.punch]}</p>}
+            {boardNote && (
+              <div className="w-full rounded-xl border-2 border-an-amber bg-an-amber/10 px-4 py-3 text-left" role="alert" data-testid="kiosk-not-on-board">
+                <p className="text-lg font-bold text-an-navy">{boardNote.title}</p>
+                <p className="text-base text-an-navy/80">Your {screen.punch === "break_start" || screen.punch === "break_end" ? "break is" : "punch is"} recorded. Tell your supervisor so the board can be put right.</p>
+              </div>
+            )}
             {(screen.punch === "break_start" || screen.punch === "break_end") && (
               <p className={cn("text-2xl font-semibold text-an-navy",
                 screen.punch === "break_end" && breakStanding(screen.used, screen.allowance, screen.breaks) === "over" && "text-destructive",
