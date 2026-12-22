@@ -105,7 +105,14 @@ function EmptyState({ icon: Icon, title, children }: { icon: LucideIcon; title: 
 }
 
 function useBreaksData() {
+  // Só com sessão. Ao renovar o token, ou enquanto a sessão é restaurada, um pedido sai como
+  // `anon` e volta 401 — o contador de "open" a cada 60 s chegou assim ao Root Diagnostics
+  // como RLS_ERROR (HEAD break_compliance_occurrences → 401, 21/12). A permissão está certa;
+  // faltava o token. O mesmo portão que `useHasSession` / `useMyGroups`.
+  const { session } = useAuth();
+  const hasSession = !!session;
   const punches = useQuery({
+    enabled: hasSession,
     queryKey: ["time_punches", "recent"],
     refetchInterval: 30_000,
     queryFn: async () => {
@@ -118,6 +125,7 @@ function useBreaksData() {
     },
   });
   const employees = useQuery({
+    enabled: hasSession,
     queryKey: ["breaks_people"],
     queryFn: async () => {
       // Through breaks_people(): name and department only, for whoever may see breaks.
@@ -128,6 +136,7 @@ function useBreaksData() {
     },
   });
   const fobs = useQuery({
+    enabled: hasSession,
     queryKey: ["employee_fobs"],
     queryFn: async () => {
       const { data, error } = await supabase.from("employee_fobs")
@@ -139,6 +148,7 @@ function useBreaksData() {
   // The line each person is on today, from the Headcount board (read through
   // breaks_report, which never writes the board). Yesterday too, for a night shift.
   const todayLines = useQuery({
+    enabled: hasSession,
     queryKey: ["breaks_report", "today-lines"],
     refetchInterval: 60_000,
     queryFn: async () => {
@@ -153,6 +163,7 @@ function useBreaksData() {
     },
   });
   const settings = useQuery({
+    enabled: hasSession,
     queryKey: ["punch_settings"],
     queryFn: async () => {
       const { data, error } = await supabase.from("punch_settings")
@@ -166,6 +177,7 @@ function useBreaksData() {
   // a timer: the scan writes, and every open tab polling it would only queue behind the
   // cron's lock. A failure here hides nothing: the lists read what is already recorded.
   const scan = useQuery({
+    enabled: hasSession,
     queryKey: ["break_compliance", "scan"],
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -177,6 +189,7 @@ function useBreaksData() {
     },
   });
   const openOccurrences = useQuery({
+    enabled: hasSession,
     queryKey: ["break_compliance", "open-count", scan.dataUpdatedAt],
     refetchInterval: 60_000,
     queryFn: async () => {
