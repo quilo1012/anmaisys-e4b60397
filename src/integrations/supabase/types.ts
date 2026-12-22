@@ -1714,9 +1714,9 @@ export type Database = {
         Relationships: []
       }
       punch_settings: {
-        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean; auto_review_enabled: boolean; auto_review_grace_min: number }
-        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number }
-        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number }
+        Row: { id: boolean; long_shift_break_min: number; long_shift_from_hours: number; short_shift_break_min: number; updated_at: string; updated_by: string | null; near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean; auto_review_enabled: boolean; auto_review_grace_min: number; break_reviewers: string[] }
+        Insert: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number; break_reviewers?: string[] }
+        Update: { id?: boolean; long_shift_break_min?: number; long_shift_from_hours?: number; short_shift_break_min?: number; updated_at?: string; updated_by?: string | null; near_shift_end_min?: number; recurring_threshold?: number; recurring_period_days?: number; clock_punches_enabled?: boolean; auto_review_enabled?: boolean; auto_review_grace_min?: number; break_reviewers?: string[] }
         Relationships: []
       }
       time_punches: {
@@ -8999,6 +8999,11 @@ export type Database = {
           open_alerts: number; orig_end: string | null; orig_start: string; corrected: boolean; overtime: boolean; shift_breaks: number
           shift_end: string; shift_start: string; shift_used_min: number; standing: string; start_at: string; start_id: string; work_date: string
         }[]
+      }
+      can_review_breaks: { Args: { uid: string }; Returns: boolean }
+      break_reviewer_candidates: {
+        Args: Record<PropertyKey, never>
+        Returns: { chosen: boolean; has_push: boolean; name: string; roles: string; user_id: string }[]
       }
       break_occurrence_decide_many: {
         Args: { p_ids: string[]; p_justification: string; p_status: string }

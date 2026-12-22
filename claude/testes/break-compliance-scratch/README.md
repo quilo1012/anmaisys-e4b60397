@@ -10,7 +10,8 @@ $P -c "create database scratch"
 $P -d scratch -f 01-stubs.sql
 for m in 20261220210000_break_compliance 20261220220000_break_tracker_outside_shift \
          20261220233000_break_review_hardening 20261222090000_break_not_on_board \
-         20261222093000_break_compliance_automatic 20261222100000_break_compliance_run_log; do
+         20261222093000_break_compliance_automatic 20261222100000_break_compliance_run_log \
+         20261222103000_break_reviewers; do
   $P -d scratch -f ../../../supabase/migrations/$m.sql
 done
 $P -d scratch -f 02-cenario.sql            # find, settle the minor ones, alert once
@@ -38,3 +39,7 @@ delete.
 `04-uma-verificacao-de-cada-vez.sql` (BLOCO 198): a run leaves a row; a run while another
 holds the lock is recorded as skipped; with the scan broken on purpose, the error is
 written down with its step and the automatic review and the alert still run.
+
+`05-so-os-supervisores-escolhidos.sql` (BLOCO 199): with no list both the manager and the
+admin review; with the list set to Rita, the admin is refused, the alert goes to Rita
+alone, the change is audited, and an employee login cannot list the candidates.
