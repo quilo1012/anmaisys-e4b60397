@@ -32,3 +32,9 @@ describe("the same FOB passed twice in a row", () => {
     expect(isRepeatPass("3870125", null, 1500)).toBe(false);
   });
 });
+
+describe("a login that cannot end breaks (22/12/2026)", () => {
+  it("points at the tablet's login, not at the kiosk the person is already standing at", () => {
+    expect(kioskErrorText("End your break at the production kiosk")).toMatch(/This tablet's login cannot end a break/);
+  });
+});
