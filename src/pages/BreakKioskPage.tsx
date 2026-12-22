@@ -466,9 +466,12 @@ export default function BreakKioskPage() {
           <div className="mt-1 whitespace-nowrap text-xs text-white/70 sm:text-sm">{londonDate(now)}</div>
         </button>
         <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:flex-nowrap sm:items-end sm:gap-1">
-          <span className={cn("whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold sm:px-4 sm:py-1.5 sm:text-sm", accent, station === "break_start" ? "text-an-navy" : "text-white")}>
-            {STATION_LABEL[station]}
-          </span>
+          {/* The usual kiosk needs no name (owner, 22/12/2026); a tablet fixed to one side does. */}
+          {station !== "breaks" && (
+            <span className={cn("whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold sm:px-4 sm:py-1.5 sm:text-sm", accent, station === "break_start" ? "text-an-navy" : "text-white")}>
+              {STATION_LABEL[station]}
+            </span>
+          )}
           {clockEnabled && (station === "breaks" || station === "full") && (
             <span className="rounded-full bg-an-amber px-3 py-1 text-xs font-semibold text-an-navy" data-testid="kiosk-timemoto-backup">
               TimeMoto backup on
