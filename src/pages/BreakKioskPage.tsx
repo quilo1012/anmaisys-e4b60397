@@ -125,7 +125,8 @@ const DONE_TEXT: Record<PunchKind, string> = {
 };
 
 const DONE_NOTE: Partial<Record<PunchKind, string>> = {
-  clock_in: "Have a good shift.",
+  // "Shift", not "day": the night crew reads it too.
+  clock_in: "Welcome to Applied Nutrition. Have a great shift!",
   clock_out: "See you next time.",
 };
 
@@ -616,7 +617,7 @@ export default function BreakKioskPage() {
               </div>
               <h1 className={BIG}>{DONE_TEXT[screen.punch]}</h1>
               <p className="text-2xl font-semibold sm:text-4xl">{screen.name}</p>
-              {DONE_NOTE[screen.punch] && <p className="text-xl sm:text-2xl">{DONE_NOTE[screen.punch]}</p>}
+              {DONE_NOTE[screen.punch] && <p className="text-2xl font-medium sm:text-4xl sm:leading-snug">{DONE_NOTE[screen.punch]}</p>}
               {isBreak && (
                 <p className={cn("text-xl font-semibold sm:text-3xl",
                   standing !== "within" && "rounded-xl bg-white px-4 py-3",

@@ -69,6 +69,7 @@ describe("Breaks · Production with the TimeMoto backup", () => {
     fireEvent.click(screen.getByRole("button", { name: /Clock in/ }));
     await act(async () => {});
     expect(kinds()).toEqual(["clock_in"]);
+    expect(screen.getByRole("status").textContent).toMatch(/Clocked in.*Abner Alex Silva.*Welcome to Applied Nutrition\. Have a great shift!/);
   });
 
   it("switched on: someone working chooses between a break and going home", async () => {
