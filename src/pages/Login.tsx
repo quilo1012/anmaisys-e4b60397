@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ACCOUNT_DISABLED_MESSAGE } from "@/lib/accountDisabled";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -480,6 +481,8 @@ export default function Login() {
         ? `Too many attempts — locked for ${Math.ceil(after.lockedMsLeft / 1000)}s.`
         : isNetwork
           ? "No connection to the server. Your password is fine — check the wifi and try again."
+          : failure.kind === "disabled"
+            ? ACCOUNT_DISABLED_MESSAGE
           : failure.kind === "not_activated"
             ? NOT_ACTIVATED_MESSAGE
             : failure.kind === "credentials"

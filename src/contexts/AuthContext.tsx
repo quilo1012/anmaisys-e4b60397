@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
+import { ACCOUNT_DISABLED_EVENT, ACCOUNT_DISABLED_PATH, isAccountDisabledError } from "@/lib/accountDisabled";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { logSystemError } from "@/lib/telemetry";
@@ -232,10 +233,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOwner(false);
     setIsOwner(false);
     setProfile(null);
-    toast.error("Your account has been deactivated. Contact your supervisor.");
+    toast.error("Your account has been disabled. Contact your supervisor.");
     // Hard redirect to clear any in-memory state
     setTimeout(() => {
-      window.location.replace("/login");
+      window.location.replace(ACCOUNT_DISABLED_PATH);
     }, 100);
   };
 
@@ -267,6 +268,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const owner = !ownerRes.error && ownerRes.data === true;
       setOwner(owner);
       setIsOwner(owner);
+      // The server refuses a revoked login before reading anything (BLOCO 200).
+      if (isAccountDisabledError(profileRes.error) || isAccountDisabledError(roleRes.error)) {
+        await forceSignOutInactive();
+        return;
+      }
       if (profileRes.error) throw profileRes.error;
       if (roleRes.error) throw roleRes.error;
 
@@ -573,6 +579,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
+
+  // Any API call refused with ACCOUNT_DISABLED (App's query/mutation caches) lands here.
+  useEffect(() => {
+    if (!user?.id) return;
+    const onDisabled = () => { void forceSignOutInactive(); };
+    window.addEventListener(ACCOUNT_DISABLED_EVENT, onDisabled);
+    return () => window.removeEventListener(ACCOUNT_DISABLED_EVENT, onDisabled);
+  }, [user?.id]);
 
   // Realtime: if admin deactivates this user's profile while logged in, sign out instantly.
   useEffect(() => {
