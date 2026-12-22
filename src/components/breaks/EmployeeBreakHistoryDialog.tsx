@@ -78,7 +78,7 @@ export function EmployeeBreakHistoryDialog({ employee, preset, canManage, onClos
     if (!employee) return;
     setKind(preset ?? "break_end");
     setAt(londonInputValue(new Date()));
-    setNote(preset === "break_end" ? "Forgot to pass the FOB when coming back" : "");
+    setNote(preset === "break_end" ? "Forgot to pass the FOB when coming back" : preset === "clock_out" ? "Forgot to clock out at the kiosk" : "");
     setFormError(null);
   }, [employee, preset]);
 
