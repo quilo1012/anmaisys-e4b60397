@@ -105,3 +105,30 @@ describe("alertBody — what the phone shows", () => {
     expect(alertBody({ date: "2026-12-29", startsAt: "17:00", endsAt: "01:00", department: null, headcount: null })).toContain("· Day ·");
   });
 });
+
+import { firstFreeDay, startDays } from "@/lib/overtimeAskForm";
+
+describe("firstFreeDay — where the dialog opens", () => {
+  const now = new Date(2026, 11, 22, 9, 0);
+  const ask = (on_date: string, over: Record<string, unknown> = {}) =>
+    ({ id: on_date, on_date, starts_at: "06:00:00", ends_at: "18:00:00", department: null, status: "open", ...over });
+  const base = { from: "2026-12-23", startsAt: "06:00", endsAt: "18:00", department: null, now, duplicateOf };
+
+  it("is the first day itself when nothing is asked", () => {
+    expect(firstFreeDay({ ...base, existing: [] })).toBe("2026-12-23");
+  });
+  it("skips the days that already have this shift", () => {
+    expect(firstFreeDay({ ...base, existing: [ask("2026-12-23"), ask("2026-12-24")] })).toBe("2026-12-25");
+  });
+  it("another shift or a cancelled ask does not take the day", () => {
+    expect(firstFreeDay({ ...base, existing: [ask("2026-12-23", { starts_at: "18:00:00", ends_at: "06:00:00" })] })).toBe("2026-12-23");
+    expect(firstFreeDay({ ...base, existing: [ask("2026-12-23", { status: "cancelled" })] })).toBe("2026-12-23");
+  });
+  it("is null when every day it looks at is taken", () => {
+    expect(firstFreeDay({ ...base, existing: startDays("2026-12-23").map((d) => ask(d)) })).toBeNull();
+  });
+  it("looks two weeks ahead, across the year end", () => {
+    expect(startDays("2026-12-23")).toHaveLength(14);
+    expect(startDays("2026-12-23").at(-1)).toBe("2027-01-05");
+  });
+});

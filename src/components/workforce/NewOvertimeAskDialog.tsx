@@ -19,6 +19,7 @@ import { duplicateOf } from "@/lib/overtimeCalendar";
 import {
   MAX_ASK_DATES, MAX_OVERTIME_HEADCOUNT, OVERTIME_LENGTHS, SHIFT_HOURS, SHIFT_HOURS_8,
   ALERT_TITLE, addDays, alertBody, headcountHint, isoDay, monthWeeks, parseDay, parseHeadcount, planAskDates, plannedHoursCeiling, quickDates,
+  firstFreeDay, startDays,
   type OvertimeLength, type PlanRow, type QuickPick,
 } from "@/lib/overtimeAskForm";
 import { bankHoliday } from "@/lib/ukBankHolidays";
@@ -89,6 +90,9 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
   /** Asks already on the picked dates: read live, so the summary says what will be skipped. */
   const [existing, setExisting] = useState<{ key: string; rows: OvertimeRequest[] } | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
+  /** The free day found after opening, waiting to be used; and the day it moved to, to say so. */
+  const [found, setFound] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
 
   const snapshot = () => JSON.stringify({ dates: [...dates].sort(), startsAt, endsAt, headcount, department, shiftGroup, note });
 
@@ -110,11 +114,45 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
     setHeadcount(next.headcount); setDepartment(next.department); setShiftGroup(next.shiftGroup); setNote(next.note);
     setStep("details"); setTouched({ headcount: false, dates: false }); setConfirmClose(false); setFocusDay(null);
     // A check from the last time the dialog was open is not current: read again.
-    setExisting(null); setCheckError(null);
+    setExisting(null); setCheckError(null); setFound(null); setMovedTo(null);
     const d = parseDay(first); setMonth({ y: d.getFullYear(), m: d.getMonth() });
     setInitial(JSON.stringify({ ...next, dates: [...next.dates].sort() }));
   }
   if (!open && seenDefault !== null) setSeenDefault(null);
+
+  // The free day replaces tomorrow only while the form is untouched: once the supervisor has
+  // changed anything or pressed Review, a date must not move under them.
+  if (found) {
+    setFound(null);
+    if (open && step === "details" && !reviewing && !touched.dates && snapshot() === initial) {
+      setDates([found]); setMovedTo(found);
+      setInitial(JSON.stringify({ ...JSON.parse(initial), dates: [found] }));
+      const d = parseDay(found); setMonth({ y: d.getFullYear(), m: d.getMonth() });
+    }
+  }
+
+  // A day pressed on the calendar, or an ask being copied, keeps its own date.
+  const findDay = open && !defaultDate && !copyFrom;
+  useEffect(() => {
+    if (!findDay) return;
+    let live = true;
+    const win = SHIFT_HOURS[defaultShift];
+    asksOnDates(startDays(tomorrow))
+      .then((rows) => {
+        const free = firstFreeDay({ from: tomorrow, startsAt: win.starts, endsAt: win.ends, department: null, existing: rows, now: new Date(), duplicateOf });
+        if (live && free && free !== tomorrow) setFound(free);
+      })
+      .catch(() => { /* stays on tomorrow; the check of the picked day says what failed */ });
+    return () => { live = false; };
+  }, [findDay, defaultShift, tomorrow]);
+
+  // Opening puts the focus on the picked day; it follows when that day moves.
+  useEffect(() => {
+    if (!movedTo) return;
+    const at = document.activeElement as HTMLElement | null;
+    // In another month the old day's button is gone, and the focus fell back to the dialog.
+    if (!at || at === document.body || at.dataset.day || at.getAttribute("role") === "dialog") document.querySelector<HTMLButtonElement>(`[data-day="${movedTo}"]`)?.focus();
+  }, [movedTo]);
 
   const sortedDates = useMemo(() => Array.from(new Set(dates)).sort(), [dates]);
   const datesKey = sortedDates.join(",");
@@ -407,6 +445,11 @@ export function NewOvertimeAskDialog({ open, onOpenChange, defaultShift, default
                     </Button>
                   )}
                 </div>
+                {movedTo && datesKey === movedTo && (
+                  <p className="text-xs text-muted-foreground" data-testid="ot-moved-day">
+                    Opened on {fmtDay(movedTo)}: the days before it already have the {defaultShift} shift.
+                  </p>
+                )}
                 {touched.dates && datesError && <p role="alert" className="text-xs font-medium text-destructive">{datesError}</p>}
               </section>
 
