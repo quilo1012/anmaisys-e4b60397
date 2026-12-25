@@ -157,3 +157,17 @@ export function alertBody(a: { date: string; startsAt: string; endsAt: string; d
     + (a.department ? ` · ${a.department}` : "")
     + (a.headcount != null ? ` · need ${a.headcount}` : "");
 }
+
+/** How far ahead the dialog looks for a day to open on. */
+export const START_DAYS = 14;
+export const startDays = (from: string): string[] => Array.from({ length: START_DAYS }, (_, i) => addDays(from, i));
+
+/**
+ * The day the dialog opens on: the first from `from` that can still be asked for this
+ * window. The factory asks for most days, so tomorrow is often already taken. Null when
+ * every day in reach is: the dialog then stays on `from` and says it is already published.
+ */
+export function firstFreeDay(input: Omit<Parameters<typeof planAskDates>[0], "dates"> & { from: string }): string | null {
+  const { from, ...rest } = input;
+  return planAskDates({ ...rest, dates: startDays(from) }).find((r) => r.action === "publish")?.date ?? null;
+}

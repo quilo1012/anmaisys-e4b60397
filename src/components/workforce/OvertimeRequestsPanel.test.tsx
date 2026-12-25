@@ -285,7 +285,8 @@ describe("publishing an ask", () => {
   it("quando todas as datas já têm o pedido, diz que não há nada a publicar", async () => {
     // The dialog reads the dates twice: live for the summary, and fresh on Review.
     const hooks = await import("@/hooks/useOvertimeRequests");
-    vi.mocked(hooks.asksOnDates).mockResolvedValue(requests as never);
+    // Every day it looks at is taken, so it stays on tomorrow instead of moving to a free one.
+    vi.mocked(hooks.asksOnDates).mockImplementation(async (ds) => ds.map((d) => ({ ...requests[0], id: d, on_date: d })) as never);
     try {
       render(<OvertimeRequestsPanel />);
       fireEvent.click(screen.getAllByRole("button", { name: /New (overtime )?ask/i })[0]);
@@ -298,7 +299,7 @@ describe("publishing an ask", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(/already has this ask/);
       expect(screen.getByRole("button", { name: "Nothing to publish" })).toBeDisabled();
     } finally {
-      vi.mocked(hooks.asksOnDates).mockResolvedValue([]);
+      vi.mocked(hooks.asksOnDates).mockImplementation(async () => []);
     }
   });
 });
@@ -337,6 +338,39 @@ describe("New overtime ask — one screen", () => {
     await vi.waitFor(() => expect(createAsync).toHaveBeenCalledTimes(3));
     expect(createAsync.mock.calls.map((c) => (c[0] as { on_date: string }).on_date)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25"]);
     expect(createAsync.mock.calls.every((c) => (c[0] as { headcount: number }).headcount === 2)).toBe(true);
+  });
+
+  // The factory asks for most days: opening on a day already taken only made people change it.
+  describe("opening on the first free day", () => {
+    const taken = (...ds: string[]) => async (asked: string[]) =>
+      ds.filter((d) => asked.includes(d)).map((d) => ({ ...requests[0], id: d, on_date: d })) as never;
+    afterEach(async () => { vi.mocked((await import("@/hooks/useOvertimeRequests")).asksOnDates).mockImplementation(async () => []); });
+
+    it("skips the days that already have the shift, and says so", async () => {
+      const { asksOnDates } = await import("@/hooks/useOvertimeRequests");
+      vi.mocked(asksOnDates).mockImplementation(taken("2026-12-23", "2026-12-24"));
+      await openDialog();
+      expect(await screen.findByTestId("ot-moved-day")).toHaveTextContent("Opened on Fri 25 Dec");
+      expect(day("2026-12-25")).toHaveAttribute("aria-pressed", "true");
+      expect(day("2026-12-25")).toHaveFocus();
+      expect(day("2026-12-23")).toHaveAttribute("aria-pressed", "false");
+      // Moving the day is not the supervisor's change: closing does not ask to discard.
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("does not move the day once something has been changed", async () => {
+      const { asksOnDates } = await import("@/hooks/useOvertimeRequests");
+      let release = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      vi.mocked(asksOnDates).mockImplementation(async (asked) => { if (asked.length > 1) await gate; return taken("2026-12-23")(asked); });
+      await openDialog();
+      fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "Line 3" } });
+      release();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(day("2026-12-23")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByTestId("ot-moved-day")).not.toBeInTheDocument();
+    });
   });
 
   it("previews the phone alert word for word, without the note", async () => {
