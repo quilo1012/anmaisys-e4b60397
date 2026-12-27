@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { codeFromScan } from "@/lib/badgeSheet";
 import { createFobReader } from "@/lib/fobReader";
 import { breakStanding, toleranceMin } from "@/lib/breakRule";
-import { boardNoteOf, endedShiftOf, isRepeatPass, kioskBeep, kioskErrorText, type BoardCheck, type BoardNote, type ShiftCheck } from "@/lib/kioskFeedback";
+import { boardNoteOf, endedShiftOf, isRefusal, isRepeatPass, KIOSK_CALL_MS, kioskBeep, kioskErrorText, savedAfterAll, type BoardCheck, type BoardNote, type ShiftCheck } from "@/lib/kioskFeedback";
 import brandLogo from "@/assets/applied-nutrition-white.png";
 import { KioskKeypad } from "@/components/kiosk/KioskKeypad";
 import { KioskQrScanner } from "@/components/kiosk/KioskQrScanner";
@@ -39,15 +39,26 @@ import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN,
  */
 
 type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number; breaks?: number };
+/**
+ * A kiosk call with its own time limit (audit 26/12/2026, M1): after `KIOSK_CALL_MS`
+ * it is cancelled and answers like a dropped connection, so the screen says so in
+ * seconds instead of spinning for the app's 120 s.
+ */
+function timed<T>(make: (signal: AbortSignal) => PromiseLike<T>, ms = KIOSK_CALL_MS): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return Promise.resolve(make(controller.signal)).finally(() => clearTimeout(timer));
+}
+
 type Screen =
   | { kind: "idle" }
   | { kind: "keypad" }
   | { kind: "camera" }
-  | { kind: "busy"; fob: string }
+  | { kind: "busy"; fob: string; label: string }
   | { kind: "who"; fob: string; who: Who }
   | { kind: "ended"; fob: string; who: Who; endedAt: string }
   | { kind: "done"; name: string; punch: PunchKind; at: string; allowance: number; used: number; breaks: number }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; title?: string }
   | { kind: "lock"; step: "station" | "pin" | "confirm"; station: KioskLock["station"]; pin?: string; error?: string }
   | { kind: "unlock"; error?: string };
 
@@ -166,7 +177,7 @@ function stateTag(who: Who, now: Date): { tag: string; tone: string; detail: str
       detail: `${minutesLabel(so)} so far. ${left > 0 ? `${minutesLabel(left)} of break left this shift.` : "No break time left this shift."}`,
     };
   }
-  return { tag: "At work", tone: "bg-an-green/10 text-an-green-ink ring-an-green/30", detail: who.since ? `Last punch at ${londonTime(who.since)}` : null };
+  return { tag: "At work", tone: "bg-an-green/10 text-an-green-ink ring-an-green/30", detail: who.since ? `Last pass at ${londonTime(who.since)}` : null };
 }
 
 export default function BreakKioskPage() {
@@ -197,16 +208,20 @@ export default function BreakKioskPage() {
   // Whatever goes wrong with this read, the kiosk carries on with breaks only. It is
   // read again on every pass, so the office turning the TimeMoto backup on or off
   // reaches the tablet at the next FOB, with nobody touching it.
-  const readClockEnabled = useCallback(async (): Promise<boolean> => {
+  // Audit 26/12/2026, H4: a read that fails no longer means "off". It means the last
+  // value this tablet read; and before any read has worked, null, which makes a pass ask
+  // rather than guess (the database still refuses a clock punch while the switch is off).
+  const lastClock = useRef<boolean | null>(null);
+  const readClockEnabled = useCallback(async (): Promise<boolean | null> => {
     try {
-      const { data, error } = await supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).maybeSingle();
-      const on = !error && !!data?.clock_punches_enabled;
-      setClockEnabled(on);
-      return on;
+      const { data, error } = await timed((sig) => supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).abortSignal(sig).maybeSingle());
+      if (error) throw error;
+      lastClock.current = !!data?.clock_punches_enabled;
     } catch {
-      setClockEnabled(false);
-      return false;
+      // keep the last value read
     }
+    setClockEnabled(!!lastClock.current);
+    return lastClock.current;
   }, []);
   useEffect(() => { void readClockEnabled(); }, [readClockEnabled]);
   const [now, setNow] = useState(() => new Date());
@@ -324,12 +339,49 @@ export default function BreakKioskPage() {
   const lastDone = useRef<{ code: string; at: number } | null>(null);
   const fail = useCallback((message: string) => { kioskBeep("error"); setScreen({ kind: "error", message }); }, []);
   const punch = useCallback(async (fob: string, who: Who, kind: PunchKind) => {
-    setScreen({ kind: "busy", fob });
+    setScreen({ kind: "busy", fob, label: "Saving…" });
     setBoardNote(null);
-    const { data, error } = await supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` });
-    if (error) { fail(kioskErrorText(error.message)); return; }
+    let data: unknown = null;
+    let error: { code?: string; message?: string } | null = null;
+    try {
+      ({ data, error } = await timed((sig) => supabase.rpc("kiosk_punch", { p_fob: fob, p_kind: kind, p_device: `kiosk:${station}:${via.current}` }).abortSignal(sig)));
+    } catch (e) {
+      error = { message: e instanceof Error ? e.message : String(e) };
+    }
+    let r = data as { punched_at: string; allowance_min: number; used_min: number; breaks?: number } | null;
+    if (error && isRefusal(error)) { fail(kioskErrorText(error.message)); return; }
+    if (error || !r) {
+      // Audit 26/12/2026, H3: no answer is not "not recorded". The punch may be saved
+      // with the reply lost on the way back, and a second pass would then undo it (a
+      // break started, then ended two minutes later). Ask the server what the person's
+      // state is now, a few times, before saying anything.
+      setScreen({ kind: "busy", fob, label: "Checking whether it was saved…" });
+      let outcome: "saved" | "not_saved" | "unknown" = "unknown";
+      let after: Who | null = null;
+      // A call cut off by the time limit may still be finishing on the server, so the
+      // first look waits a moment, and "not saved" is only believed on the last look:
+      // a save landing after an early "pass again" would be undone by that second pass.
+      for (let attempt = 0; attempt < 3 && outcome !== "saved"; attempt++) {
+        await new Promise((done) => setTimeout(done, 2_000));
+        try {
+          const { data: w, error: e } = await timed((sig) => supabase.rpc("kiosk_whois", { p_fob: fob }).abortSignal(sig), 5_000);
+          after = e ? null : (w as unknown as Who | null);
+        } catch { after = null; }
+        outcome = savedAfterAll(kind, who.state, after);
+      }
+      if (outcome === "not_saved") {
+        fail("Not saved: the connection dropped before it reached the server. Pass your FOB again.");
+        return;
+      }
+      if (outcome === "unknown" || !after) {
+        kioskBeep("error");
+        setScreen({ kind: "error", title: "Not confirmed",
+          message: "The connection dropped and the kiosk could not check whether this was saved. Don't pass your FOB again: ask your supervisor to check Clock & breaks." });
+        return;
+      }
+      r = { punched_at: after.since ?? new Date().toISOString(), allowance_min: after.allowance_min, used_min: after.used_min, breaks: after.breaks };
+    }
     // `breaks` arrives from BLOCO 186; before it, no tolerance is counted.
-    const r = data as unknown as { punched_at: string; allowance_min: number; used_min: number; breaks?: number };
     lastDone.current = { code: passKey(fob), at: Date.now() };
     kioskBeep("ok");
     setScreen({ kind: "done", name: who.full_name, punch: kind, at: r.punched_at, allowance: r.allowance_min, used: r.used_min, breaks: r.breaks ?? 0 });
@@ -362,9 +414,20 @@ export default function BreakKioskPage() {
     if (!tabletLogin) { fail(`${WRONG_LOGIN}. Ask your supervisor.`); return; }
     const fob = codeFromScan(raw);
     if (isRepeatPass(passKey(fob), lastDone.current, Date.now())) return;
-    setScreen({ kind: "busy", fob });
-    const [{ data, error }, clockOn] = await Promise.all([supabase.rpc("kiosk_whois", { p_fob: fob }), readClockEnabled()]);
-    if (error) { fail(kioskErrorText(error.message)); return; }
+    setScreen({ kind: "busy", fob, label: "Checking your FOB…" });
+    let data: unknown = null;
+    let error: { code?: string; message?: string } | null = null;
+    let clockOn: boolean | null = null;
+    try {
+      [{ data, error }, clockOn] = await Promise.all([timed((sig) => supabase.rpc("kiosk_whois", { p_fob: fob }).abortSignal(sig)), readClockEnabled()]);
+    } catch (e) {
+      error = { message: e instanceof Error ? e.message : String(e) };
+    }
+    if (error) {
+      // Nothing is saved by looking somebody up, so any failure here is safe to retry.
+      fail(kioskErrorText(error.message));
+      return;
+    }
     if (!data) { fail(`${fob} is not a registered FOB or TimeMoto ID. Ask your supervisor to add it.`); return; }
     const who = data as unknown as Who;
     // A fixed station punches on the pass, or says why it cannot.
@@ -378,7 +441,7 @@ export default function BreakKioskPage() {
     }
     if (station === "breaks") {
       // TimeMoto backup on: someone not on a break chooses (clock in, break, clock out).
-      const does = breaksStationPass(who.state, who.since, new Date(), clockOn);
+      const does = breaksStationPass(who.state, who.since, new Date(), clockOn ?? true);
       if (does === "ask") {
         setScreen({ kind: "who", fob, who });
         return;
@@ -519,17 +582,17 @@ export default function BreakKioskPage() {
             </span>
           ) : (
             <div className="flex items-center gap-4 whitespace-nowrap text-xs">
-              <button type="button" className="flex items-center gap-1 text-white/70 hover:text-white"
+              <button type="button" className="flex min-h-11 items-center gap-1.5 px-1 text-white/70 hover:text-white"
                 onClick={() => { void checkCentralPin(); setScreen({ kind: "lock", step: "station", station: station === "full" ? "breaks" : station }); }}>
                 <LockOpen className="h-3 w-3" /> Lock tablet
               </button>
               {tabletLogin ? (
-                <button type="button" className="flex items-center gap-1 text-white/50 hover:text-white"
+                <button type="button" className="flex min-h-11 items-center gap-1.5 px-1 text-white/50 hover:text-white"
                   onClick={async () => { await signOut("kiosk sign-out"); window.location.replace("/login"); }}>
                   <SignOutIcon className="h-3 w-3" /> Sign out
                 </button>
               ) : (
-                <Link to="/dashboard/breaks" className="flex items-center gap-1 text-white/50 hover:text-white">
+                <Link to="/dashboard/breaks" className="flex min-h-11 items-center gap-1.5 px-1 text-white/50 hover:text-white">
                   <ArrowLeft className="h-3 w-3" /> Exit kiosk
                 </Link>
               )}
@@ -606,7 +669,12 @@ export default function BreakKioskPage() {
           hint="No FOB yet? Type your TimeMoto user ID." onSubmit={(c) => { via.current = "keypad"; void lookUp(c); }} onCancel={() => setScreen({ kind: "idle" })} />}
         {screen.kind === "camera" && <KioskQrScanner onRead={(t) => { via.current = "qr"; void lookUp(t); }} onCancel={() => setScreen({ kind: "idle" })} />}
 
-        {screen.kind === "busy" && <Loader2 className="h-20 w-20 animate-spin" aria-label="Working" />}
+        {screen.kind === "busy" && (
+          <div className="flex w-full flex-col items-center gap-5 py-8 text-center" role="status" aria-live="polite">
+            <Loader2 className="h-16 w-16 animate-spin text-white/80" aria-hidden="true" />
+            <p className="text-2xl font-semibold text-white sm:text-3xl">{screen.label}</p>
+          </div>
+        )}
 
         {screen.kind === "who" && (() => {
           const st = stateTag(screen.who, now);
@@ -651,13 +719,26 @@ export default function BreakKioskPage() {
               <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-an-navy sm:text-5xl">
                 Hi, {screen.who.full_name.trim().split(/\s+/)[0]}. Your shift ended at {londonTime(screen.endedAt)}
               </h1>
-              <p className="mt-3 text-xl text-muted-foreground sm:text-2xl">Going home? Clock out on TimeMoto. Nothing has been recorded here.</p>
+              {/* Audit 26/12/2026, N6: with the TimeMoto backup on, somebody clocked in here
+                  clocks out here; TimeMoto is the one that is not working. */}
+              <p className="mt-3 text-xl text-muted-foreground sm:text-2xl">
+                {clockEnabled && screen.who.state === "in"
+                  ? "Going home? Clock out here. Nothing has been recorded yet."
+                  : "Going home? Clock out on TimeMoto. Nothing has been recorded here."}
+              </p>
             </div>
             <div className="flex flex-col gap-4 sm:flex-row">
-              <Button type="button" className="h-16 coarse:h-16 flex-1 rounded-xl bg-an-navy text-xl font-bold text-white hover:bg-an-navy-hover"
-                onClick={() => setScreen({ kind: "idle" })}>
-                I'm going home
-              </Button>
+              {clockEnabled && screen.who.state === "in" ? (
+                <Button type="button" className={cn("h-16 coarse:h-16 flex-1 rounded-xl text-xl font-bold", TONE.clock_out)}
+                  onClick={() => punch(screen.fob, screen.who, "clock_out")}>
+                  Clock out
+                </Button>
+              ) : (
+                <Button type="button" className="h-16 coarse:h-16 flex-1 rounded-xl bg-an-navy text-xl font-bold text-white hover:bg-an-navy-hover"
+                  onClick={() => setScreen({ kind: "idle" })}>
+                  I'm going home
+                </Button>
+              )}
               <Button type="button" className={cn("h-16 coarse:h-16 flex-1 rounded-xl text-xl font-bold [&_svg]:!size-6", TONE.break_start)}
                 onClick={() => punch(screen.fob, screen.who, "break_start")}>
                 <Coffee className="mr-2" aria-hidden="true" /> Still working: start break
@@ -710,10 +791,11 @@ export default function BreakKioskPage() {
         {screen.kind === "error" && (
           <div className="flex w-full flex-col items-start gap-6 text-left" role="alert">
             <X className="h-14 w-14 sm:h-24 sm:w-24" strokeWidth={3} aria-hidden="true" />
-            <h1 className={BIG}>Not recorded</h1>
+            <h1 className={BIG}>{screen.title ?? "Not recorded"}</h1>
             <p className="max-w-4xl text-2xl font-medium leading-snug sm:text-4xl sm:leading-snug">{screen.message}</p>
+            {/* "Not confirmed" tells them not to pass again, so its button must not say Try again. */}
             <Button type="button" variant="outline" className={cn(GHOST, "flex-none px-10")} onClick={() => setScreen({ kind: "idle" })}>
-              Try again
+              {screen.title === "Not confirmed" ? "Back to start" : "Try again"}
             </Button>
           </div>
         )}

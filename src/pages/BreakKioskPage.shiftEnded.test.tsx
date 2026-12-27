@@ -11,8 +11,8 @@ type Answer = { data: unknown; error: { message: string } | null };
 const rpc = vi.fn<(fn: string, args?: unknown) => Promise<Answer>>();
 const settings = vi.hoisted(() => ({ clock: false }));
 vi.mock("@/integrations/supabase/client", () => {
-  const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { clock_punches_enabled: settings.clock }, error: null }) };
-  return { supabase: { rpc: (fn: string, args?: unknown) => rpc(fn, args), from: () => chain } };
+  const chain = { select: () => chain, eq: () => chain, abortSignal: () => chain, maybeSingle: async () => ({ data: { clock_punches_enabled: settings.clock }, error: null }) };
+  return { supabase: { rpc: (fn: string, args?: unknown) => { const p = Promise.resolve(rpc(fn, args)); return Object.assign(p, { abortSignal: () => p }); }, from: () => chain } };
 });
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "kiosk", signOut: vi.fn() }) }));
 vi.mock("@/components/kiosk/KioskQrScanner", () => ({ KioskQrScanner: () => null }));

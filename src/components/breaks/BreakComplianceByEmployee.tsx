@@ -293,7 +293,7 @@ export function BreakComplianceByEmployee({ onOpenPerson }: { onOpenPerson: (emp
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         Breaks are checked against the shift end from each person's rota (overnight shifts end the next morning), moved later by approved overtime.
-        Near shift end means a break started in the last minutes of the shift (set under Break allowance). Breaks are never blocked; each flag is recorded for review.
+        Near shift end means a break started in the last minutes of the shift (set under Settings). Breaks are never blocked; each flag is recorded for review.
       </p>
     </div>
   );
