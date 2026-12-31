@@ -41,6 +41,12 @@ describe("the shift reminder", () => {
   it("never writes the board, the clock, the rota or leave", () => {
     expect(sql).not.toMatch(/(insert into|update|delete from)\s+public\.(daily_allocations|attendance_days|employee_attendance|shift_patterns|leave_requests|overtime_)/);
   });
+  // Owner's decision, 31/12/2026: the shift and its hours, never the line or area.
+  it("does not say where the person will work", () => {
+    const message = sql.slice(sql.indexOf("insert into public.notifications"));
+    expect(message).toContain("to_char(w.starts_at, 'HH24:MI')");
+    expect(message).not.toMatch(/area/);
+  });
   it("skips days marked off or on approved leave", () => {
     expect(sql).toContain("a.status in ('holiday', 'sick', 'unpaid', 'absent')");
     expect(sql).toMatch(/lr\.status = 'approved'\s+and v_day between lr\.start_date and lr\.end_date/);
