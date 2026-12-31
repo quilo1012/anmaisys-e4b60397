@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Clock, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Timer, Clock, Nfc, Coffee, Search, ChevronsUpDown, Trash2, MonitorSmartphone, Loader2, Wand2, Printer, History, Pencil, Ban, RotateCcw, Square, Users, AlertTriangle, Activity, Factory, CalendarRange, ListOrdered, SlidersHorizontal, UserRound, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { EmployeeBreakHistoryDialog } from "@/components/breaks/EmployeeBreakHistoryDialog";
 import { BreakReportByLine } from "@/components/breaks/BreakReportByLine";
@@ -29,7 +29,8 @@ import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/b
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
-import { TimeMotoBackupBanner, TimeMotoBackupCard } from "@/components/breaks/TimeMotoBackupCard";
+import { ProductionClockCard, TimeMotoBackupBanner, TimeMotoBackupCard } from "@/components/breaks/TimeMotoBackupCard";
+import { ProductionAttendanceTab } from "@/components/breaks/ProductionAttendanceTab";
 import { ClockHoursTab } from "@/components/breaks/ClockHoursTab";
 import { fobNorm, londonTime, minutesLabel, PUNCH_LABEL, whoIsInNow, type Punch, type PunchKind } from "@/lib/punches";
 
@@ -45,6 +46,8 @@ type Employee = { id: string; full_name: string; department: string | null; allo
 type Settings = {
   long_shift_break_min: number; short_shift_break_min: number; long_shift_from_hours: number;
   near_shift_end_min: number; recurring_threshold: number; recurring_period_days: number; clock_punches_enabled: boolean;
+  /** BLOCO 203; absent until it is applied. */
+  production_clock_at_kiosk?: boolean;
   /** BLOCO 197; absent until that block is applied, so the screen never depends on it. */
   auto_review_enabled?: boolean; auto_review_grace_min?: number;
   /** BLOCO 199: who reviews breaks; absent until applied. */
@@ -472,10 +475,11 @@ export default function BreaksPage() {
 
         <TimeMotoBackupBanner on={!!settings.data?.clock_punches_enabled} />
 
-        <Tabs defaultValue={["compliance", "byemployee", "hours", "byline", "punches", "fobs", "settings"].includes(tabParam ?? "") ? tabParam! : "now"}>
+        <Tabs defaultValue={["production", "compliance", "byemployee", "hours", "byline", "punches", "fobs", "settings"].includes(tabParam ?? "") ? tabParam! : "now"}>
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="h-auto w-max justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
               <TabButton value="now" icon={Activity} label="Now" count={present.length} alert={over.length > 0} />
+              <TabButton value="production" icon={Factory} label="Production" />
               <TabButton value="hours" icon={Clock} label="Hours" />
               <TabButton value="byemployee" icon={UserRound} label="By employee" />
               <TabButton value="compliance" icon={ShieldCheck} label="Compliance" count={openOccurrences.data ?? 0} alert={(openOccurrences.data ?? 0) > 0} />
@@ -545,6 +549,10 @@ export default function BreaksPage() {
                   )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="production">
+            <ProductionAttendanceTab onOpenPerson={(id) => setHistoryOf({ id, preset: null })} />
           </TabsContent>
 
           <TabsContent value="hours">
@@ -714,6 +722,7 @@ export default function BreaksPage() {
 
           {canManage && (
             <TabsContent value="settings" className="space-y-4">
+              <ProductionClockCard on={typeof settings.data?.production_clock_at_kiosk === "boolean" ? settings.data.production_clock_at_kiosk : null} canManage={canManage} />
               <TimeMotoBackupCard on={!!settings.data?.clock_punches_enabled} canManage={canManage} />
               <Card className="max-w-lg">
                 <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance and compliance</CardTitle></CardHeader>

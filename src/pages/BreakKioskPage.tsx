@@ -38,7 +38,14 @@ import { clearKioskLock, effectiveStation, lockKiosk, lockKioskCentral, MAX_PIN,
  * seconds asks for the PIN that was set when it was locked.
  */
 
-type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number; breaks?: number };
+type Who = { employee_id: string; full_name: string; state: PunchState; since: string | null; allowance_min: number; used_min: number; breaks?: number;
+  /** BLOCO 203: may this person clock in / out here (Production, or the TimeMoto backup on). Absent before the block. */
+  clock_here?: boolean };
+
+/** Clock buttons for this person: what the server said about them, else the kiosk-wide switch. */
+function clocksHere(who: Who, kioskWide: boolean | null): boolean | null {
+  return typeof who.clock_here === "boolean" ? who.clock_here : kioskWide;
+}
 /**
  * A kiosk call with its own time limit (audit 26/12/2026, M1): after `KIOSK_CALL_MS`
  * it is cancelled and answers like a dropped connection, so the screen says so in
@@ -205,6 +212,8 @@ export default function BreakKioskPage() {
   // BLOCO 190: clock in / clock out stay off until the office turns them on. Off by
   // default, so a slow or failed read never shows the clock buttons.
   const [clockEnabled, setClockEnabled] = useState(false);
+  // BLOCO 203: Production clocks in and out here whatever the backup switch says.
+  const [productionClock, setProductionClock] = useState(false);
   // Whatever goes wrong with this read, the kiosk carries on with breaks only. It is
   // read again on every pass, so the office turning the TimeMoto backup on or off
   // reaches the tablet at the next FOB, with nobody touching it.
@@ -214,9 +223,12 @@ export default function BreakKioskPage() {
   const lastClock = useRef<boolean | null>(null);
   const readClockEnabled = useCallback(async (): Promise<boolean | null> => {
     try {
-      const { data, error } = await timed((sig) => supabase.from("punch_settings").select("clock_punches_enabled").eq("id", true).abortSignal(sig).maybeSingle());
+      // `*`: production_clock_at_kiosk exists only once BLOCO 203 is applied.
+      const { data, error } = await timed((sig) => supabase.from("punch_settings").select("*").eq("id", true).abortSignal(sig).maybeSingle());
       if (error) throw error;
-      lastClock.current = !!data?.clock_punches_enabled;
+      const row = data as { clock_punches_enabled?: boolean; production_clock_at_kiosk?: boolean } | null;
+      lastClock.current = !!row?.clock_punches_enabled;
+      setProductionClock(!!row?.production_clock_at_kiosk);
     } catch {
       // keep the last value read
     }
@@ -441,7 +453,8 @@ export default function BreakKioskPage() {
     }
     if (station === "breaks") {
       // TimeMoto backup on: someone not on a break chooses (clock in, break, clock out).
-      const does = breaksStationPass(who.state, who.since, new Date(), clockOn ?? true);
+      // BLOCO 203: Production chooses too, the backup switch off or not.
+      const does = breaksStationPass(who.state, who.since, new Date(), clocksHere(who, clockOn) ?? true);
       if (does === "ask") {
         setScreen({ kind: "who", fob, who });
         return;
@@ -607,13 +620,13 @@ export default function BreakKioskPage() {
           ? "max-w-6xl p-3 sm:p-6"
           : "max-w-4xl rounded-3xl bg-card p-4 shadow-sm ring-1 ring-border sm:p-12")}>
         {screen.kind === "idle" && (() => {
-          const backup = clockEnabled && (station === "breaks" || station === "full");
+          const backup = (clockEnabled || productionClock) && (station === "breaks" || station === "full");
           const title = station === "break_start" ? "Start your break"
             : station === "break_end" ? "Back from break"
             : "Pass your FOB";
           const lead = station === "break_start" ? "Hold your FOB on the reader as you leave. Your break starts now."
             : station === "break_end" ? "Hold your FOB on the reader as you come back in. Your break ends now."
-            : station === "breaks" && !clockEnabled ? "Once when you go on break. Again when you are back."
+            : station === "breaks" && !clockEnabled && !productionClock ? "Once when you go on break. Again when you are back."
             : "Then tap what you are doing.";
           return (
             <div className="grid w-full items-center gap-8 lg:grid-cols-[1fr_auto] lg:gap-16">
@@ -622,7 +635,7 @@ export default function BreakKioskPage() {
                 <p className="mt-4 max-w-xl text-xl text-white/85 sm:mt-6 sm:text-3xl sm:leading-snug">{lead}</p>
                 {backup && (
                   <dl className="mt-6 grid max-w-2xl gap-x-8 gap-y-3 sm:grid-cols-3" data-testid="kiosk-actions-legend">
-                    {[["Arriving", "Clock in"], ["Break", "Start or end it"], ["Going home", "Clock out"]].map(([when, what]) => (
+                    {[["Arriving", clockEnabled ? "Clock in" : "Production: clock in"], ["Break", "Start or end it"], ["Going home", clockEnabled ? "Clock out" : "Production: clock out"]].map(([when, what]) => (
                       <div key={when}><dt className="text-lg font-bold">{when}</dt><dd className="text-base text-white/80">{what}</dd></div>
                     ))}
                   </dl>
@@ -678,7 +691,7 @@ export default function BreakKioskPage() {
 
         {screen.kind === "who" && (() => {
           const st = stateTag(screen.who, now);
-          const actions = kioskPunches(screen.who.state, clockEnabled);
+          const actions = kioskPunches(screen.who.state, clocksHere(screen.who, clockEnabled) ?? false);
           return (
             <div className="grid w-full items-center gap-8 lg:grid-cols-[1fr_1.25fr] lg:gap-x-10 lg:gap-y-6">
               <div className="text-center lg:col-start-1 lg:row-start-1 lg:self-end lg:text-left">
@@ -722,13 +735,13 @@ export default function BreakKioskPage() {
               {/* Audit 26/12/2026, N6: with the TimeMoto backup on, somebody clocked in here
                   clocks out here; TimeMoto is the one that is not working. */}
               <p className="mt-3 text-xl text-muted-foreground sm:text-2xl">
-                {clockEnabled && screen.who.state === "in"
+                {clocksHere(screen.who, clockEnabled) && screen.who.state === "in"
                   ? "Going home? Clock out here. Nothing has been recorded yet."
                   : "Going home? Clock out on TimeMoto. Nothing has been recorded here."}
               </p>
             </div>
             <div className="flex flex-col gap-4 sm:flex-row">
-              {clockEnabled && screen.who.state === "in" ? (
+              {clocksHere(screen.who, clockEnabled) && screen.who.state === "in" ? (
                 <Button type="button" className={cn("h-16 coarse:h-16 flex-1 rounded-xl text-xl font-bold", TONE.clock_out)}
                   onClick={() => punch(screen.fob, screen.who, "clock_out")}>
                   Clock out

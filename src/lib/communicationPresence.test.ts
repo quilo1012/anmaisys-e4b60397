@@ -182,6 +182,10 @@ describe("work state (rota, attendance board, leave)", () => {
     expect(parseAutomaticReason("holiday")).toBe("holiday");
     expect(parseAutomaticReason("absence")).toBe("absence");
     expect(parseAutomaticReason("off_shift")).toBe("off_shift");
+    // BLOCO 203: Production follows the kiosk clock.
+    expect(parseAutomaticReason("clocked_in")).toBe("clocked_in");
+    expect(parseAutomaticReason("on_break")).toBe("on_break");
+    expect(parseAutomaticReason("clocked_out")).toBe("clocked_out");
     expect(parseAutomaticReason("sick")).toBeNull();
     expect(parseAutomaticReason(null)).toBeNull();
   });

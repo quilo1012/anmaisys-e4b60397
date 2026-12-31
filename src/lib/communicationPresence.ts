@@ -123,10 +123,12 @@ export function myDisplayedAvailability(
 }
 
 /** Why the system is showing something other than the person's choice. */
-export type AutomaticReason = "holiday" | "absence" | "off_shift";
+export type AutomaticReason = "holiday" | "absence" | "off_shift" | "clocked_in" | "on_break" | "clocked_out";
+
+const AUTOMATIC_REASONS: readonly AutomaticReason[] = ["holiday", "absence", "off_shift", "clocked_in", "on_break", "clocked_out"];
 
 export function parseAutomaticReason(value: unknown): AutomaticReason | null {
-  return value === "holiday" || value === "absence" || value === "off_shift" ? value : null;
+  return AUTOMATIC_REASONS.find((r) => r === value) ?? null;
 }
 
 /** One line for the picker, said only to the person themselves. The choice is kept either way. */
@@ -134,4 +136,8 @@ export const AUTOMATIC_NOTE: Record<AutomaticReason, string> = {
   holiday: "Your leave or holiday today shows you as On Holiday. Your choice is kept and comes back after.",
   absence: "Today is recorded as an absence, so you show as Offline. Your choice is kept and comes back after.",
   off_shift: "You are outside your shift, so Online shows as Away. Busy and Do Not Disturb are never changed.",
+  // BLOCO 203: Production follows the kiosk clock.
+  clocked_in: "You are clocked in at the kiosk, so you show as Online. Busy and Do Not Disturb are never changed.",
+  on_break: "You are on a break at the kiosk, so you show as Away until you pass your FOB again.",
+  clocked_out: "You are clocked out at the kiosk, so you show as Offline. Your choice comes back when you clock in.",
 };
