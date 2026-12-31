@@ -4,7 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 
 type Rpc = (fn: string, args?: unknown) => Promise<{ data: unknown; error: { message: string } | null }>;
 const rpc = vi.fn<Rpc>();
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (fn: string, args?: unknown) => rpc(fn, args) } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (fn: string, args?: unknown) => { const p = Promise.resolve(rpc(fn, args)); return Object.assign(p, { abortSignal: () => p }); },
+  // The TimeMoto backup is off, as it is by default.
+  from: () => { const c: Record<string, unknown> = {}; c.select = () => c; c.eq = () => c; c.abortSignal = () => c; c.maybeSingle = async () => ({ data: { clock_punches_enabled: false }, error: null }); return c; } } }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "kiosk", signOut: vi.fn() }) }));
 vi.mock("@/components/kiosk/KioskQrScanner", () => ({ KioskQrScanner: () => null }));
 

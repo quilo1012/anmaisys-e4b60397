@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { reviewersChangeLine, type ReviewerCandidate } from "@/lib/breakCompliance";
 
 /**
- * Break allowance → Who reviews breaks (BLOCO 199).
+ * Settings → Who reviews breaks (BLOCO 199).
  *
  * The logins on this list decide on break occurrences and get the break-review alerts
  * (the owner always can). Empty, everyone with "Review break compliance" does, as before.

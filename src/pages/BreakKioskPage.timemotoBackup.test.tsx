@@ -13,9 +13,10 @@ vi.mock("@/integrations/supabase/client", () => {
   const chain = {
     select: () => chain,
     eq: () => chain,
+    abortSignal: () => chain,
     maybeSingle: async () => { settings.reads++; return { data: { clock_punches_enabled: settings.clock }, error: null }; },
   };
-  return { supabase: { rpc: (fn: string, args?: unknown) => rpc(fn, args), from: () => chain } };
+  return { supabase: { rpc: (fn: string, args?: unknown) => { const p = Promise.resolve(rpc(fn, args)); return Object.assign(p, { abortSignal: () => p }); }, from: () => chain } };
 });
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "kiosk", signOut: vi.fn() }) }));
 vi.mock("@/components/kiosk/KioskQrScanner", () => ({ KioskQrScanner: () => null }));

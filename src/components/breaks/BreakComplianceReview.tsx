@@ -322,7 +322,7 @@ export function BreakComplianceReview({ canReview, onOpenPerson, autoReview }: {
           <Bot className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           {autoReview.on
             ? <span>Automatic review is on. When a shift ends, the system approves what is minor (near the end, or up to {autoReview.graceMin} min over) unless the person is a recurring pattern, and alerts the supervisors about the rest. {autoCount > 0 && <b>{autoCount} approved automatically in this range.</b>}</span>
-            : <span>Automatic review is off: every occurrence waits for a supervisor. Turn it on under Break allowance.</span>}
+            : <span>Automatic review is off: every occurrence waits for a supervisor. Turn it on under Settings.</span>}
         </p>
       )}
 

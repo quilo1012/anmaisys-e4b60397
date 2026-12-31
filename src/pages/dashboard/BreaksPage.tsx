@@ -482,7 +482,7 @@ export default function BreaksPage() {
               <TabButton value="byline" icon={CalendarRange} label="By line & date" />
               <TabButton value="punches" icon={ListOrdered} label="Punches" count={(punches.data ?? []).length} />
               <TabButton value="fobs" icon={Nfc} label="FOBs" count={fobRows.length} />
-              {canManage && <TabButton value="settings" icon={SlidersHorizontal} label="Break allowance" />}
+              {canManage && <TabButton value="settings" icon={SlidersHorizontal} label="Settings" />}
             </TabsList>
           </div>
 
