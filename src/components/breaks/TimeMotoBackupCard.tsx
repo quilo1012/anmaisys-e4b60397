@@ -71,3 +71,55 @@ export function TimeMotoBackupBanner({ on }: { on: boolean }) {
     </p>
   );
 }
+
+/**
+ * Production clocks in and out at the kiosk (BLOCO 203, owner 31/12/2026), whatever the
+ * TimeMoto backup says, and their Communication Hub status follows the clock. The switch is
+ * `punch_settings.production_clock_at_kiosk`; `on === null` means the block is not applied yet.
+ */
+export function ProductionClockCard({ on, canManage }: { on: boolean | null; canManage: boolean }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: async (next: boolean) => {
+      const { error } = await supabase.from("punch_settings")
+        .update({ production_clock_at_kiosk: next, updated_at: new Date().toISOString() } as never)
+        .eq("id", true);
+      if (error) throw error;
+      return next;
+    },
+    onSuccess: (next) => {
+      toast.success(next ? "Production clocks in and out at the kiosk" : "Production is back to breaks only at the kiosk");
+      qc.invalidateQueries({ queryKey: ["punch_settings"] });
+      qc.invalidateQueries({ queryKey: ["production_attendance_today"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Card className="max-w-lg" data-testid="production-clock-card">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" /> Production clock</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            <span className="font-medium">Production clocks in and out at the kiosk</span>
+            <span className="block text-muted-foreground">
+              {on === null ? "Needs BLOCO 203 in the database." : on ? "On: Production uses the kiosk for clock in, breaks and clock out." : "Off: Production uses the kiosk for breaks only."}
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            {set.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Switch checked={!!on} disabled={!canManage || on === null || set.isPending} onCheckedChange={(v) => set.mutate(v)}
+              aria-label="Production clocks in and out at the kiosk" />
+          </span>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Only people whose department is Production, read at each pass, so a department change counts at once. Everyone else
+          clocks in at the kiosk only while the TimeMoto backup is on. While this is on, a Production person shows Online in the
+          Communication Hub when clocked in, Away on a break and Offline when clocked out; approved holiday shows On Holiday first.
+          A break past its limit tells the break supervisors once.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
