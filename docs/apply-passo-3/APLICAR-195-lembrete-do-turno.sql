@@ -10,7 +10,7 @@
 --
 -- Owner's request: every employee login gets one notification (bell row + push, through
 -- the existing `notification_push` trigger) the evening before a day they work:
--- "Your shift tomorrow — Tue 22/12: Day, 06:00–18:00, Line 3".
+-- "Your shift tomorrow — Tue 22/12: Day, 06:00–18:00".
 --
 -- Who works tomorrow is read the way My Attendance reads it, from what is already on
 -- record, and nothing is written to any of it:
@@ -20,8 +20,8 @@
 --     day is marked off (`employee_attendance` holiday/sick/unpaid/absent) or covered by
 --     approved leave;
 --   * overtime a supervisor accepted them for is a working day too, at the ask's hours.
--- Hours: the overtime ask's when the day is overtime, otherwise the rota's. Where: the
--- board column, when the day has one.
+-- Hours: the overtime ask's when the day is overtime, otherwise the rota's.
+-- The reminder never says where they will work (owner's decision, 31/12/2026).
 --
 -- Only `employee` logins are reminded: the portal is theirs. Each person is reminded once
 -- per day (`shift_reminders_sent`), so a second run or a second paste sends nothing more.
@@ -109,8 +109,7 @@ begin
               || case when w.is_overtime then 'Overtime, ' else '' end
               || initcap(lower(w.shift))
               || case when w.starts_at is not null and w.ends_at is not null
-                      then ', ' || to_char(w.starts_at, 'HH24:MI') || '–' || to_char(w.ends_at, 'HH24:MI') else '' end
-              || coalesce(', ' || w.area, ''), 200),
+                      then ', ' || to_char(w.starts_at, 'HH24:MI') || '–' || to_char(w.ends_at, 'HH24:MI') else '' end, 200),
          'medium', '/dashboard/my-attendance'
     from working w
     join claimed c on c.employee_id = w.emp;
