@@ -88,6 +88,30 @@ export function shiftsAfter(current: string[] | null, shift: string, ticked: boo
   return next.length === PRODUCTION_SHIFTS.length ? null : next;
 }
 
+/** Tick boxes for the Production shifts. `shifts` null is every one; the last stays ticked. */
+export function ShiftTicks({ legend, shifts, disabled, note, onChange }: {
+  legend: string; shifts: string[] | null; disabled: boolean; note: string; onChange: (next: string[] | null) => void;
+}) {
+  return (
+    <fieldset className="space-y-2 rounded-lg border p-3 text-sm" disabled={disabled}>
+      <legend className="px-1 font-medium">{legend}</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {PRODUCTION_SHIFTS.map((s) => {
+          const ticked = shifts === null || shifts.includes(s);
+          return (
+            <label key={s} className="flex min-h-8 items-center gap-2">
+              <Checkbox checked={ticked} disabled={disabled || (ticked && shifts?.length === 1)}
+                onCheckedChange={(v) => onChange(shiftsAfter(shifts, s, v === true))} aria-label={`${s} shift`} />
+              {s}
+            </label>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">{note}</p>
+    </fieldset>
+  );
+}
+
 /** `shifts`: null is every shift; undefined means BLOCO 204 is not applied yet, so no choice is shown. */
 export function ProductionClockCard({ on, shifts, canManage }: { on: boolean | null; shifts?: string[] | null; canManage: boolean }) {
   const qc = useQueryClient();
@@ -142,24 +166,8 @@ export function ProductionClockCard({ on, shifts, canManage }: { on: boolean | n
           </span>
         </label>
         {shifts !== undefined && (
-          <fieldset className="space-y-2 rounded-lg border p-3 text-sm" disabled={!canManage || setShifts.isPending}>
-            <legend className="px-1 font-medium">Shifts that clock in and out</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {PRODUCTION_SHIFTS.map((s) => {
-                const ticked = shifts === null || shifts.includes(s);
-                // The last one stays: for nobody, turn the switch off.
-                const last = ticked && shifts?.length === 1;
-                return (
-                  <label key={s} className="flex min-h-8 items-center gap-2">
-                    <Checkbox checked={ticked} disabled={!canManage || setShifts.isPending || last}
-                      onCheckedChange={(v) => setShifts.mutate(shiftsAfter(shifts, s, v === true))} aria-label={`${s} shift`} />
-                    {s}
-                  </label>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground">The other Production shifts use the kiosk for breaks only. For nobody, turn the switch off.</p>
-          </fieldset>
+          <ShiftTicks legend="Shifts that clock in and out" shifts={shifts} disabled={!canManage || setShifts.isPending}
+            onChange={(next) => setShifts.mutate(next)} note="The other Production shifts use the kiosk for breaks only. For nobody, turn the switch off." />
         )}
         <p className="text-xs text-muted-foreground">
           Only people whose department is Production, read at each pass, so a department change counts at once. Everyone else
