@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /**
  * Clock in / clock out at the kiosk as a backup for TimeMoto (owner, 21/12/2026).
@@ -77,8 +78,35 @@ export function TimeMotoBackupBanner({ on }: { on: boolean }) {
  * TimeMoto backup says, and their Communication Hub status follows the clock. The switch is
  * `punch_settings.production_clock_at_kiosk`; `on === null` means the block is not applied yet.
  */
-export function ProductionClockCard({ on, canManage }: { on: boolean | null; canManage: boolean }) {
+export const PRODUCTION_SHIFTS = ["Day", "Night", "Weekend"] as const;
+
+/** The list after one shift is ticked or unticked; every shift ticked is stored as null (all). */
+export function shiftsAfter(current: string[] | null, shift: string, ticked: boolean): string[] | null {
+  const now = new Set(current ?? PRODUCTION_SHIFTS);
+  if (ticked) now.add(shift); else now.delete(shift);
+  const next = PRODUCTION_SHIFTS.filter((s) => now.has(s));
+  return next.length === PRODUCTION_SHIFTS.length ? null : next;
+}
+
+/** `shifts`: null is every shift; undefined means BLOCO 204 is not applied yet, so no choice is shown. */
+export function ProductionClockCard({ on, shifts, canManage }: { on: boolean | null; shifts?: string[] | null; canManage: boolean }) {
   const qc = useQueryClient();
+  const who = shifts?.length ? `Production ${shifts.join(" and ")}` : "Production";
+  const setShifts = useMutation({
+    mutationFn: async (next: string[] | null) => {
+      const { error } = await supabase.from("punch_settings")
+        .update({ production_clock_shifts: next, updated_at: new Date().toISOString() } as never)
+        .eq("id", true);
+      if (error) throw error;
+      return next;
+    },
+    onSuccess: (next) => {
+      toast.success(`Shifts saved: ${next ? next.join(", ") : "all"}`);
+      qc.invalidateQueries({ queryKey: ["production_attendance_today"] });
+      return qc.invalidateQueries({ queryKey: ["punch_settings"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const set = useMutation({
     mutationFn: async (next: boolean) => {
       const { error } = await supabase.from("punch_settings")
@@ -88,7 +116,7 @@ export function ProductionClockCard({ on, canManage }: { on: boolean | null; can
       return next;
     },
     onSuccess: (next) => {
-      toast.success(next ? "Production clocks in and out at the kiosk" : "Production is back to breaks only at the kiosk");
+      toast.success(next ? `${who} clocks in and out at the kiosk` : "Production is back to breaks only at the kiosk");
       qc.invalidateQueries({ queryKey: ["punch_settings"] });
       qc.invalidateQueries({ queryKey: ["production_attendance_today"] });
     },
@@ -104,7 +132,7 @@ export function ProductionClockCard({ on, canManage }: { on: boolean | null; can
           <span>
             <span className="font-medium">Production clocks in and out at the kiosk</span>
             <span className="block text-muted-foreground">
-              {on === null ? "Needs BLOCO 203 in the database." : on ? "On: Production uses the kiosk for clock in, breaks and clock out." : "Off: Production uses the kiosk for breaks only."}
+              {on === null ? "Needs BLOCO 203 in the database." : on ? `On: ${who} uses the kiosk for clock in, breaks and clock out.` : "Off: Production uses the kiosk for breaks only."}
             </span>
           </span>
           <span className="flex items-center gap-2">
@@ -113,6 +141,26 @@ export function ProductionClockCard({ on, canManage }: { on: boolean | null; can
               aria-label="Production clocks in and out at the kiosk" />
           </span>
         </label>
+        {shifts !== undefined && (
+          <fieldset className="space-y-2 rounded-lg border p-3 text-sm" disabled={!canManage || setShifts.isPending}>
+            <legend className="px-1 font-medium">Shifts that clock in and out</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {PRODUCTION_SHIFTS.map((s) => {
+                const ticked = shifts === null || shifts.includes(s);
+                // The last one stays: for nobody, turn the switch off.
+                const last = ticked && shifts?.length === 1;
+                return (
+                  <label key={s} className="flex min-h-8 items-center gap-2">
+                    <Checkbox checked={ticked} disabled={!canManage || setShifts.isPending || last}
+                      onCheckedChange={(v) => setShifts.mutate(shiftsAfter(shifts, s, v === true))} aria-label={`${s} shift`} />
+                    {s}
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">The other Production shifts use the kiosk for breaks only. For nobody, turn the switch off.</p>
+          </fieldset>
+        )}
         <p className="text-xs text-muted-foreground">
           Only people whose department is Production, read at each pass, so a department change counts at once. Everyone else
           clocks in at the kiosk only while the TimeMoto backup is on. While this is on, a Production person shows Online in the
