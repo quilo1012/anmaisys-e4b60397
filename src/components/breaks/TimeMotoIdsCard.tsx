@@ -13,9 +13,8 @@ import { isTimeMotoId, matchPastedIds, parsePastedIds, type PersonName } from "@
 /**
  * Each employee's TimeMoto user ID (BLOCO 188, 19/12/2026).
  *
- * Until somebody has a FOB they type their TimeMoto ID on the kiosk. Once a live FOB is
- * registered to them the ID stops working there (the server decides, `kiosk_person`),
- * so this card says which of the two each person uses today.
+ * The kiosk takes either one: the TimeMoto ID typed in, or the person's FOB / My Badge code
+ * (BLOCO 205; the server decides, `kiosk_person`). This card says which each person has.
  */
 export function TimeMotoIdsCard({ people, withFob, canManage }: { people: PersonName[]; withFob: Set<string>; canManage: boolean }) {
   const qc = useQueryClient();
@@ -75,8 +74,7 @@ export function TimeMotoIdsCard({ people, withFob, canManage }: { people: Person
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Until somebody has a FOB, they tap <b>Type code</b> on the kiosk and type their TimeMoto user ID. Once a FOB is registered to them,
-          only the FOB works.
+          At the kiosk, people tap <b>Type code</b> and type their TimeMoto user ID, or use their FOB or My Badge code. Both work.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1">
@@ -134,9 +132,11 @@ export function TimeMotoIdsCard({ people, withFob, canManage }: { people: Person
                       ) : <span className="font-figure">{saved || "—"}</span>}
                     </td>
                     <td className="p-2">
-                      {withFob.has(p.id) ? <Badge variant="secondary">FOB</Badge>
-                        : saved ? <Badge className="bg-sky-600 text-white hover:bg-sky-600">TimeMoto ID {saved}</Badge>
-                        : <Badge variant="outline" className="text-destructive">None yet</Badge>}
+                      <span className="flex flex-wrap gap-1">
+                        {withFob.has(p.id) && <Badge variant="secondary">FOB / badge</Badge>}
+                        {saved && <Badge className="bg-sky-600 text-white hover:bg-sky-600">TimeMoto ID {saved}</Badge>}
+                        {!withFob.has(p.id) && !saved && <Badge variant="outline" className="text-destructive">None yet</Badge>}
+                      </span>
                     </td>
                   </tr>
                 );
