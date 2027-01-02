@@ -27,6 +27,7 @@ import { newBadgeCode, writeBadgeSheet } from "@/lib/badgeSheet";
 import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
 import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/breakRule";
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
+import { BreakNoticesCard } from "@/components/breaks/BreakNoticesCard";
 import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
 import { PrintEmployeeCodesCard } from "@/components/breaks/PrintEmployeeCodesCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
@@ -51,6 +52,8 @@ type Settings = {
   production_clock_at_kiosk?: boolean;
   /** BLOCO 204: the shifts it is for, null for all; absent until applied. */
   production_clock_shifts?: string[] | null;
+  /** BLOCO 206: messages to the employee about their own break; absent until applied. */
+  break_notices_enabled?: boolean; break_notice_shifts?: string[] | null;
   /** BLOCO 197; absent until that block is applied, so the screen never depends on it. */
   auto_review_enabled?: boolean; auto_review_grace_min?: number;
   /** BLOCO 199: who reviews breaks; absent until applied. */
@@ -728,6 +731,7 @@ export default function BreaksPage() {
             <TabsContent value="settings" className="space-y-4">
               <ProductionClockCard on={typeof settings.data?.production_clock_at_kiosk === "boolean" ? settings.data.production_clock_at_kiosk : null}
                 shifts={settings.data?.production_clock_shifts} canManage={canManage} />
+              <BreakNoticesCard on={settings.data?.break_notices_enabled} shifts={settings.data?.break_notice_shifts} canManage={canManage} />
               <TimeMotoBackupCard on={!!settings.data?.clock_punches_enabled} canManage={canManage} />
               <Card className="max-w-lg">
                 <CardHeader className="pb-2"><CardTitle className="text-base">Break allowance and compliance</CardTitle></CardHeader>

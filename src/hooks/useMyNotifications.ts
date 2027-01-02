@@ -105,6 +105,12 @@ export function useMyNotifications() {
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
         () => { void qc.invalidateQueries({ queryKey: ["my_notifications", user.id] }); },
       )
+      // BLOCO 206: a break's row is rewritten as the break goes on, so a change counts too.
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        () => { void qc.invalidateQueries({ queryKey: ["my_notifications", user.id] }); },
+      )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user, qc]);
