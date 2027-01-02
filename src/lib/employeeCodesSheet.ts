@@ -50,7 +50,18 @@ export function codesSheet(heading: string, rows: CodeRow[]): HTMLElement {
     }
     return tr;
   };
-  table.createTHead().appendChild(line("th", ["Employee", "User ID", "FOB number"]));
+  // The print document has no page margin of its own. The head and foot repeat on every
+  // page, so a blank row in each keeps the table off the paper's edge from page 2 on.
+  const gap = () => {
+    const tr = document.createElement("tr");
+    tr.className = "page-gap";
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    tr.appendChild(cell);
+    return tr;
+  };
+  table.createTHead().append(gap(), line("th", ["Employee", "User ID", "FOB number"]));
+  table.createTFoot().appendChild(gap());
   const body = table.createTBody();
   for (const r of rows) body.appendChild(line("td", [r.name, r.userId || "—", r.fob || "—"]));
   root.append(h, table);
@@ -58,8 +69,10 @@ export function codesSheet(heading: string, rows: CodeRow[]): HTMLElement {
 }
 
 export const CODES_SHEET_CSS = `
-  h1 { font-size: 14pt; font-weight: 700; margin: 0 0 4mm; }
+  h1 { font-size: 14pt; font-weight: 700; margin: 0; }
   th, td { border: 1px solid #999; padding: 1.5mm 2.5mm; text-align: left; font-size: 10pt; }
   th { background: #eee; font-weight: 700; }
   th:nth-child(n+2), td:nth-child(n+2) { width: 25%; font-variant-numeric: tabular-nums; }
+  tfoot { display: table-footer-group; }
+  .page-gap td { border: 0; padding: 0; height: 10mm; }
 `;

@@ -28,6 +28,6 @@ describe("the printed employee codes", () => {
   it("has three columns, a dash for what is missing, and never treats a name as markup", () => {
     const el = codesSheet("Employee codes", codeRows(people, fobs, ids, NO_DEPARTMENT));
     expect([...el.querySelectorAll("th")].map((x) => x.textContent)).toEqual(["Employee", "User ID", "FOB number"]);
-    expect([...el.querySelectorAll("td")].map((x) => x.textContent)).toEqual(["<b>Dino</b>", "—", "—"]);
+    expect([...el.querySelectorAll("tbody td")].map((x) => x.textContent)).toEqual(["<b>Dino</b>", "—", "—"]);
   });
 });
