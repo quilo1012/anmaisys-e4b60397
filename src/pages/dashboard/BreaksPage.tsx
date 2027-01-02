@@ -28,6 +28,7 @@ import { codesForEveryone, peopleWithoutACode } from "@/lib/bulkBadgeCodes";
 import { TOLERANCE_PER_BREAK_MIN, TOLERATED_BREAKS, toleranceMin } from "@/lib/breakRule";
 import { KioskPinCard } from "@/components/breaks/KioskPinCard";
 import { TimeMotoIdsCard } from "@/components/breaks/TimeMotoIdsCard";
+import { PrintEmployeeCodesCard } from "@/components/breaks/PrintEmployeeCodesCard";
 import { KioskStationsCard } from "@/components/breaks/KioskStationsCard";
 import { ProductionClockCard, TimeMotoBackupBanner, TimeMotoBackupCard } from "@/components/breaks/TimeMotoBackupCard";
 import { ProductionAttendanceTab } from "@/components/breaks/ProductionAttendanceTab";
@@ -615,6 +616,7 @@ export default function BreaksPage() {
           </TabsContent>
 
           <TabsContent value="fobs" className="space-y-3">
+            <PrintEmployeeCodesCard people={employees.data ?? []} fobs={fobs.data ?? []} ready={employees.isSuccess && fobs.isSuccess} />
             <TimeMotoIdsCard people={employees.data ?? []} withFob={withFob} canManage={canManage} />
             {canManage && (
               <Card>
