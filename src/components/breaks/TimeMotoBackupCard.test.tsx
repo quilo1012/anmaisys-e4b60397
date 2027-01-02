@@ -16,7 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { TimeMotoBackupBanner, TimeMotoBackupCard } from "./TimeMotoBackupCard";
+import { ProductionClockCard, TimeMotoBackupBanner, TimeMotoBackupCard, shiftsAfter } from "./TimeMotoBackupCard";
 
 const wrap = (ui: React.ReactElement) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -53,5 +53,34 @@ describe("TimeMoto backup", () => {
     expect(screen.queryByTestId("timemoto-backup-banner")).toBeNull();
     rerender(<TimeMotoBackupBanner on />);
     expect(screen.getByTestId("timemoto-backup-banner")).toHaveTextContent(/TimeMoto backup is on/);
+  });
+});
+
+describe("which Production shifts clock at the kiosk (BLOCO 204)", () => {
+  beforeEach(() => { db.updates = []; });
+
+  it("unticking a shift saves the others, without touching the switch", async () => {
+    wrap(<ProductionClockCard on={false} shifts={["Day", "Weekend"]} canManage />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Day shift" }));
+    await waitFor(() => expect(db.updates).toHaveLength(1));
+    expect(db.updates[0].values.production_clock_shifts).toEqual(["Weekend"]);
+    expect(Object.keys(db.updates[0].values).sort()).toEqual(["production_clock_shifts", "updated_at"]);
+  });
+
+  it("names the chosen shift, and the last one cannot be unticked", () => {
+    wrap(<ProductionClockCard on shifts={["Weekend"]} canManage />);
+    expect(screen.getByText(/On: Production Weekend uses the kiosk/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Weekend shift" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Day shift" })).not.toBeChecked();
+  });
+
+  it("offers no choice before the block is applied", () => {
+    wrap(<ProductionClockCard on canManage />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("stores every shift as null", () => {
+    expect(shiftsAfter(null, "Day", false)).toEqual(["Night", "Weekend"]);
+    expect(shiftsAfter(["Night", "Weekend"], "Day", true)).toBeNull();
   });
 });

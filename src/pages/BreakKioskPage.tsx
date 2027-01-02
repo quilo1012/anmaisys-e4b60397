@@ -214,6 +214,8 @@ export default function BreakKioskPage() {
   const [clockEnabled, setClockEnabled] = useState(false);
   // BLOCO 203: Production clocks in and out here whatever the backup switch says.
   const [productionClock, setProductionClock] = useState(false);
+  // BLOCO 204: whose clock it is, for the words on the waiting screen ("Production Weekend").
+  const [clockCrew, setClockCrew] = useState("Production");
   // Whatever goes wrong with this read, the kiosk carries on with breaks only. It is
   // read again on every pass, so the office turning the TimeMoto backup on or off
   // reaches the tablet at the next FOB, with nobody touching it.
@@ -226,9 +228,10 @@ export default function BreakKioskPage() {
       // `*`: production_clock_at_kiosk exists only once BLOCO 203 is applied.
       const { data, error } = await timed((sig) => supabase.from("punch_settings").select("*").eq("id", true).abortSignal(sig).maybeSingle());
       if (error) throw error;
-      const row = data as { clock_punches_enabled?: boolean; production_clock_at_kiosk?: boolean } | null;
+      const row = data as { clock_punches_enabled?: boolean; production_clock_at_kiosk?: boolean; production_clock_shifts?: string[] | null } | null;
       lastClock.current = !!row?.clock_punches_enabled;
       setProductionClock(!!row?.production_clock_at_kiosk);
+      setClockCrew(row?.production_clock_shifts?.length ? `Production ${row.production_clock_shifts.join(", ")}` : "Production");
     } catch {
       // keep the last value read
     }
@@ -635,7 +638,7 @@ export default function BreakKioskPage() {
                 <p className="mt-4 max-w-xl text-xl text-white/85 sm:mt-6 sm:text-3xl sm:leading-snug">{lead}</p>
                 {backup && (
                   <dl className="mt-6 grid max-w-2xl gap-x-8 gap-y-3 sm:grid-cols-3" data-testid="kiosk-actions-legend">
-                    {[["Arriving", clockEnabled ? "Clock in" : "Production: clock in"], ["Break", "Start or end it"], ["Going home", clockEnabled ? "Clock out" : "Production: clock out"]].map(([when, what]) => (
+                    {[["Arriving", clockEnabled ? "Clock in" : `${clockCrew}: clock in`], ["Break", "Start or end it"], ["Going home", clockEnabled ? "Clock out" : `${clockCrew}: clock out`]].map(([when, what]) => (
                       <div key={when}><dt className="text-lg font-bold">{when}</dt><dd className="text-base text-white/80">{what}</dd></div>
                     ))}
                   </dl>
